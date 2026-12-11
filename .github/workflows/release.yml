@@ -140,6 +140,18 @@ jobs:
     permissions:
       contents: write
 
+  # Rouen Lite for this version (dev/design/rouen-lite.md §2.3; the owner, 2026-12-11): the APK as rouen-lite.apk and
+  # rouen-lite.json ({version, url, sha256}) attached to the release, so the README's and the site's link
+  # (releases/latest/download/rouen-lite.apk) is always the release's own, never a test build. Skipped inside when the
+  # release carries them already.
+  lite:
+    needs: release
+    uses: ./.github/workflows/lite.yml
+    with:
+      release: true
+    permissions:
+      contents: write
+
   # Tailscale's engine for this version (v1.9.72-t7, dev/design/android-app.md §4.7): musicdnet for Linux, x86 and
   # 64-bit ARM, gzipped, with musicdnet-SHA256SUMS, attached to the release. The image carries its own; these are for an
   # install the one-tap update brought this far without a new image, which downloads the engine of its version from
