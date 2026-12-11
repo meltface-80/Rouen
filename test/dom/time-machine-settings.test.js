@@ -68,6 +68,13 @@ const DRIVER = `
   T("now", document.getElementById("tm-drift-now").textContent);
   T("genres_words", document.getElementById("tm-genres-words").textContent);
   T("marks_on", [].map.call(document.querySelectorAll("#tm-marks .lib-chip.is-on"), function (c) { return c.textContent; }));
+  // The layout (the owner, 2026-12-11): the selects and Start again one width, Genres its own; no row on another.
+  function box(id) { var b = document.getElementById(id).getBoundingClientRect(); return { w: Math.round(b.width), top: b.top, bottom: b.bottom }; }
+  var ctl = ["tm-from", "tm-to", "tm-drift-from", "tm-drift-step", "tm-drift-restart"].map(box);
+  var rows = [].map.call(pane.querySelectorAll(".settings-row"), function (x) { return x.getBoundingClientRect(); }).filter(function (b) { return b.height > 0; });
+  var overlap = 0;
+  for (var i = 1; i < rows.length; i++) if (rows[i].top < rows[i - 1].bottom + 4) overlap++;
+  T("layout", { widths: ctl.map(function (b) { return b.w; }), genres: box("tm-genres-btn").w, overlap: overlap, rows: rows.length });
   T("selects", [document.getElementById("tm-from").value, document.getElementById("tm-to").value,
     document.getElementById("tm-drift-from").value, document.getElementById("tm-drift-step").value]);
 
@@ -187,4 +194,32 @@ test("Settings → Audio Time Machine: each setting shown and sent as it changes
     assert.deepEqual(r.refused, ["From the year can't be after To the year", "1970"]);
     assert.deepEqual(r.count, ["1,234 of 2,345 albums know their release day", false, false]);
   });
+  await t.test("the layout: the selects and Start again one width, Genres its own, every row apart", () => {
+    assert.equal(new Set(r.layout.widths).size, 1, "the controls differ in width: " + r.layout.widths.join(", "));
+    assert.ok(r.layout.widths[0] >= 100, "the controls are too narrow for 3 months: " + r.layout.widths[0]);
+    assert.ok(r.layout.genres >= r.layout.widths[0], "Genres narrower than the selects");
+    assert.ok(r.layout.rows >= 8, "rows missing: " + r.layout.rows);
+    assert.equal(r.layout.overlap, 0, "rows touching or overlapping");
+  });
+});
+
+// Roon sent no genres with any album (the owner's new install, 2026-12-11): said, never an empty dropdown under "All genres".
+test("Settings → Audio Time Machine: no genres from Roon is said, and there is nothing to save", async (t) => {
+  if (!harness.available) { t.skip("no chromium binary available"); return; }
+  const stub = STUB.replace("window.__st = ", "window.__noGenres = true; window.__st = ")
+    .replace("p.settings = window.__st;", "p.settings = window.__st; if (window.__noGenres) { p.genres = []; p.settings.leaveOut = []; }");
+  const driver = `
+  await window.__sleep(600);
+  var still = document.createElement("style"); still.textContent = ".settings-sheet { animation: none !important; }"; document.head.appendChild(still);
+  document.getElementById("settings-toggle").click(); await window.__sleep(300);
+  document.querySelector('.settings-nav-item[data-pane="setup"]').click(); await window.__sleep(300);
+  document.querySelector('.settings-nav-item[data-pane="timemachine"]').click(); await window.__sleep(500);
+  var words = document.getElementById("tm-genres-words").textContent;
+  document.getElementById("tm-genres-btn").click(); await window.__sleep(200);
+  function shown(id) { return document.getElementById(id).getClientRects().length > 0; }
+  T("none", [words, shown("tm-genres-none"), document.getElementById("tm-genres-none").textContent, shown("tm-genres-save"), shown("tm-genres-cancel"),
+    document.querySelectorAll("#tm-genres-list .tm-genre").length]);`;
+  const r = harness.renderPage({ name: "time-machine-settings-no-genres", stub, driver, windowSize: "390x844", budgetMs: 20000 });
+  harness.assertNoPageError(assert, r);
+  assert.deepEqual(r.none, ["No genres from Roon", true, "Roon sent no genres with your albums, so there are none to choose from yet.", false, true, 0]);
 });

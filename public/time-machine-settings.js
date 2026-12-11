@@ -20,6 +20,11 @@
   const BACK = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>';
   /** @param {string} id @param {string} label */
   const sw = (id, label) => `<label class="switch"><input type="checkbox" id="${id}" aria-label="${label}"><span class="switch-track"><span class="switch-thumb"></span></span></label>`;
+  const CARET = '<svg class="settings-caret" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>';
+  /** A select in its wrap with the caret, as Settings' other selects. @param {string} id @param {string} label @param {string} [options] */
+  const sel = (id, label, options) => `<div class="settings-select-wrap"><select id="${id}" class="settings-select" aria-label="${label}">${options || ""}</select>${CARET}</div>`;
+  /** A row: its words, and its control. @param {string} words @param {string} control */
+  const row = (words, control) => `<div class="settings-row"><span class="settings-label">${words}</span>${control}</div>`;
 
   const entry = document.querySelector('.settings-nav-item[data-pane="homescreen"]');
   const after = document.querySelector('.settings-pane[data-pane="homescreen"]');
@@ -38,45 +43,51 @@
         <p class="settings-pane-desc">The tiles beside Random Album on Home, each choosing an album from your release dates and plays</p>
 
         <div class="settings-block">
+          <div class="settings-block-title">Presets</div>
           <div class="tm-presets" id="tm-presets" role="group" aria-label="Presets"></div>
-          <div class="settings-note">Presets: a tap loads one; hold one, or tap an empty one, to keep these settings in it.</div>
+          <div class="settings-note">A tap loads one; hold one, or tap an empty one, to keep these settings in it.</div>
         </div>
 
         <div class="settings-block">
-          <div class="settings-note">The tiles, in their order on Home. Hold the handle to drag one; Random Album stays first.</div>
+          <div class="settings-block-title">Tiles</div>
+          <div class="settings-note tm-note-first">In their order on Home. Hold the handle to drag one; Random Album stays first.</div>
           <ul class="home-rows-list" id="tm-tile-list"></ul>
         </div>
 
         <div class="settings-block">
-          <div class="settings-row"><span class="settings-label">From the year</span><select id="tm-from" class="settings-select" aria-label="From the year"></select></div>
-          <div class="settings-row"><span class="settings-label">To the year</span><select id="tm-to" class="settings-select" aria-label="To the year"></select></div>
+          <div class="settings-block-title">Years and genres</div>
+          ${row("From the year", sel("tm-from", "From the year"))}
+          ${row("To the year", sel("tm-to", "To the year"))}
           <div class="settings-row tm-genres-row">
             <span class="settings-label">Genres</span>
-            <button class="settings-update-btn tm-genres-btn" id="tm-genres-btn" type="button" aria-expanded="false"><span id="tm-genres-words">All genres</span></button>
+            <button class="settings-update-btn tm-genres-btn" id="tm-genres-btn" type="button" aria-expanded="false"><span id="tm-genres-words">All genres</span>${CARET}</button>
           </div>
           <div class="tm-genres-drop hidden" id="tm-genres-drop">
+            <div class="tm-genres-none hidden" id="tm-genres-none">Roon sent no genres with your albums, so there are none to choose from yet.</div>
             <div class="tm-genres-list" id="tm-genres-list"></div>
             <div class="tm-genres-foot">
               <button class="settings-update-btn" id="tm-genres-cancel" type="button">Cancel</button>
               <button class="settings-update-btn tm-genres-save" id="tm-genres-save" type="button">Save</button>
             </div>
           </div>
-          <div class="settings-row"><span class="settings-label">No album that day? Widen to the days either side</span>${sw("tm-widen", "Widen to the days either side")}</div>
+          ${row("No album that day? Widen to the days either side", sw("tm-widen", "Widen to the days either side"))}
         </div>
 
         <div class="settings-block">
-          <div class="settings-row"><span class="settings-label">Time Drift starts in</span><select id="tm-drift-from" class="settings-select" aria-label="Time Drift starts in"></select></div>
-          <div class="settings-row"><span class="settings-label">Each album moves the clock on</span>
-            <select id="tm-drift-step" class="settings-select" aria-label="Each album moves the clock on">${STEPS.map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}</select></div>
-          <div class="settings-row"><span class="settings-label" id="tm-drift-now">Now at</span><button class="settings-update-btn" id="tm-drift-restart" type="button">Start again</button></div>
+          <div class="settings-block-title">Time Drift</div>
+          ${row("Time Drift starts in", sel("tm-drift-from", "Time Drift starts in"))}
+          ${row("Each album moves the clock on", sel("tm-drift-step", "Each album moves the clock on", STEPS.map(([v, t]) => `<option value="${v}">${t}</option>`).join("")))}
+          <div class="settings-row"><span class="settings-label" id="tm-drift-now">Now at</span><button class="settings-update-btn tm-restart" id="tm-drift-restart" type="button">Start again</button></div>
         </div>
 
         <div class="settings-block">
-          <div class="settings-note">Birthdays Turning marks</div>
-          <div class="lib-chips" id="tm-marks"></div>
+          <div class="settings-block-title">Turning</div>
+          <div class="settings-note tm-note-first">The birthdays Turning marks</div>
+          <div class="lib-chips tm-marks" id="tm-marks"></div>
         </div>
 
         <div class="settings-block">
+          <div class="settings-block-title">Release days</div>
           <div class="settings-row"><span class="settings-label" id="tm-days"></span></div>
           <div class="settings-note">On This Day and Turning choose from the albums that know their day. The days are Roon's own first, then your files' tags.</div>
         </div>
@@ -174,7 +185,12 @@
     const names = genreNames();
     const saved = state.settings.leaveOut || [];
     const left = names.filter((/** @type {string} */ g) => !ticked(saved, g)).length;
-    $("tm-genres-words").textContent = left === 0 ? "All genres" : left >= names.length ? "None" : "All but " + left;
+    // None sent by Roon at all: said, rather than "All genres" over an empty list.
+    const none = !(state.genres || []).length;
+    $("tm-genres-words").textContent = none && !names.length ? "No genres from Roon"
+      : left === 0 ? "All genres" : left >= names.length ? "None" : "All but " + left;
+    $("tm-genres-none").classList.toggle("hidden", !none);
+    $("tm-genres-save").classList.toggle("hidden", !names.length);
     const open = genresOut !== null;
     $("tm-genres-drop").classList.toggle("hidden", !open);
     $("tm-genres-btn").setAttribute("aria-expanded", String(open));

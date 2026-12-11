@@ -55,8 +55,26 @@
 @media (max-height: 500px) { .random-pick-line { margin: -6px 0 10px; } }
 
 /* Settings → Audio Time Machine's genres (time-machine-settings.js, 2.0.9-t2): a dropdown of tick boxes, Mandarin's. */
-.tm-genres-btn { min-width: 130px; text-align: left; }
-#tm-drift-step { min-width: 120px; }
+/* Settings → Audio Time Machine's layout (the owner, 2026-12-11: "better spacing and layout; the selection boxes,
+   but genres, the same width"): titled sections apart, a gap between rows, the words free to wrap beside a control
+   column of one width — the selects and Start again — with Genres wider for "All but 12". */
+.settings-pane[data-pane="timemachine"] { --tm-ctl: calc(136px * var(--ui-chrome, 1)); }
+.settings-pane[data-pane="timemachine"] .settings-block + .settings-block { margin-top: 26px; }
+.settings-pane[data-pane="timemachine"] .settings-block-title { margin-bottom: 8px; }
+.settings-pane[data-pane="timemachine"] .settings-row { min-height: 44px; }
+.settings-pane[data-pane="timemachine"] .settings-row + .settings-row,
+.settings-pane[data-pane="timemachine"] .tm-genres-drop + .settings-row { margin-top: 10px; }
+.settings-pane[data-pane="timemachine"] .settings-label { flex: 1 1 auto; min-width: 0; line-height: 1.3; }
+.settings-pane[data-pane="timemachine"] .settings-select-wrap { flex: none; }
+.settings-pane[data-pane="timemachine"] .settings-select { width: var(--tm-ctl); min-width: 0; }
+.settings-pane[data-pane="timemachine"] .tm-restart { flex: none; width: var(--tm-ctl); min-height: 40px; border-radius: 12px; }
+.settings-pane[data-pane="timemachine"] .tm-note-first { margin: 0 0 10px; }
+.settings-pane[data-pane="timemachine"] .tm-marks { margin-top: 0; }
+.tm-genres-btn {
+  position: relative; flex: none; min-width: calc(var(--tm-ctl, 136px) + 24px); min-height: 40px; padding: 0 34px 0 16px;
+  border-radius: 12px; text-align: left; color: var(--text); font-size: calc(15px * var(--ui-chrome, 1));
+}
+.tm-genres-none { padding: 14px; color: var(--text-dim); font-size: calc(14px * var(--ui-chrome, 1)); line-height: 1.45; }
 .tm-genres-btn[aria-expanded="true"] { border-color: var(--accent); }
 .tm-genres-drop { margin-top: 8px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-elev-2); overflow: hidden; }
 .tm-genres-list { max-height: 340px; overflow-y: auto; overscroll-behavior: contain; }

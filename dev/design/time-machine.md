@@ -133,7 +133,12 @@ after to; at most 500 genres; Time Drift's start a year 1900–2100; its step 1m
 **As built (2.0.9-t2):** the page is `public/time-machine-settings.js`, an entry under Setup just after Home Screen;
 it is read each time it is opened, and each change redraws Home's tiles. The genres' button says "All genres", "None"
 or "All but N", N counting every genre left out, those the library lacks among them, as Mandarin's does. A refusal is
-said in a toast and the page is read again. The tiles' drag is Home Screen's own, moved out of `app.js` into
+said in a toast and the page is read again. Laid out (the owner, 2026-12-11: "better spacing and layout; the selection
+boxes, except genres, the same width", 2.0.9-t3) in titled sections — Presets, Tiles, Years and genres, Time Drift,
+Turning, Release days — which Mandarin's page has not, a gap between rows, the selects and Start again one width and
+Genres its own. Where Roon sent no genres with any album, the button says "No genres from Roon" and the dropdown says
+why it is empty, with nothing to save; the genres are Roon's own as native mode reads them with each album (as the
+Shelf's), an album native mode sent none for taking those the official API's genre walk found for it, if any. The tiles' drag is Home Screen's own, moved out of `app.js` into
 `public/row-drag.js` (unchanged, made to serve any list), and `POST /api/play-from-here` moved out of `index.js` into
 `lib/routes/play-from-here.js` (unchanged) to make room in it.
 

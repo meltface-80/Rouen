@@ -18,6 +18,17 @@ for wider testing, marked as pre-releases on GitHub.
   - The box whose settings are the page's is lit. Presets are kept on your server for every device, and carried in
     backups.
 
+### Changed
+
+- **Settings → Audio Time Machine laid out better:** titled sections (Presets, Tiles, Years and genres, Time Drift,
+  Turning, Release days), a gap between every row, and the selects and Start again one width beside their words.
+
+### Fixed
+
+- **Genres said "All genres" over an empty dropdown when Roon had sent no genres with any album:** it now says "No
+  genres from Roon", and the dropdown says why it is empty. The genres listed are Roon's own, read by native mode
+  with each album (the Shelf's Genres tab reads the same).
+
 ## [2.0.9-t2] — 2026-12-11
 
 ### New
