@@ -55,6 +55,8 @@
     async function checkWall() {
       try {
         const j = await jget("/api/settings/display"), was = wallOn;
+        // The Shelf switched off in Settings (2.0.9-t5, dev/design/shelf-switch.md §2): back to the remote.
+        if (j.shelf === false) { goRemote(); return; }
         wallOn = !!j.enabled; $("#to-wall").classList.toggle("hidden", !wallOn);
         if (was !== wallOn) h.layout();   // the shelf stands under the pills it shows (shelf.js cornersBelow)
       }

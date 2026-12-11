@@ -21,6 +21,17 @@ for wider testing, marked as pre-releases on GitHub.
   height, which the stage's own resize watcher writes, so it resized itself inside that watcher. It now shares the
   list's place above the bar. The rows' browser test sets that height and checks the stage does not move.
 
+## [2.0.9-t5] — 2026-12-11
+
+### New
+
+- **A switch for the Shelf**, in Settings, whose Wall Display entry is now **Wall Display & Shelf**. Shared by every
+  device and carried in backups. Off:
+  - Shelf leaves the side menu, the bottom bar and the wall display's corner.
+  - Its address, from a bookmark or a home-screen shortcut, opens the remote.
+  - A Shelf already open goes to the remote.
+- **Rouen Lite:** Settings now shows that entry as **Shelf**, with only the Shelf's switch, since Lite has no wall display.
+
 ## [2.0.9-t4] — 2026-12-11
 
 ### New

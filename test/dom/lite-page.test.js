@@ -5,7 +5,8 @@
 // their Roon server's own would do. Lite's server says it is Lite (the display switch answers lite: true, off), lists
 // no plugin, and its Tailscale answers lite: true. The page: no Wall Display in Settings or the menu, no Plugins, and
 // (2.0.6-t10, the owner shelved it: "Remove it and tailscale from Rouen lite only") no Away from home. Every other
-// install as it was.
+// install as it was. Since 2.0.9-t5 (dev/design/shelf-switch.md §1) Settings' Wall Display & Shelf shows in Lite as
+// Shelf, with only the Shelf's switch.
 // ---------------------------------------------------------------------------
 
 const test = require("node:test");
@@ -33,6 +34,10 @@ const DRIVER = `
   document.getElementById("settings-toggle").click();
   await window.__sleep(400);
   T("nav", { display: nav("display"), plugins: nav("plugins"), setup: nav("setup") });
+  var dpane = document.querySelector('.settings-pane[data-pane="display"]');
+  T("shelfPage", { title: (document.querySelector('.settings-nav-item[data-pane="display"] .settings-nav-title') || {}).textContent,
+    h2: dpane.querySelector("h2").textContent, wall: Array.prototype.some.call(dpane.querySelectorAll("[data-wall]"), function (b) { return !b.classList.contains("hidden"); }),
+    shelf: !!document.getElementById("shelf-block") && !document.getElementById("shelf-block").classList.contains("hidden") });
   // Away from home's entry is in Setup's own list (not on screen here): its own hidden mark (2.0.6-t10).
   var awayEntry = document.querySelector('.settings-nav-item[data-pane="away"]');
   T("awayEntry", !!awayEntry && !awayEntry.classList.contains("hidden"));
@@ -51,8 +56,12 @@ test("Rouen Lite: no Wall Display, no Plugins, no Away from home", { skip: !harn
   const r = harness.renderPage({ name: "lite-page", windowSize: "390x844", budgetMs: 30000, stub: stub(true), driver: DRIVER });
   harness.assertNoPageError(assert, r);
   await t.test("THE one: Settings has no Wall Display, the menu no entry for it", () => {
-    assert.equal(r.nav.display, false);
     assert.equal(r.menu, false);
+    assert.equal(r.shelfPage.wall, false, "the wall display's settings shown in Lite");
+  });
+  await t.test("2.0.9-t5: Settings' entry is Shelf, its page only the Shelf's switch", () => {
+    assert.equal(r.nav.display, true);
+    assert.deepEqual([r.shelfPage.title, r.shelfPage.h2, r.shelfPage.shelf], ["Shelf", "Shelf", true]);
   });
   await t.test("no Plugins: the server lists none (no HQPWeb)", () => assert.equal(r.nav.plugins, false));
   await t.test("Setup stays", () => assert.equal(r.nav.setup, true));
@@ -73,6 +82,7 @@ test("every other install: as it was", { skip: !harness.available }, async (t) =
   await t.test("Wall Display and Plugins in Settings, the wall display in the menu", () => {
     assert.deepEqual(r.nav, { display: true, plugins: true, setup: true });
     assert.equal(r.menu, true);
+    assert.deepEqual([r.shelfPage.title, r.shelfPage.h2, r.shelfPage.wall, r.shelfPage.shelf], ["Wall Display & Shelf", "Wall Display & Shelf", true, true]);
   });
   await t.test("Away from home in Setup, with its switch and sign-in", () => {
     assert.equal(r.awayEntry, true);

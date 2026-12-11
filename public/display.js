@@ -66,7 +66,7 @@
   async function checkSettings() {
     try {
       const j = await jget("/api/settings/display");
-      enabled = !!j.enabled;
+      enabled = !!j.enabled; const sb = document.getElementById("to-shelf"); if (sb) sb.classList.toggle("hidden", j.shelf === false);   // shelf-switch.md §2
       const s = parseInt(j.seconds, 10);
       if (Number.isFinite(s) && s >= 5 && s <= 60 && s !== rotateSecs) {
         rotateSecs = s;

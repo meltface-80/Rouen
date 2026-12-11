@@ -111,7 +111,8 @@ as every piece of work is (CLAUDE.md), so it carries every release from v2.0.5 o
 - **The wall display** (the owner: not needed; 2026-11-23, "Wall display wasn't removed as requested", 2.0.6-t8): off
   whatever was saved, and never turned on (`lib/routes/display-settings.js` says `lite: true` and refuses it), so its
   menu entry, the Shelf's button and the idle switch to it never show, and Settings has no Wall Display
-  (`public/settings-panes.js`).
+  (`public/settings-panes.js`). Since 2.0.9-t5 its Settings entry, Wall Display & Shelf elsewhere, shows as **Shelf**
+  with only the Shelf's switch (`shelf-switch.md` §1).
 - **HQPWeb** (the owner, 2026-11-23: "Remove hqpweb as without a server this feature doesn't work", 2.0.6-t8): HQPlayer
   runs on a computer of its own. Not registered (`lib/plugins-mount.js`), so the Plugins page has nothing, and goes.
 - **Away from home and its Tailscale** (the owner, 2026-11-24, 2.0.6-t10: "Shelve away from home for Rouen lite.

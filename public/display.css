@@ -243,6 +243,8 @@ body.show-ui .to-remote.on-light { color: rgba(60, 64, 70, .95); border-color: r
   background: linear-gradient(to top, rgba(0,0,0,.78) 0%, rgba(0,0,0,.45) 65%, transparent 100%);
 }
 .bottombar.hidden { display: none; }
+/* The Shelf switched off in Settings (2.0.9-t5, dev/design/shelf-switch.md §2): no way to it from here. */
+#to-shelf.hidden { display: none; }
 .bb-title  { font-size: clamp(18px, 2.6vw, 30px); font-weight: 700; }
 .bb-artist { font-size: clamp(13px, 1.8vw, 19px); color: #b9bfc6; margin-top: 2px; }
 .bb-title, .bb-artist { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

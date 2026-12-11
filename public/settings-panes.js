@@ -53,11 +53,11 @@
           <button class="settings-back" type="button" data-settings-back aria-label="Back to settings">
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
           </button>
-          <h2>Wall Display</h2>
+          <h2>Wall Display &amp; Shelf</h2>
         </div>
-        <p class="settings-pane-desc">Always-on screen &amp; screensaver</p>
+        <p class="settings-pane-desc">Always-on screen, screensaver &amp; the Shelf</p>
 
-        <div class="settings-block">
+        <div class="settings-block" data-wall>
           <div class="settings-row">
             <span class="settings-label">Wall display <button class="settings-info-btn" data-info="Off by default. An always-on screen at http://&lt;server-ip&gt;:3399/display — open it from the menu or point any tablet or TV browser at it. Rotates album art, artist photos (needs a FanArt.tv key), a review, artist bios and grids from your library you can tap to play, with a progress bar for the playing zone. ‹ Remote in its top-left corner comes back, and Shelf › opposite opens Shelf. When off, the page shows a notice and nothing is fetched." aria-label="Info">ⓘ</button></span>
             <label class="switch">
@@ -74,7 +74,7 @@
 
         <!-- Per device (localStorage), unlike everything above it: the wall
              tablet wants a screensaver and the phone in a pocket does not. -->
-        <div class="settings-block">
+        <div class="settings-block" data-wall>
           <h3 class="settings-block-title">This device</h3>
           <div class="settings-row settings-row-top">
             <span class="settings-label">Switch to the wall display <button class="settings-info-btn" data-info="After this long with nobody touching this device, it switches from the remote to the wall display — a screensaver. Tap ‹ Remote, top left on the display, to come straight back. Shelf, opened on this device, goes to the wall display after the same time. Set on this device only, and only while the wall display is switched on. It waits while Settings, a sheet or a selection is open, so nothing you are in the middle of is thrown away." aria-label="Info">&#9432;</button></span>
@@ -235,7 +235,7 @@
         <p class="settings-pane-desc">Kept on the server — the last 10, each downloadable</p>
 
         <div class="settings-block">
-          <h3 class="settings-block-title">What to include <button class="settings-info-btn" data-info="Settings: every preference you have set on this server, including Home Screen, Share Card, Wall Display and the HQPlayer presets. Playlists: your playlists and Dynamic Playlists. API keys: the Discogs and FanArt.tv keys and the Qobuz and TIDAL sign-ins — keep a backup that holds them somewhere private. Never included: play history, the library, the Roon pairing, and this device's own look (theme and UI Settings)." aria-label="About what a backup includes">ⓘ</button></h3>
+          <h3 class="settings-block-title">What to include <button class="settings-info-btn" data-info="Settings: every preference you have set on this server, including Home Screen, Share Card, Wall Display &amp; Shelf and the HQPlayer presets. Playlists: your playlists and Dynamic Playlists. API keys: the Discogs and FanArt.tv keys and the Qobuz and TIDAL sign-ins — keep a backup that holds them somewhere private. Never included: play history, the library, the Roon pairing, and this device's own look (theme and UI Settings)." aria-label="About what a backup includes">ⓘ</button></h3>
           <div id="backup-parts" class="share-toggle-list"></div>
           <div class="settings-row backup-actions">
             <button id="backup-now" class="settings-update-btn is-update-ready" type="button">Back up now</button>
@@ -258,7 +258,8 @@
  * 2.0.6-t10, Away from home too).
  * The server says it is Lite (GET /api/settings/display answers lite: true there, lib/routes/display-settings.js) and
  * keeps the wall display off, so its menu entry, the Shelf's button and the idle switch to it never show; here, the
- * Wall Display and Away from home entries in Settings go too, and the page is marked (html.rouen-lite). The Plugins page (plugins.js) and
+ * Away from home entry in Settings goes too, Wall Display & Shelf becomes Shelf with only the Shelf's switch (2.0.9-t5,
+ * dev/design/shelf-switch.md §1), and the page is marked (html.rouen-lite). The Plugins page (plugins.js) and
  * Away from home (away.js) follow what the server lists for them on their own. Asked once, as the page loads: logging in
  * reloads the page (login.js), so a page asked before its login asks again after it.
  */
@@ -276,12 +277,19 @@
       // The answer can come before away.js has run (2.0.6-t10): wait for the page's scripts, then hide.
       await loaded();
       document.documentElement.classList.add("rouen-lite");
-      // The Wall Display (2.0.6-t8), and Away from home with its Tailscale (2.0.6-t10; the owner, 2026-11-24: away
-      // from home in Rouen Lite shelved, "Remove it and tailscale from Rouen lite only"). away.js inserts its entry
-      // before this answer comes.
-      for (const pane of ["display", "away"]) {
-        const entry = document.querySelector('.settings-nav-item[data-pane="' + pane + '"]');
-        if (entry) entry.classList.add("hidden");
+      // Away from home with its Tailscale (2.0.6-t10; the owner, 2026-11-24: away from home in Rouen Lite shelved,
+      // "Remove it and tailscale from Rouen lite only"). away.js inserts its entry before this answer comes.
+      const away = document.querySelector('.settings-nav-item[data-pane="away"]');
+      if (away) away.classList.add("hidden");
+      // The Wall Display (2.0.6-t8) goes, and its page keeps only the Shelf's switch, under the Shelf's name (2.0.9-t5).
+      const title = document.querySelector('.settings-nav-item[data-pane="display"] .settings-nav-title');
+      const pane = document.querySelector('.settings-pane[data-pane="display"]');
+      if (title) title.textContent = "Shelf";
+      if (pane) {
+        const h2 = pane.querySelector("h2"), desc = pane.querySelector(".settings-pane-desc");
+        if (h2) h2.textContent = "Shelf";
+        if (desc) desc.textContent = "Flick through your records";
+        for (const block of pane.querySelectorAll("[data-wall]")) block.classList.add("hidden");
       }
     })
     .catch(() => { /* no answer: the page stays as it is everywhere else; the server still refuses the wall display */ });
