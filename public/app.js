@@ -854,6 +854,7 @@
   function refreshHomeRows() {
     // The strip under the greeting is not a row and cannot be switched off.
     if (homeToday && !homeRowFresh("today")) runHomeRow("today", loadHomeToday);
+    if (homeToday && window.RouenTimeMachine) window.RouenTimeMachine.load();   // its counts, on every visit
     for (const row of HOME_ROWS) {
       if (!homeRowOn(row.id)) continue;   // off means the work does not run
       if (row.isFresh()) continue;
@@ -1151,47 +1152,6 @@
     return tile;
   }
 
-  // The action that used to live in the side menu, as the first tile of the
-  // "Not played" row. It reuses .album so the grid/carousel sizing, the hover
-  // state and the art aspect ratio all come for free — only the inside of the
-  // art square differs.
-  function buildUnheardTile() {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "album home-unheard-tile";
-    btn.id = "home-unheard-tile";
-    btn.setAttribute("aria-label", "Random Album");
-    btn.title = "Choose a random album you haven’t heard in 12 months";
-
-    const art = document.createElement("div");
-    art.className = "album-art-wrap unheard-art";
-    const glyph = document.createElement("span");
-    // A disc turning slowly on its own centre all the time, faster while the
-    // album is being chosen (the .spinning state playUnheard sets).
-    glyph.className = "unheard-glyph unheard-disc";
-    glyph.setAttribute("aria-hidden", "true");
-    glyph.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">' +
-      '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r="0.9" fill="currentColor" stroke="none"/>' +
-      '<path d="M6.6 8.4A6.6 6.6 0 0 1 9.4 5.9"/><path d="M17.4 15.6A6.6 6.6 0 0 1 14.6 18.1"/></svg>';
-    art.appendChild(glyph);
-    btn.appendChild(art);
-
-    const meta = document.createElement("div");
-    meta.className = "album-meta";
-    const t = document.createElement("div");
-    t.className = "album-title";
-    t.textContent = "Random Album";
-    meta.appendChild(t);
-    btn.appendChild(meta);
-
-    // One implementation, two triggers: the request, the zone check and the
-    // spin all live in playUnheard, which spins whichever control was pressed.
-    btn.addEventListener("click", () => {
-      if (window.__playUnheard) window.__playUnheard(btn);
-    });
-    return btn;
-  }
-
   // Album of the day's day on THIS device's clock, in the server's format
   // (aotdDayKey in index.js): the date a minute ago, so it turns at 00:01.
   // Used only to refuse a saved copy from another day; the server decides.
@@ -1256,11 +1216,13 @@
     }
   }
 
-  // The strip under the greeting: Random Album, then Album of the day when
-  // there is one (none once it has been played, until the next 00:01).
+  // The strip under the greeting: two rows of small tiles, Random Album and Audio
+  // Time Machine's (time-machine.js, 2.0.9-t1, dev/design/time-machine.md §4), then
+  // Album of the day at its right edge when there is one (none once played, until
+  // the next 00:01). The tiles' box is kept, so Random Album's disc keeps its turn.
   function renderHomeToday(aotd) {
-    if (!homeToday) return;
-    const entries = [{ key: "unheard", build: buildUnheardTile }];
+    if (!homeToday || !window.RouenTimeMachine) return;
+    const entries = [{ key: "tm", build: window.RouenTimeMachine.box }];
     if (aotd) entries.push({ key: "aotd:" + albumTileKey(aotd), build: () => buildAotdTile(aotd) });
     paintRow(homeToday, entries);
   }
@@ -13706,83 +13668,10 @@ document.body.appendChild(Object.assign(document.createElement("script"), { src:
       // Then still again at the end of the turn it is on: back where it began.
       discTurns(disc, 0);
     }
-    if (album) showPick(album);
+    // Shown in the Random Album sheet (random-pick-sheet.js, moved out of here in 2.0.9-t1).
+    if (album && window.RouenPick) window.RouenPick.show(album);
   }
 
-  // ----- The chosen album, and what to do with it (v1.9.3) ---------------
-  const pickOv     = document.getElementById("random-pick-overlay");
-  const pickArt    = document.getElementById("random-pick-art");
-  const pickTitle  = document.getElementById("random-pick-title");
-  const pickArtist = document.getElementById("random-pick-artist");
-  let picked = null;
-  function showPick(album) {
-    if (!pickOv) return;
-    picked = album;
-    pickTitle.textContent = album.title || "Untitled";
-    pickArtist.textContent = album.subtitle || "";
-    pickArt.textContent = "";
-    pickArt.classList.toggle("no-image", !album.image_key);
-    if (album.image_key) {
-      const img = document.createElement("img");
-      img.alt = "";
-      img.addEventListener("error", () => { img.remove(); pickArt.classList.add("no-image"); });
-      img.src = "/api/image/" + encodeURIComponent(album.image_key) + "?size=600";
-      pickArt.appendChild(img);
-    }
-    for (const b of pickOv.querySelectorAll("[data-kind]")) b.disabled = false;
-    pickOv.classList.remove("hidden");
-  }
-  function closePick() {
-    if (!pickOv) return;
-    pickOv.classList.add("hidden");
-    picked = null;
-  }
-  async function sendPick(kind) {
-    const album = picked;
-    if (!album) return;
-    const zone = zoneSelect && zoneSelect.value;
-    if (!zone) { if (window.__showToast) window.__showToast("Select a zone first"); return; }
-    // One send per choice: a second tap while the first is on its way would
-    // add the album twice.
-    for (const b of pickOv.querySelectorAll("[data-kind]")) b.disabled = true;
-    try {
-      const r = await fetch("/api/play", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        // Identity travels with the offset, so a library change since the
-        // pick is relocated or refused, never played blind.
-        body: JSON.stringify({ offset: album.offset, title: album.title || "", subtitle: album.subtitle || "",
-                               image_key: album.image_key || null, zone_or_output_id: zone, kind })
-      });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.error || ("HTTP " + r.status));
-      const said = { play_now: "Playing", play_next: "Playing next", queue: "Queued" }[kind];
-      if (window.__showToast) window.__showToast(said + ": " + (album.title || "random album"));
-      if (picked === album) closePick();
-    } catch (e) {
-      if (window.__showToast) window.__showToast(e.message || "Could not start playback", "error");
-      for (const b of pickOv.querySelectorAll("[data-kind]")) b.disabled = false;
-    }
-  }
-  if (pickOv) {
-    for (const b of pickOv.querySelectorAll("[data-kind]")) {
-      b.addEventListener("click", () => sendPick(b.dataset.kind));
-    }
-    const close = document.getElementById("random-pick-close");
-    if (close) close.addEventListener("click", closePick);
-    pickOv.addEventListener("click", (e) => {
-      if (e.target.classList && e.target.classList.contains("confirm-backdrop")) closePick();
-    });
-    // Captured on the window, ahead of the album view's and the side menu's own
-    // Escape handlers on the document: one Escape closes the popup on top and
-    // nothing under it.
-    window.addEventListener("keydown", (e) => {
-      if (e.key !== "Escape" || pickOv.classList.contains("hidden")) return;
-      e.stopImmediatePropagation();
-      e.preventDefault();
-      closePick();
-    }, true);
-  }
   // The disc's turns (Mandarin v0.6.10): Infinity to keep it going (and start
   // it if it had come to rest), 0 to stop at the end of the current turn. The
   // animation stays the same one throughout, so the angle never jumps.

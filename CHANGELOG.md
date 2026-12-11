@@ -6,6 +6,26 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.9-t1] — 2026-12-11
+
+### New
+
+- **Audio Time Machine on Home** (from Mandarin): five tiles beside Random Album under the greeting, each choosing an
+  album with one tap from your albums' release dates and your plays:
+  - **On This Day:** an album released on today's date in an earlier year (the nearest days either side when none).
+  - **Turning:** an album turning 10, 25, 40 or 50 this week (else this month), named for the birthday most reach.
+  - **Time Drift:** your albums in the order they came out, from 1965, a few months on with each tap.
+  - **A Year Ago:** an album you played on this day last year (this device's profile's plays).
+  - **Spin a Year:** a year at random, then an album from it.
+
+  The album opens in Random Album's sheet with a line saying why ("Released 11 December 1973", "Turns 40 tomorrow").
+  The release days are the ones Rouen already keeps: Roon's own through native mode, then your files' tags, Qobuz,
+  TIDAL and MusicBrainz.
+
+### Changed
+
+- **Home's strip:** Random Album and the five tiles in two rows of three small tiles, Album of the day at the right.
+
 ## [2.0.8] — 2026-11-27
 
 Profiles shared with Roon, Smart Picks that follow your listening and need no streaming sign-in, and Discover on Home.

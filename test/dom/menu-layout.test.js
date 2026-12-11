@@ -81,11 +81,14 @@ window.__installFetch(function (url, opts) {
 const DRIVER = `
   await window.__sleep(900);
 
-  // --- Home: Random Album leads the strip under the greeting (v1.8.75) ---
+  // --- Home: Random Album leads the strip under the greeting (v1.8.75), the
+  // first of its small tiles since 2.0.9-t1 (dev/design/time-machine.md §4) ---
   var row = document.getElementById("home-today");
-  var first = row ? row.firstElementChild : null;
+  var tiles = row ? row.querySelector(".tm-tiles") : null;
+  T("tiles_first", !!(row && tiles && row.firstElementChild === tiles));
+  var first = tiles ? tiles.firstElementChild : null;
   T("first_tile_id", first ? first.id : null);
-  T("first_tile_label", first ? (first.querySelector(".album-title") || {}).textContent || "" : "");
+  T("first_tile_label", first ? (first.querySelector(".tm-name") || {}).textContent || "" : "");
   T("strip_has_heading", !!(row && row.previousElementSibling && row.previousElementSibling.matches(".home-section-title")));
   var unplayed = document.getElementById("home-unplayed");
   T("row_tiles", unplayed ? unplayed.querySelectorAll(".album").length : 0);
@@ -141,8 +144,9 @@ test("one playlist screen, a shorter menu, unheard on Home (v1.7.25)",
   harness.assertNoPageError(assert, r);
 
   await t.test("Random Album leads the strip under the greeting, with no heading (v1.8.75)", () => {
+    assert.equal(r.tiles_first, true, "the small tiles must be the FIRST thing in the strip");
     assert.equal(r.first_tile_id, "home-unheard-tile",
-      "the action must be the FIRST thing in the strip");
+      "the action must be the FIRST of the strip's tiles");
     assert.equal(r.first_tile_label, "Random Album");
     assert.equal(r.tile_subtitle, false, "the 'Surprise me' line is still under it");
     assert.equal(r.strip_has_heading, false);
