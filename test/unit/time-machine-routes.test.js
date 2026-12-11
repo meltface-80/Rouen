@@ -27,14 +27,12 @@ function world(o = {}) {
   const app = { get: (p, h) => { routes["GET " + p] = h; }, post: (p, h) => { routes["POST " + p] = h; } };
   const settings = Object.assign({}, o.settings || {});
   const asked = [];
-  const looked = [];
   mountTimeMachine(app, {
     core: () => (o.core === false ? null : {}), albums: () => LIB,
     dateOf: (al) => al.date, genresOf: (al) => al.genres || ["Rock"], listenKey: (al) => al.title.toLowerCase(),
     today: () => TODAY, settings: () => settings, save: (p) => Object.assign(settings, p),
     playsAround: (windows, who) => { asked.push({ windows, who }); return new Map(o.plays || []); },
     firstPlay: () => (o.plays && o.plays.length ? new Date(2025, 0, 1).getTime() : null), who: () => ({ id: "2", legacy: false }),
-    lookUp: () => { looked.push(1); }, lookingUp: () => looked.length > 0,
     rnd: () => 0,
   });
   const call = (path, query = {}) => {
@@ -49,7 +47,7 @@ function world(o = {}) {
     routes["POST " + path]({ body }, res);
     return { status, body: out };
   };
-  return { call, post, settings, asked, looked };
+  return { call, post, settings, asked, routes };
 }
 
 test("THE one for the owner: the tiles in their first order, each counted, and each one's album and why", () => {
@@ -112,7 +110,7 @@ test("Settings: the page's state — the settings, the library's genres most alb
   assert.deepEqual(p.genres, [{ name: "Rock", count: 7 }, { name: "Christmas", count: 1 }]);
   assert.deepEqual(p.days, { known: 5, total: 8 }, "an album with a day is one dated YYYY-MM-DD");
   assert.deepEqual(p.drift, { at: "1965-01-01", line: "January 1965" });
-  assert.equal(p.lookingUp, false);
+  assert.equal("lookingUp" in p, false, "no Look up (the owner, 2026-12-11): Roon's dates come first");
 });
 
 test("Settings: THE one — a change kept in settings.json and the tiles follow; a refusal says why and keeps nothing", () => {
@@ -141,12 +139,11 @@ test("Settings: THE one — a change kept in settings.json and the tiles follow;
   assert.equal(JSON.stringify(w.settings), kept, "a refused change kept something");
 });
 
-test("Settings: Start again puts Time Drift back at its start year; Look up starts the release days' lookup", () => {
+test("Settings: Start again puts Time Drift back at its start year; there is no Look up", () => {
   const w = world();
   w.call("/api/time-machine/pick", { tile: "drift" });
   assert.equal(w.call("/api/settings/time-machine").body.drift.line, "May 1965");
   assert.deepEqual(w.post("/api/time-machine/drift/restart").body.drift, { at: "1965-01-01", line: "January 1965" });
   assert.equal(w.call("/api/time-machine/pick", { tile: "drift" }).body.album.title, "Drift Sixty-Five");
-  const r = w.post("/api/time-machine/look-up");
-  assert.deepEqual([w.looked.length, r.body.lookingUp], [1, true]);
+  assert.deepEqual(Object.keys(w.routes).filter((k) => /look-?up/i.test(k)), [], "Look up was dropped (the owner, 2026-12-11)");
 });

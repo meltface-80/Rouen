@@ -18,8 +18,8 @@ for wider testing, marked as pre-releases on GitHub.
   - **Time Drift:** the year it starts in, how far each album moves the clock on (1 month, 3 months or 1 year), where
     it has got to, and **Start again**.
   - **Birthdays Turning marks:** 5 to 75 years, one at least.
-  - **How many albums know their release day**, and **Look up**, which asks MusicBrainz for the days of the albums
-    that only know their year.
+  - **How many albums know their release day.** The days are Roon's own first (native mode), then your files' tags;
+    there is no Look up button, as Mandarin has, since Roon gives Rouen the dates.
   - Each change redraws Home's tiles straight away; a setting the server refuses is said, and nothing of it is kept.
 
 ### Internal

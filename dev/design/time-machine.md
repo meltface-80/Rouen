@@ -25,8 +25,10 @@ favourites read and the file walk, and on an album page's open). It persists acr
 
 - **An exact release day** is a stored date of ten characters, `YYYY-MM-DD`. On This Day and Turning use only those.
 - **A year, or a year and month**, is enough for Time Drift (a missing month or day counts as the first) and Spin a Year.
-- **The count** in Settings (§6): the library's albums with an exact day, of all of them. **Look up** starts the
-  MusicBrainz day fill at once, forced (`kickReleaseDayFill("Audio Time Machine", true)`): Mandarin's Look up.
+- **The count** in Settings (§6): the library's albums with an exact day, of all of them. **No Look up** (the owner,
+  2026-12-11: "release dates can be gotten via Roon…"): Mandarin's button asks MusicBrainz because Mandarin has no Roon
+  behind it; Rouen's days are Roon's own first, and the background day fill goes on as it always has for the albums
+  Roon dates only to the year, with no button.
 
 How many albums Roon dates to the day is not known yet (nothing has counted it); the count says it on the owner's
 library, and `/api/debug/dates` gives the sources.
@@ -100,9 +102,9 @@ from `style.css`.
   `GET /api/time-machine/pick?tile=` (`{ tile, album: { offset, title, subtitle, image_key } | null, line | said }`;
   400 for a tile not one of the five), `GET`/`POST /api/settings/time-machine` (T2), `POST
   /api/time-machine/drift/restart` (T2: the clock back to 1 January of Time Drift's start), `POST
-  /api/time-machine/look-up` (T2: starts the release-day lookup of §2), `POST /api/settings/time-machine/preset` (T3).
+  /api/settings/time-machine/preset` (T3).
   The T2 routes each answer the page: `{ settings, genres: [{ name, count }] (most albums first, then by name), days:
-  { known, total }, drift: { at, line }, lookingUp }`; a change refused is a 400 `{ error }` saying why, and nothing
+  { known, total }, drift: { at, line } }`; a change refused is a 400 `{ error }` saying why, and nothing
   of it is kept.
 - The listening store gains `playsAround(windows, who)`: each album played in the windows (start, end) by the profile,
   with its latest play there.
@@ -123,7 +125,7 @@ As Mandarin's page, its words included:
 - **Time Drift:** "Time Drift starts in" (a year), "Each album moves the clock on" (1 month, 3 months, 1 year), where
   it has got to ("Now at March 1968") and **Start again**.
 - **Birthdays Turning marks:** chips for 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 60, 70, 75; one at least.
-- **The count:** "1,234 of 2,345 albums know their release day", and **Look up** (§2).
+- **The count:** "1,234 of 2,345 albums know their release day"; no Look up (§2).
 
 Every control saves as it changes, but the genres, which save on Save. The checks: years 1900–2100 or none, from not
 after to; at most 500 genres; Time Drift's start a year 1900–2100; its step 1m, 3m or 1y; 1 to 12 birthdays, each 1–100.
@@ -133,7 +135,7 @@ it is read each time it is opened, and each change redraws Home's tiles. The gen
 or "All but N", N counting every genre left out, those the library lacks among them, as Mandarin's does. A refusal is
 said in a toast and the page is read again. The tiles' drag is Home Screen's own, moved out of `app.js` into
 `public/row-drag.js` (unchanged, made to serve any list), and `POST /api/play-from-here` moved out of `index.js` into
-`lib/routes/play-from-here.js` (unchanged) to make room in it for Look up.
+`lib/routes/play-from-here.js` (unchanged) to make room in it.
 
 ## 7. Presets (T3)
 
@@ -147,7 +149,7 @@ Drift has got to, which loading leaves as it is.
 - **T1 (2.0.9-t1):** the server's rules and the tiles' routes, at the default settings; the six tiles on Home with
   Album of the day at the right; Random Album's sheet with the why line (its code moved out of `app.js` into
   `public/random-pick-sheet.js`, unchanged but for the line).
-- **T2 (2.0.9-t2):** Settings → Audio Time Machine (§6), the count and Look up.
+- **T2 (2.0.9-t2):** Settings → Audio Time Machine (§6) and the count.
 - **T3:** the presets (§7).
 
 **For Rouen and Rouen Lite alike** (the owner, 2026-12-11: "This will be for both Rouen and Rouen Lite"). Lite's APK

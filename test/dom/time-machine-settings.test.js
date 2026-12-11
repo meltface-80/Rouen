@@ -2,7 +2,7 @@
 // ---------------------------------------------------------------------------
 // Settings → Setup → Audio Time Machine (dev/design/time-machine.md §6, 2.0.9-t2): the tiles in their order, each on or
 // off and dragged by the grip; the years; the genres ticked in a dropdown and saved on Save; widening; Time Drift's
-// start, step and Start again; the birthdays; the count and Look up. Each change is sent as it is made, a refusal said.
+// start, step and Start again; the birthdays; the count (no Look up). Each change is sent as it is made, a refusal said.
 // ---------------------------------------------------------------------------
 
 const test = require("node:test");
@@ -14,7 +14,7 @@ const SETTINGS = {
   from: null, to: null, leaveOut: ["Christmas", "Comedy"], widen: true, driftFrom: 1965, driftStep: "3m", marks: [10, 25, 40, 50],
 };
 const PAGE = { genres: [{ name: "Rock", count: 900 }, { name: "Jazz", count: 300 }, { name: "Christmas", count: 12 }],
-  days: { known: 1234, total: 2345 }, drift: { at: "1968-03-01", line: "March 1968" }, lookingUp: false };
+  days: { known: 1234, total: 2345 }, drift: { at: "1968-03-01", line: "March 1968" } };
 
 const STUB = `
 try { localStorage.setItem("rra-zone", "z1"); } catch (e) { /* storage optional */ }
@@ -34,7 +34,6 @@ window.__installFetch(function (u, opts) {
     return answer();
   }
   if (u.indexOf("/api/time-machine/drift/restart") > -1) { window.__posts.push(["restart"]); window.__page.drift = { at: "1965-01-01", line: "January 1965" }; return answer(); }
-  if (u.indexOf("/api/time-machine/look-up") > -1) { window.__posts.push(["look-up"]); window.__page.lookingUp = true; return answer(); }
   if (u.indexOf("/api/time-machine") > -1) { window.__posts.push(["tiles"]); return window.__json({ day: "2026-12-11", tiles: [] }); }
   if (u.indexOf("/api/zones") > -1)      return window.__json({ zones: [{ zone_id: "z1", display_name: "Zone", state: "stopped", outputs: [] }] });
   if (u.indexOf("/api/zone-state") > -1) return window.__json({ zone: null });
@@ -140,10 +139,9 @@ const DRIVER = `
   await window.__sleep(400);
   T("refused", [window.__toasts.slice(-1)[0], from.value]);
 
-  // Look up.
-  document.getElementById("tm-look-up").click();
-  await window.__sleep(300);
-  T("look_up", [last(), document.getElementById("tm-days").textContent]);
+  // The count, and no Look up (the owner, 2026-12-11: Roon's dates come first).
+  T("count", [document.getElementById("tm-days").textContent, !!document.getElementById("tm-look-up"),
+    /Look up/.test(document.querySelector('.settings-pane[data-pane="timemachine"]').textContent)]);
 `;
 
 test("Settings → Audio Time Machine: each setting shown and sent as it changes, the genres on Save", async (t) => {
@@ -185,8 +183,8 @@ test("Settings → Audio Time Machine: each setting shown and sent as it changes
     assert.deepEqual(r.cancelled, [0, "All but 2"]);
   });
 
-  await t.test("a refusal is said and the page drawn back; Look up says it is looking", () => {
+  await t.test("a refusal is said and the page drawn back; the count, and no Look up", () => {
     assert.deepEqual(r.refused, ["From the year can't be after To the year", "1970"]);
-    assert.deepEqual(r.look_up, [["look-up"], "Looking up release days…"]);
+    assert.deepEqual(r.count, ["1,234 of 2,345 albums know their release day", false, false]);
   });
 });

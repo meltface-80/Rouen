@@ -13808,8 +13808,7 @@ mountShortcuts(app, { core: () => core, zones: () => zones, pickRandomAlbums, pi
 mountTimeMachine(app, { core: () => core, albums: () => albumIndex.albums, dateOf: (al) => storedReleaseDate(albumYearKey(al)),
   genresOf: (al) => (al.roon && al.roon.genres && al.roon.genres.length ? al.roon.genres : albumGenresOf(al)), listenKey, today: () => aotdDayKey(),
   settings: loadPersistedSettings, save: savePersistedSettings, playsAround: (w, who) => listening.playsAround(w, who),
-  firstPlay: (who) => listening.firstPlay(who), who: () => profiles.viewer(),
-  lookUp: () => kickReleaseDayFill("Audio Time Machine", true), lookingUp: () => dateFillRunning });
+  firstPlay: (who) => listening.firstPlay(who), who: () => profiles.viewer() });
 
 app.listen(PORT, () => {
   console.log("Rouen UI listening on http://0.0.0.0:" + PORT);

@@ -3,7 +3,7 @@
  * time-machine-settings.js — Settings → Setup → Audio Time Machine (dev/design/time-machine.md §6, 2.0.9-t2), Mandarin's
  * page and words: Home's tiles in their order, each on or off (dragged by the grip, row-drag.js); the years and genres
  * the tiles keep to (the genres ticked in a dropdown, saved on Save); widening; Time Drift's start, step and where it has
- * got to; the birthdays Turning marks; how many albums know their release day, and Look up. Kept on the server for every
+ * got to; the birthdays Turning marks; how many albums know their release day. Kept on the server for every
  * device (/api/settings/time-machine, lib/time-machine/routes.js); each change is sent as it is made, and Home's tiles
  * drawn again with it.
  *
@@ -71,15 +71,15 @@
         </div>
 
         <div class="settings-block">
-          <div class="settings-row"><span class="settings-label" id="tm-days"></span><button class="settings-update-btn" id="tm-look-up" type="button">Look up</button></div>
-          <div class="settings-note">On This Day and Turning choose from the albums that know their day. Look up asks MusicBrainz for the days of the albums that only know their year.</div>
+          <div class="settings-row"><span class="settings-label" id="tm-days"></span></div>
+          <div class="settings-note">On This Day and Turning choose from the albums that know their day. The days are Roon's own first, then your files' tags.</div>
         </div>
       </div>`);
 
   const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
   /** @param {string} text @param {string} [kind] */
   const toast = (text, kind) => { const w = /** @type {any} */ (window); if (w.__showToast) w.__showToast(text, kind); };
-  /** The page as the server last answered ({ settings, genres, days, drift, lookingUp }). @type {any} */
+  /** The page as the server last answered ({ settings, genres, days, drift }). @type {any} */
   let state = null;
   /** The genres left out as ticked so far while the dropdown is open, sent only on Save; null while it is shut. @type {string[] | null} */
   let genresOut = null;
@@ -194,8 +194,7 @@
     /** @type {HTMLInputElement} */ ($("tm-widen")).checked = !!st.widen;
     $("tm-drift-now").textContent = "Now at " + ((state.drift && state.drift.line) || "");
     const d = state.days || { known: 0, total: 0 };
-    $("tm-days").textContent = state.lookingUp ? "Looking up release days…"
-      : Number(d.known).toLocaleString() + " of " + Number(d.total).toLocaleString() + " albums know their release day";
+    $("tm-days").textContent = Number(d.known).toLocaleString() + " of " + Number(d.total).toLocaleString() + " albums know their release day";
     paintGenres();
     const marks = $("tm-marks");
     marks.textContent = "";
@@ -222,7 +221,6 @@
   onSelect("tm-drift-step", "driftStep", String);
   $("tm-widen").addEventListener("change", () => save({ widen: /** @type {HTMLInputElement} */ ($("tm-widen")).checked }));
   $("tm-drift-restart").addEventListener("click", () => send("/api/time-machine/drift/restart"));
-  $("tm-look-up").addEventListener("click", () => send("/api/time-machine/look-up"));
   $("tm-genres-btn").addEventListener("click", () => {
     genresOut = genresOut === null && state ? (state.settings.leaveOut || []).slice() : null;
     if (state) paintGenres();
@@ -233,7 +231,7 @@
     genresOut = null;
     if (out) save({ leaveOut: out }); else paintGenres();
   });
-  // Read each time the page is opened: the counts move as the library and the lookups do.
+  // Read each time the page is opened: the count moves as the library and its dates do.
   document.addEventListener("click", (e) => {
     const t = /** @type {HTMLElement} */ (e.target);
     if (t.closest && t.closest('.settings-nav-item[data-pane="timemachine"]')) { genresOut = null; load(); }
