@@ -88,7 +88,7 @@ function harness(library, o = {}) {
     albumIndex: { builtAt: 1, albums: lib }, libraryMetaVersion: 0, libraryDateVersion: 0,
     playsVersion: 0, picksVersion: 0, discoverVersion: 0,
     labelsEnabled: false, labelsIndex: { builtAt: 0, map: new Map() },
-    smartDayKey: () => "2026-10-02", aotdDayKey: () => "2026-10-02",
+    smartDayKey: () => "2026-10-02", aotd: { revision: () => "2026-10-02" },
   });
   // The store as index.js makes it (lib/listen-later/store.js since 2.0.7-t5).
   const store = createLaterStore({
