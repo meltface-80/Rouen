@@ -6,6 +6,21 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.9-t6] — 2026-12-11
+
+### New
+
+- **The Shelf as rows on a phone or tablet held upright**, as Mandarin's: a list you swipe up and down, each row the
+  album's cover, the artist over the album, and the genre over quality and year at the right edge. The album in front is
+  marked and at the top as you come in; a tap opens it; Spin moves the list with the shelf. On its side, an opened fold
+  and a desktop keep the 3D shelf. Rouen for Android and Rouen Lite show the same page, so they follow the same rule.
+
+### Fixed
+
+- A class of layout loop the rows brought from Mandarin's copy: the stage, kept over the list, was sized by the bar's
+  height, which the stage's own resize watcher writes, so it resized itself inside that watcher. It now shares the
+  list's place above the bar. The rows' browser test sets that height and checks the stage does not move.
+
 ## [2.0.9-t4] — 2026-12-11
 
 ### New
