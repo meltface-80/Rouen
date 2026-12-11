@@ -131,6 +131,7 @@ const { radioDecision, radioResumeDecision, radioQueueFloor,
         radioToTurnOff } = require("./lib/radio");
 const { historyEntry, pushHistory, recentHistory, sendOrderFor } = require("./lib/queue-history");
 const { mountHistoryMulti } = require("./lib/routes/queue-history-multi");
+const { mountPlayFromHere } = require("./lib/routes/play-from-here");
 const { mountTimeMachine } = require("./lib/time-machine/routes");
 // What counts as a play (dev/design/listening.md, 2.0.6-t20): the store and readers, the album a play belongs to,
 // album runs, and the zone pushes recorded as plays.
@@ -13736,23 +13737,8 @@ app.post("/api/queue/play-history-next", async (req, res) => {
 // Several played tracks at once (lib/routes/queue-history-multi.js, moved out unchanged in 2.0.9-t1).
 mountHistoryMulti(app, { core: () => core, resolvePlayedTrack, invokeTrackAction });
 
-// Play from a specific queue item onwards.
-// body: { zone_or_output_id, queue_item_id }
-app.post("/api/play-from-here", (req, res) => {
-  if (!core) return res.status(503).json({ error: "Not paired with Roon Core" });
-  const { zone_or_output_id, queue_item_id } = req.body || {};
-  if (!zone_or_output_id || queue_item_id === undefined || queue_item_id === null) {
-    return res.status(400).json({ error: "zone_or_output_id and queue_item_id required" });
-  }
-  core.services.RoonApiTransport.play_from_here(zone_or_output_id, queue_item_id, (err) => {
-    if (err) {
-      const msg = typeof err === "string" ? err : JSON.stringify(err);
-      console.warn(`[play-from-here] failed: ${msg}`);
-      return res.status(500).json({ error: msg });
-    }
-    res.json({ ok: true });
-  });
-});
+// Play from a queue item onwards (lib/routes/play-from-here.js, moved out unchanged in 2.0.9-t2).
+mountPlayFromHere(app, { core: () => core });
 
 
 // ---------------------------------------------------------------------------

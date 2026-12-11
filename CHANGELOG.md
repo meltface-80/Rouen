@@ -6,6 +6,27 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.9-t2] — 2026-12-11
+
+### New
+
+- **Settings → Audio Time Machine**, in Rouen and Rouen Lite, under Setup just after Home Screen (as Mandarin's page):
+  - **The tiles:** drag them into the order Home shows them, and switch any off.
+  - **From the year / To the year**, and **Genres**: a dropdown of tick boxes, saved on Save. Christmas, Holiday,
+    Spoken Word and Comedy are left out at first.
+  - **"No album that day? Widen to the days either side"** for On This Day and A Year Ago.
+  - **Time Drift:** the year it starts in, how far each album moves the clock on (1 month, 3 months or 1 year), where
+    it has got to, and **Start again**.
+  - **Birthdays Turning marks:** 5 to 75 years, one at least.
+  - **How many albums know their release day.** The days are Roon's own first (native mode), then your files' tags;
+    there is no Look up button, as Mandarin has, since Roon gives Rouen the dates.
+  - Each change redraws Home's tiles straight away; a setting the server refuses is said, and nothing of it is kept.
+
+### Internal
+
+- Home Screen's row drag moved out of `public/app.js` into `public/row-drag.js` (unchanged, now serving any list), and
+  `POST /api/play-from-here` out of `index.js` into `lib/routes/play-from-here.js` (unchanged).
+
 ## [2.0.9-t1] — 2026-12-11
 
 ### New
