@@ -1,6 +1,6 @@
 # Audio Time Machine — design
 
-Status: **designed 2026-12-11; T1 (the tiles on Home) in 2.0.9-t1; T2 (Settings → Audio Time Machine) in 2.0.9-t2.** The specification for the work it describes: code
+Status: **designed 2026-12-11; T1 (the tiles on Home) in 2.0.9-t1; T2 (Settings → Audio Time Machine) in 2.0.9-t2; T3 (the presets) in 2.0.9-t3.** The specification for the work it describes: code
 matches it, or this document changes first, in the same commit (`CLAUDE.md`, "Spec authority").
 
 ## 1. The request (the owner, 2026-12-11)
@@ -144,13 +144,24 @@ settings loads them; a long press, or a tap on an empty one, saves the page's se
 lit (the first whose settings are the page's, the genres' order aside). A preset holds every setting but where Time
 Drift has got to, which loading leaves as it is.
 
+**As built (2.0.9-t3):** `lib/time-machine/presets.js` (pure) and `POST /api/settings/time-machine/preset` `{ slot: 1–6,
+save?: true, name? }` (§5); the page's answer gains `presets` (six, each null or `{ name }`) and `preset` (the one in
+use, 1–6 or null). Refused, saying why: a slot not a whole number 1 to 6 (400), a name that isn't words or is over 24
+letters once trimmed (400), loading an empty box (404). A kept preset is read through `settings.js` `read`, so a setting
+it holds that can't be read loads as its default. Loading keeps Time Drift's place by writing it under the loaded start
+year (`timeMachineDrift.from`), since the place is otherwise reset when the start year changes. The page is
+`public/time-machine-presets.js`: the boxes three to a row on a phone, six on a wider screen, with a line under
+them saying how they work (a hold is not something a page shows; Mandarin has none); a right click is a hold;
+the name asked in Rouen's dialog, Enter saving and Escape shutting it; "Saved to preset …" and "… loaded" said. The
+presets are kept in `settings.json` (`timeMachinePresets`) and carried by backups' settings part.
+
 ## 8. Builds
 
 - **T1 (2.0.9-t1):** the server's rules and the tiles' routes, at the default settings; the six tiles on Home with
   Album of the day at the right; Random Album's sheet with the why line (its code moved out of `app.js` into
   `public/random-pick-sheet.js`, unchanged but for the line).
 - **T2 (2.0.9-t2):** Settings → Audio Time Machine (§6) and the count.
-- **T3:** the presets (§7).
+- **T3 (2.0.9-t3):** the presets (§7).
 
 **For Rouen and Rouen Lite alike** (the owner, 2026-12-11: "This will be for both Rouen and Rouen Lite"). Lite's APK
 carries Rouen's server and page whole (`lite.yml` copies `lib/` and `public/`, and builds on any change to them), its

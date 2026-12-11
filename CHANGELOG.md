@@ -6,6 +6,18 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.9-t3] — 2026-12-11
+
+### New
+
+- **Audio Time Machine presets**, in Rouen and Rouen Lite: six boxes at the top of Settings → Audio Time Machine.
+  - Tap an empty box, or hold any box, to keep the page's settings in it under a name (24 letters at most, or none:
+    the box shows its number).
+  - Tap a box that holds settings to load them; Home's tiles follow at once. Where Time Drift has got to stays as it
+    is.
+  - The box whose settings are the page's is lit. Presets are kept on your server for every device, and carried in
+    backups.
+
 ## [2.0.9-t2] — 2026-12-11
 
 ### New

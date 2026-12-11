@@ -3,7 +3,8 @@
  * time-machine-settings.js — Settings → Setup → Audio Time Machine (dev/design/time-machine.md §6, 2.0.9-t2), Mandarin's
  * page and words: Home's tiles in their order, each on or off (dragged by the grip, row-drag.js); the years and genres
  * the tiles keep to (the genres ticked in a dropdown, saved on Save); widening; Time Drift's start, step and where it has
- * got to; the birthdays Turning marks; how many albums know their release day. Kept on the server for every
+ * got to; the birthdays Turning marks; how many albums know their release day; the presets above them all
+ * (time-machine-presets.js, 2.0.9-t3). Kept on the server for every
  * device (/api/settings/time-machine, lib/time-machine/routes.js); each change is sent as it is made, and Home's tiles
  * drawn again with it.
  *
@@ -35,6 +36,11 @@
           <h2>Audio Time Machine</h2>
         </div>
         <p class="settings-pane-desc">The tiles beside Random Album on Home, each choosing an album from your release dates and plays</p>
+
+        <div class="settings-block">
+          <div class="tm-presets" id="tm-presets" role="group" aria-label="Presets"></div>
+          <div class="settings-note">Presets: a tap loads one; hold one, or tap an empty one, to keep these settings in it.</div>
+        </div>
 
         <div class="settings-block">
           <div class="settings-note">The tiles, in their order on Home. Hold the handle to drag one; Random Album stays first.</div>
@@ -79,7 +85,7 @@
   const $ = (/** @type {string} */ id) => /** @type {HTMLElement} */ (document.getElementById(id));
   /** @param {string} text @param {string} [kind] */
   const toast = (text, kind) => { const w = /** @type {any} */ (window); if (w.__showToast) w.__showToast(text, kind); };
-  /** The page as the server last answered ({ settings, genres, days, drift }). @type {any} */
+  /** The page as the server last answered ({ settings, genres, days, drift, presets, preset }). @type {any} */
   let state = null;
   /** The genres left out as ticked so far while the dropdown is open, sent only on Save; null while it is shut. @type {string[] | null} */
   let genresOut = null;
@@ -96,16 +102,21 @@
     try { state = await call("/api/settings/time-machine"); } catch (e) { return; }   // what is drawn stays
     paint();
   }
-  /** A change sent; the answer drawn, Home's tiles read again. A refusal said, and the server's state drawn back. @param {string} url @param {any} [body] */
+  /**
+   * A change sent; the answer drawn, Home's tiles read again. A refusal said, and the server's state drawn back.
+   * @param {string} url @param {any} [body] @returns {Promise<boolean>} whether it was taken
+   */
   async function send(url, body) {
     try {
       state = await call(url, body === undefined ? {} : body);
       paint();
       const w = /** @type {any} */ (window);
       if (w.RouenTimeMachine) w.RouenTimeMachine.load();
+      return true;
     } catch (e) {
       toast(/** @type {Error} */ (e).message, "error");
       load();
+      return false;
     }
   }
   /** @param {any} change */
@@ -187,6 +198,8 @@
     const st = state && state.settings;
     if (!st) return;
     paintTiles(st.tiles || []);
+    const presets = /** @type {any} */ (window).RouenTMPresets;
+    if (presets) presets.paint(state, send);
     years(/** @type {HTMLSelectElement} */ ($("tm-from")), st.from, true);
     years(/** @type {HTMLSelectElement} */ ($("tm-to")), st.to, true);
     years(/** @type {HTMLSelectElement} */ ($("tm-drift-from")), st.driftFrom, false);

@@ -66,3 +66,19 @@
 .tm-genre input:not(:checked) + .tm-genre-name { color: var(--text-dim); }
 .tm-genres-foot { display: flex; justify-content: flex-end; gap: 10px; padding: 10px 12px; border-top: 1px solid var(--border); background: var(--bg-elev); }
 .tm-genres-save { color: var(--on-accent); background: var(--accent); border-color: var(--accent); font-weight: 600; }
+
+/* Settings → Audio Time Machine's presets (§7, 2.0.9-t3, time-machine-presets.js): six boxes in Home's tiles' sleeves,
+   three to a row on a phone; the one in use filled with the accent. */
+.tm-presets { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; margin-bottom: 8px; }
+@media (max-width: 520px) { .tm-presets { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.tm-preset { min-height: 52px; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+.tm-preset .tm-name { font-size: calc(13px * var(--ui-text, 1)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.tm-preset.is-empty { opacity: .6; }
+.tm-preset.is-on { background: var(--accent); border-style: solid; border-color: var(--accent); }
+.tm-preset.is-on .tm-name, .tm-preset.is-on .tm-count { color: var(--on-accent); }
+.tm-preset-name {
+  display: block; width: 100%; box-sizing: border-box; margin: 4px 0 16px; padding: 10px 12px;
+  font: inherit; font-size: 16px; color: var(--text); background: var(--bg-elev-2);
+  border: 1px solid var(--border); border-radius: 10px; outline: none;
+}
+.tm-preset-name:focus { border-color: var(--accent); }
