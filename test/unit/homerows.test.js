@@ -301,3 +301,35 @@ test("2.0.8-t8: Discover is one of Home's rows, after Smart Picks, and a layout 
   assert.equal(homeRowUnavailable("discover", true, true, false), "Discover is off in Settings", "the review: offered with Discover off");
   assert.equal(homeRowUnavailable("discover", true, true, true), null);
 });
+
+test("2.0.9-t4: the greeting and Album of the day switches (home-switches.md §1)", async (t) => {
+  let stored = {};
+  const call = mount({ load: () => stored, save: (patch) => { stored = Object.assign({}, stored, patch); return true; },
+    picksOn: () => true, labelsOn: () => true });
+
+  await t.test("THE one: on by default, answered beside the rows, and a switch saved is answered as stored", async () => {
+    const got = await call("GET /api/settings/home-rows");
+    assert.equal(got.body.greeting, true);
+    assert.equal(got.body.aotd, true);
+    assert.ok(Array.isArray(got.body.rows), "the rows went");
+    const posted = await call("POST /api/settings/home-top", { aotd: false });
+    assert.equal(posted.code, 200);
+    assert.deepEqual(posted.body, { greeting: true, aotd: false });
+    assert.deepEqual(stored, { homeAotd: false }, "saved under its key, and nothing else written");
+    assert.equal((await call("GET /api/settings/home-rows")).body.aotd, false);
+    await call("POST /api/settings/home-top", { greeting: false });
+    assert.deepEqual((await call("GET /api/settings/home-rows")).body.greeting, false, "the greeting's switch not kept");
+    assert.equal(stored.homeAotd, false, "saving the greeting undid Album of the day's");
+  });
+
+  await t.test("a switch that is not true or false, or none at all, is refused and nothing saved", async () => {
+    const before = JSON.stringify(stored);
+    const bad = await call("POST /api/settings/home-top", { aotd: "no" });
+    assert.equal(bad.code, 400);
+    assert.equal(bad.body.error, "aotd must be true or false");
+    assert.equal((await call("POST /api/settings/home-top", { greeting: 0 })).body.error, "greeting must be true or false");
+    assert.equal((await call("POST /api/settings/home-top", {})).body.error, "greeting or aotd required");
+    assert.equal((await call("POST /api/settings/home-top", { aotd: true, greeting: "x" })).code, 400, "half a good change saved");
+    assert.equal(JSON.stringify(stored), before, "a refused change wrote something");
+  });
+});

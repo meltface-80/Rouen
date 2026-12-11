@@ -901,20 +901,7 @@
     return !!(sectionEl && sectionEl.querySelector(".album, .pick-card, .home-genre-tile"));
   }
 
-  // The greeting above Home: the part of the day, and the date.
-  function paintGreeting() {
-    const d = new Date(), h = d.getHours();
-    const t = document.getElementById("home-greeting-text");
-    const dt = document.getElementById("home-greeting-date");
-    if (t) t.textContent = h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
-    if (dt) {
-      try { dt.textContent = d.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" }); }
-      catch (e) { dt.textContent = ""; }   // an engine without Intl options: no date rather than a wrong one
-    }
-  }
-  paintGreeting();
-  setInterval(paintGreeting, 60 * 1000);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) paintGreeting(); });
+  // The greeting above Home: public/home-top.js (moved out in 2.0.9-t4, with its switch).
 
   function applyHomeLayout() {
     if (!homeSections) return;
@@ -961,6 +948,7 @@
       if (!r.ok) return;
       const j = await r.json();
       if (j && Array.isArray(j.rows) && j.rows.length) homeLayout = j.rows;
+      if (window.RouenHomeTop) window.RouenHomeTop.apply(j);   // the greeting and Album of the day switches
     } catch (e) {
       // Offline or pre-upgrade server: keep the default order. A Home screen
       // in the wrong order is recoverable; one that never renders is not.
@@ -1220,15 +1208,18 @@
   // Time Machine's (time-machine.js, 2.0.9-t1, dev/design/time-machine.md §4), then
   // Album of the day at its right edge when there is one (none once played, until
   // the next 00:01). The tiles' box is kept, so Random Album's disc keeps its turn.
+  // Album of the day switched off (home-top.js, home-switches.md): never asked for, and the tiles take its width.
+  const aotdOn = () => !window.RouenHomeTop || window.RouenHomeTop.aotdOn();
   function renderHomeToday(aotd) {
     if (!homeToday || !window.RouenTimeMachine) return;
     const entries = [{ key: "tm", build: window.RouenTimeMachine.box }];
-    if (aotd) entries.push({ key: "aotd:" + albumTileKey(aotd), build: () => buildAotdTile(aotd) });
+    if (aotd && aotdOn()) entries.push({ key: "aotd:" + albumTileKey(aotd), build: () => buildAotdTile(aotd) });
     paintRow(homeToday, entries);
   }
   async function loadHomeToday(isCurrent) {
     if (!homeToday) return false;
-    if (!rowHasContent(homeToday)) renderHomeToday(null);   // Random Album needs no answer
+    if (!rowHasContent(homeToday) || !aotdOn()) renderHomeToday(null);   // Random Album needs no answer
+    if (!aotdOn()) return true;
     try {
       const r = await fetch("/api/home/album-of-the-day", { cache: "no-store" });
       if (!isCurrent() || !r.ok) return false;
@@ -9477,6 +9468,7 @@
     for (const r of HOME_ROWS) out[r.id] = r.title;
     return out;
   };
+  window.__homeTodayChanged = () => runHomeRow("today", loadHomeToday);
   window.__applyHomeLayout = (rows) => {
     if (Array.isArray(rows) && rows.length) homeLayout = rows;
     applyHomeLayout();

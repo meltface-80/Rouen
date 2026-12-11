@@ -12,6 +12,9 @@
 }
 [data-palette] .home-carousel.home-today { gap: 16px; margin-bottom: 32px; }
 .home-today .home-aotd { flex: 0 0 auto; width: calc(150px * var(--ui-tile, 1)); margin-left: auto; }
+/* Album of the day switched off (dev/design/home-switches.md §4, 2.0.9-t4): the tiles take its width, in their three
+   columns and at their height, so they reach no lower than its tile would. */
+.home-today.no-aotd .tm-tiles { max-width: none; }
 
 .tm-tiles {
   flex: 1 1 0; min-width: 0; max-width: 480px;

@@ -6,6 +6,16 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.9-t4] — 2026-12-11
+
+### New
+
+- **Show greeting and Show album of the day**, two switches at the top of Settings → Home Screen, shared by every
+  device and carried in backups.
+  - Greeting off: "Good morning" and the date are gone from the top of Home.
+  - Album of the day off: your server stops choosing one. Nothing is picked, kept or checked against your plays, and
+    no device asks at 00:01. Random Album and Audio Time Machine's tiles take its width, no lower than its tile went.
+
 ## [2.0.9-t3] — 2026-12-11
 
 ### New
