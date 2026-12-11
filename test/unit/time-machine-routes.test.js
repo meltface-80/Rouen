@@ -147,3 +147,80 @@ test("Settings: Start again puts Time Drift back at its start year; there is no 
   assert.equal(w.call("/api/time-machine/pick", { tile: "drift" }).body.album.title, "Drift Sixty-Five");
   assert.deepEqual(Object.keys(w.routes).filter((k) => /look-?up/i.test(k)), [], "Look up was dropped (the owner, 2026-12-11)");
 });
+
+// The presets (§7, 2.0.9-t3), Mandarin's TimeMachinePresetsTests.cs ported: the settings kept under a number and a name,
+// loaded again with one tap, Time Drift's place left where it was; the one in use told; backed up.
+test("Presets: THE one — kept and loaded again, Time Drift left where it was, the one in use told", () => {
+  const w = world();
+  const names = (p) => p.presets.map((x) => (x ? x.name || "(no name)" : "(empty)"));
+  // Six empty boxes, none in use.
+  let p = w.call("/api/settings/time-machine").body;
+  assert.deepEqual(p.presets, [null, null, null, null, null, null]);
+  assert.equal(p.preset, null);
+
+  // The 1990s, Christmas let in, Time Drift from 1990: kept in 2 as "Nineties", in 5 with no name.
+  w.post("/api/settings/time-machine", { from: 1990, to: 1999, leaveOut: ["Comedy", "Holiday"], driftFrom: 1990, marks: [20] });
+  p = w.post("/api/settings/time-machine/preset", { slot: 2, save: true, name: "  Nineties " }).body;
+  assert.deepEqual(names(p), ["(empty)", "Nineties", "(empty)", "(empty)", "(empty)", "(empty)"]);
+  assert.equal(p.preset, 2);
+  p = w.post("/api/settings/time-machine/preset", { slot: 5, save: true, name: "" }).body;
+  assert.deepEqual(p.presets[4], { name: null });
+  assert.equal(p.preset, 2, "the first that matches");
+
+  // Other settings: none in use.
+  p = w.post("/api/settings/time-machine", { from: 2000, to: null, leaveOut: ["Holiday"], driftFrom: 2015, driftStep: "1y", marks: [10, 50] }).body;
+  assert.equal(p.preset, null);
+  assert.equal(p.drift.at, "2015-01-01");
+
+  // Loaded: every setting back, Time Drift's place where it was although the preset's starts in 1990.
+  p = w.post("/api/settings/time-machine/preset", { slot: 2 }).body;
+  assert.equal(p.preset, 2);
+  assert.deepEqual([p.settings.from, p.settings.to, p.settings.driftFrom, p.settings.driftStep, p.settings.marks],
+    [1990, 1999, 1990, "3m", [20]]);
+  assert.equal(p.drift.at, "2015-01-01", "loading moved Time Drift's place");
+  assert.equal(w.call("/api/settings/time-machine").body.drift.at, "2015-01-01");
+  assert.equal(w.settings.timeMachine.from, 1990, "the loaded settings are the settings now");
+
+  // The same genres left out in another order: 2 again.
+  p = w.post("/api/settings/time-machine", { leaveOut: ["Holiday", "Comedy"] }).body;
+  assert.equal(p.preset, 2);
+
+  // Kept as a setting the backup carries.
+  assert.equal(w.settings.timeMachinePresets[1].name, "Nineties");
+  assert.equal(w.settings.timeMachinePresets[1].settings.from, 1990);
+  assert.equal(require("../../lib/backup").classify("timeMachinePresets"), "settings");
+});
+
+test("Presets: asked wrongly, told why, and nothing changed", () => {
+  const w = world();
+  const ask = (body) => w.post("/api/settings/time-machine/preset", body);
+  const cases = [
+    [{ slot: 3 }, 404, "Preset 3 holds no settings"],
+    [{ slot: 7, save: true }, 400, "slot must be 1 to 6"],
+    [{ slot: 0, save: true }, 400, "slot must be 1 to 6"],
+    [{ slot: 1.5 }, 400, "slot must be 1 to 6"],
+    [{ slot: "1", save: true }, 400, "slot must be 1 to 6"],
+    [null, 400, "slot must be 1 to 6"],
+    [{ slot: 1, save: true, name: "x".repeat(25) }, 400, "a preset's name is 24 letters at most"],
+    [{ slot: 1, save: true, name: 5 }, 400, "a preset's name must be words"],
+  ];
+  for (const [body, status, error] of cases) {
+    const r = ask(body);
+    assert.deepEqual([r.status, r.body], [status, { error }], JSON.stringify(body));
+  }
+  assert.equal("timeMachinePresets" in w.settings, false, "a refusal kept something");
+  assert.equal("timeMachine" in w.settings, false, "a refusal changed the settings");
+  // A 24-letter name is kept whole.
+  assert.equal(ask({ slot: 1, save: true, name: "y".repeat(24) }).body.presets[0].name, "y".repeat(24));
+});
+
+test("Presets: a kept preset unreadable in part is read as the settings it can give; junk boxes are empty", () => {
+  const w = world({ settings: { timeMachinePresets: [{ name: "Odd", settings: { from: 1980, marks: "x", tiles: 3 } }, 7, { name: "No settings" }] } });
+  const p = w.call("/api/settings/time-machine").body;
+  assert.deepEqual(p.presets, [{ name: "Odd" }, null, null, null, null, null]);
+  const loaded = w.post("/api/settings/time-machine/preset", { slot: 1 }).body.settings;
+  assert.equal(loaded.from, 1980);
+  assert.deepEqual(loaded.marks, [10, 25, 40, 50], "an unreadable setting is its default");
+  assert.equal(loaded.tiles.length, 5);
+  assert.equal(w.post("/api/settings/time-machine/preset", { slot: 3 }).status, 404);
+});

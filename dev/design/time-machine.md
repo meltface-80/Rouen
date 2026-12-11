@@ -1,6 +1,6 @@
 # Audio Time Machine — design
 
-Status: **designed 2026-12-11; T1 (the tiles on Home) in 2.0.9-t1; T2 (Settings → Audio Time Machine) in 2.0.9-t2.** The specification for the work it describes: code
+Status: **designed 2026-12-11; T1 (the tiles on Home) in 2.0.9-t1; T2 (Settings → Audio Time Machine) in 2.0.9-t2; T3 (the presets) in 2.0.9-t3.** The specification for the work it describes: code
 matches it, or this document changes first, in the same commit (`CLAUDE.md`, "Spec authority").
 
 ## 1. The request (the owner, 2026-12-11)
@@ -133,7 +133,12 @@ after to; at most 500 genres; Time Drift's start a year 1900–2100; its step 1m
 **As built (2.0.9-t2):** the page is `public/time-machine-settings.js`, an entry under Setup just after Home Screen;
 it is read each time it is opened, and each change redraws Home's tiles. The genres' button says "All genres", "None"
 or "All but N", N counting every genre left out, those the library lacks among them, as Mandarin's does. A refusal is
-said in a toast and the page is read again. The tiles' drag is Home Screen's own, moved out of `app.js` into
+said in a toast and the page is read again. Laid out (the owner, 2026-12-11: "better spacing and layout; the selection
+boxes, except genres, the same width", 2.0.9-t3) in titled sections — Presets, Tiles, Years and genres, Time Drift,
+Turning, Release days — which Mandarin's page has not, a gap between rows, the selects and Start again one width and
+Genres its own. Where Roon sent no genres with any album, the button says "No genres from Roon" and the dropdown says
+why it is empty, with nothing to save; the genres are Roon's own as native mode reads them with each album (as the
+Shelf's), an album native mode sent none for taking those the official API's genre walk found for it, if any. The tiles' drag is Home Screen's own, moved out of `app.js` into
 `public/row-drag.js` (unchanged, made to serve any list), and `POST /api/play-from-here` moved out of `index.js` into
 `lib/routes/play-from-here.js` (unchanged) to make room in it.
 
@@ -144,13 +149,24 @@ settings loads them; a long press, or a tap on an empty one, saves the page's se
 lit (the first whose settings are the page's, the genres' order aside). A preset holds every setting but where Time
 Drift has got to, which loading leaves as it is.
 
+**As built (2.0.9-t3):** `lib/time-machine/presets.js` (pure) and `POST /api/settings/time-machine/preset` `{ slot: 1–6,
+save?: true, name? }` (§5); the page's answer gains `presets` (six, each null or `{ name }`) and `preset` (the one in
+use, 1–6 or null). Refused, saying why: a slot not a whole number 1 to 6 (400), a name that isn't words or is over 24
+letters once trimmed (400), loading an empty box (404). A kept preset is read through `settings.js` `read`, so a setting
+it holds that can't be read loads as its default. Loading keeps Time Drift's place by writing it under the loaded start
+year (`timeMachineDrift.from`), since the place is otherwise reset when the start year changes. The page is
+`public/time-machine-presets.js`: the boxes three to a row on a phone, six on a wider screen, with a line under
+them saying how they work (a hold is not something a page shows; Mandarin has none); a right click is a hold;
+the name asked in Rouen's dialog, Enter saving and Escape shutting it; "Saved to preset …" and "… loaded" said. The
+presets are kept in `settings.json` (`timeMachinePresets`) and carried by backups' settings part.
+
 ## 8. Builds
 
 - **T1 (2.0.9-t1):** the server's rules and the tiles' routes, at the default settings; the six tiles on Home with
   Album of the day at the right; Random Album's sheet with the why line (its code moved out of `app.js` into
   `public/random-pick-sheet.js`, unchanged but for the line).
 - **T2 (2.0.9-t2):** Settings → Audio Time Machine (§6) and the count.
-- **T3:** the presets (§7).
+- **T3 (2.0.9-t3):** the presets (§7).
 
 **For Rouen and Rouen Lite alike** (the owner, 2026-12-11: "This will be for both Rouen and Rouen Lite"). Lite's APK
 carries Rouen's server and page whole (`lite.yml` copies `lib/` and `public/`, and builds on any change to them), its
