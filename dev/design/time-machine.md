@@ -139,7 +139,11 @@ Drift has got to, which loading leaves as it is.
 - **T2:** Settings → Audio Time Machine (§6), the count and Look up.
 - **T3:** the presets (§7).
 
-Rouen for Android and Rouen Lite show Rouen's own page, so the tiles and the page reach them with no build of their own.
+**For Rouen and Rouen Lite alike** (the owner, 2026-12-11: "This will be for both Rouen and Rouen Lite"). Lite's APK
+carries Rouen's server and page whole (`lite.yml` copies `lib/` and `public/`, and builds on any change to them), its
+database on Node's own SQLite (`lib/sqlite-compat.js`, which `listening.test.js` runs `playsAround` on); Rouen for
+Android shows a Rouen server's page. So each gets the tiles, and the Settings page, with no build of its own.
+`test/static/lite-release.test.js` holds Lite's packaging to that.
 
 ## 9. Tests
 

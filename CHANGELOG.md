@@ -10,7 +10,7 @@ for wider testing, marked as pre-releases on GitHub.
 
 ### New
 
-- **Audio Time Machine on Home** (from Mandarin): five tiles beside Random Album under the greeting, each choosing an
+- **Audio Time Machine on Home**, in Rouen and Rouen Lite (from Mandarin): five tiles beside Random Album under the greeting, each choosing an
   album with one tap from your albums' release dates and your plays:
   - **On This Day:** an album released on today's date in an earlier year (the nearest days either side when none).
   - **Turning:** an album turning 10, 25, 40 or 50 this week (else this month), named for the birthday most reach.
