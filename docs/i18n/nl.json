@@ -306,5 +306,22 @@
  "toc.apikeys.d": "Discogs, FanArt.tv en Last.fm: gratis sleutels voor labels, artiestfoto's en meer.",
  "toc.env.d": "De optionele instellingen, en wat elk ervan doet.",
  "toc.firstrun.d": "Koppelen met Roon en je eerste stappen.",
- "toc.uninstall.d": "Rouen verwijderen en alles wat het achterliet."
+ "toc.uninstall.d": "Rouen verwijderen en alles wat het achterliet.",
+ "toc.lite.d": "Rouen zelf op een Android-telefoon of -tablet: geen Docker en geen computer.",
+ "lite.h1": "Rouen Lite — Rouen op een Android-telefoon of -tablet",
+ "lite.lead": "Rouen Lite is Rouen zelf als Android-app: de Roon-extensie draait op een telefoon of tablet in hetzelfde netwerk als je Roon Core. Geen Docker en geen computer die aan moet blijven.",
+ "lite.dl": "⬇ Rouen Lite downloaden",
+ "lite.dl.note": "De Rouen Lite van de nieuwste release, een Android-app (APK). Het is een eigen extensie: het kan naast een Rouen op Docker of Windows draaien.",
+ "lite.need.title": "Wat je nodig hebt",
+ "lite.need.li1": "Een 64-bit Android-telefoon of -tablet met Android 8 of nieuwer (bijna elke uit de laatste jaren).",
+ "lite.need.li2": "In hetzelfde netwerk als je Roon Core, en aan de lader: het is een server, dus het draait altijd.",
+ "lite.steps.title": "Instellen",
+ "lite.steps.li1": "<b>Installeer het.</b> Open de download op het apparaat en laat je browser apps installeren wanneer Android erom vraagt.",
+ "lite.steps.li2": "<b>Open Rouen Lite.</b> Het start, en de melding \"Rouen Lite is running\" toont het adres dat andere apparaten gebruiken. Android kan het stoppen om batterij te sparen: laat Rouen Lite in de instellingen van Android zonder batterijbeperking draaien.",
+ "lite.steps.li3": "<b>Schakel het in Roon in.</b> Roon → Settings → Extensions → <b>Rouen Lite</b> → Enable.",
+ "lite.steps.li4": "<b>Gebruik het overal in huis.</b> De app toont Rouen, en elke telefoon, tablet of computer in je netwerk opent het op het adres in de melding (poort 3399), achter het account en de aanmelding van Rouen.",
+ "lite.out.title": "Wat er niet in zit",
+ "lite.out.p": "Al het andere is van Rouen: de bibliotheek, zoeken, de startpagina, Smart Picks, de Shelf, playlists, de native modus en profielen. Niet in Rouen Lite: het wandscherm, HQPWeb (HQPlayer draait op een computer), toegang buiten de deur en wat een eigen muziekmap leest (bestandslabels, lokale golfvormen).",
+ "lite.update.title": "Bijwerken",
+ "lite.update.p": "Rouen Lite werkt bij als een app: download de nieuwste van deze pagina en installeer die over de huidige heen. Je koppeling, account, profielen en geschiedenis blijven bewaard."
 }

@@ -306,5 +306,22 @@
  "toc.apikeys.d": "Discogs, FanArt.tv und Last.fm: kostenlose Schlüssel für Labels, Künstlerbilder und mehr.",
  "toc.env.d": "Die optionalen Einstellungen und was jede bewirkt.",
  "toc.firstrun.d": "Die Kopplung mit Roon und Ihre ersten Schritte.",
- "toc.uninstall.d": "Rouen entfernen und alles, was zurückblieb."
+ "toc.uninstall.d": "Rouen entfernen und alles, was zurückblieb.",
+ "toc.lite.d": "Rouen selbst auf einem Android-Telefon oder -Tablet: kein Docker und kein Computer.",
+ "lite.h1": "Rouen Lite — Rouen auf einem Android-Telefon oder -Tablet",
+ "lite.lead": "Rouen Lite ist Rouen selbst als Android-App: Die Roon-Erweiterung läuft auf einem Telefon oder Tablet im selben Netzwerk wie Ihr Roon Core. Kein Docker und kein Computer, der laufen muss.",
+ "lite.dl": "⬇ Rouen Lite herunterladen",
+ "lite.dl.note": "Rouen Lite aus dem neuesten Release, eine Android-App (APK). Es ist eine eigene Erweiterung: Es kann neben einem Rouen unter Docker oder Windows laufen.",
+ "lite.need.title": "Was Sie brauchen",
+ "lite.need.li1": "Ein 64-Bit-Android-Telefon oder -Tablet mit Android 8 oder neuer (fast jedes aus den letzten Jahren).",
+ "lite.need.li2": "Im selben Netzwerk wie Ihr Roon Core und am Ladegerät: Es ist ein Server und läuft ständig.",
+ "lite.steps.title": "Einrichten",
+ "lite.steps.li1": "<b>Installieren.</b> Öffnen Sie den Download auf dem Gerät und erlauben Sie Ihrem Browser, Apps zu installieren, wenn Android fragt.",
+ "lite.steps.li2": "<b>Rouen Lite öffnen.</b> Es startet, und seine Benachrichtigung „Rouen Lite is running“ zeigt die Adresse, die andere Geräte verwenden. Android kann es zum Akkusparen beenden: Erlauben Sie Rouen Lite in den Android-Einstellungen, ohne Akkubeschränkung zu laufen.",
+ "lite.steps.li3": "<b>In Roon aktivieren.</b> Roon → Settings → Extensions → <b>Rouen Lite</b> → Enable.",
+ "lite.steps.li4": "<b>Überall zu Hause nutzen.</b> Die App zeigt Rouen, und jedes Telefon, Tablet oder jeder Computer in Ihrem Netzwerk öffnet es unter der Adresse in der Benachrichtigung (Port 3399), hinter Rouens Konto und Anmeldung.",
+ "lite.out.title": "Was fehlt",
+ "lite.out.p": "Alles andere ist Rouens eigenes: die Bibliothek, die Suche, die Startseite, Smart Picks, die Shelf, Playlists, der native Modus und Profile. Nicht in Rouen Lite: die Wandanzeige, HQPWeb (HQPlayer läuft auf einem Computer), der Zugriff von unterwegs und alles, was einen eigenen Musikordner liest (Datei-Labels, lokale Wellenformen).",
+ "lite.update.title": "Aktualisieren",
+ "lite.update.p": "Rouen Lite aktualisiert sich wie eine App: Laden Sie das neueste von dieser Seite herunter und installieren Sie es über das vorhandene. Kopplung, Konto, Profile und Verlauf bleiben erhalten."
 }

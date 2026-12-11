@@ -306,5 +306,22 @@
  "toc.apikeys.d": "Discogs, FanArt.tv et Last.fm : des clés gratuites pour les labels, les photos d'artistes et plus.",
  "toc.env.d": "Les réglages facultatifs, et ce que fait chacun.",
  "toc.firstrun.d": "L'association avec Roon et vos premiers pas.",
- "toc.uninstall.d": "Supprimer Rouen et tout ce qu'il a laissé."
+ "toc.uninstall.d": "Supprimer Rouen et tout ce qu'il a laissé.",
+ "toc.lite.d": "Rouen lui-même sur un téléphone ou une tablette Android : ni Docker ni ordinateur.",
+ "lite.h1": "Rouen Lite — Rouen sur un téléphone ou une tablette Android",
+ "lite.lead": "Rouen Lite, c'est Rouen lui-même en application Android : l'extension Roon tourne sur un téléphone ou une tablette du même réseau que votre Roon Core. Ni Docker, ni ordinateur à laisser allumé.",
+ "lite.dl": "⬇ Télécharger Rouen Lite",
+ "lite.dl.note": "Le Rouen Lite de la dernière version, une application Android (APK). C'est une extension à part : il peut tourner à côté d'un Rouen sous Docker ou Windows.",
+ "lite.need.title": "Ce qu'il vous faut",
+ "lite.need.li1": "Un téléphone ou une tablette Android 64 bits sous Android 8 ou plus récent (presque tous ceux de ces dernières années).",
+ "lite.need.li2": "Sur le même réseau que votre Roon Core, et branché sur le secteur : c'est un serveur, il tourne en permanence.",
+ "lite.steps.title": "Mise en place",
+ "lite.steps.li1": "<b>Installez-le.</b> Ouvrez le téléchargement sur l'appareil, et autorisez votre navigateur à installer des applications quand Android le demande.",
+ "lite.steps.li2": "<b>Ouvrez Rouen Lite.</b> Il démarre, et sa notification, « Rouen Lite is running », indique l'adresse qu'utilisent les autres appareils. Android peut l'arrêter pour économiser la batterie : dans les réglages d'Android, laissez Rouen Lite fonctionner sans restriction de batterie.",
+ "lite.steps.li3": "<b>Activez-le dans Roon.</b> Roon → Settings → Extensions → <b>Rouen Lite</b> → Enable.",
+ "lite.steps.li4": "<b>Utilisez-le partout chez vous.</b> L'application affiche Rouen, et n'importe quel téléphone, tablette ou ordinateur de votre réseau l'ouvre à l'adresse de la notification (port 3399), derrière le compte et la connexion de Rouen.",
+ "lite.out.title": "Ce qu'il laisse de côté",
+ "lite.out.p": "Tout le reste est celui de Rouen : la bibliothèque, la recherche, l'accueil, les Smart Picks, la Shelf, les playlists, le mode natif et les profils. Absents de Rouen Lite : l'affichage mural, HQPWeb (HQPlayer tourne sur un ordinateur), l'accès hors de chez vous, et ce qui lit votre propre dossier de musique (labels des fichiers, formes d'onde locales).",
+ "lite.update.title": "Mises à jour",
+ "lite.update.p": "Rouen Lite se met à jour comme une application : téléchargez le plus récent depuis cette page et installez-le par-dessus celui que vous avez. Votre appairage, votre compte, vos profils et votre historique sont conservés."
 }

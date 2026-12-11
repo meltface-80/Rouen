@@ -306,5 +306,22 @@
  "toc.apikeys.d": "Discogs, FanArt.tv y Last.fm: claves gratuitas para sellos, fotos de artistas y más.",
  "toc.env.d": "Los ajustes opcionales, y qué hace cada uno.",
  "toc.firstrun.d": "El emparejamiento con Roon y tus primeros pasos.",
- "toc.uninstall.d": "Quitar Rouen y todo lo que dejó."
+ "toc.uninstall.d": "Quitar Rouen y todo lo que dejó.",
+ "toc.lite.d": "El propio Rouen en un teléfono o tableta Android: sin Docker y sin ordenador.",
+ "lite.h1": "Rouen Lite — Rouen en un teléfono o tableta Android",
+ "lite.lead": "Rouen Lite es el propio Rouen como app de Android: la extensión de Roon funciona en un teléfono o tableta de la misma red que tu Roon Core. Sin Docker y sin un ordenador que mantener encendido.",
+ "lite.dl": "⬇ Descargar Rouen Lite",
+ "lite.dl.note": "El Rouen Lite de la última versión, una app de Android (APK). Es una extensión aparte: puede funcionar junto a un Rouen en Docker o Windows.",
+ "lite.need.title": "Qué necesitas",
+ "lite.need.li1": "Un teléfono o tableta Android de 64 bits con Android 8 o posterior (casi todos los de los últimos años).",
+ "lite.need.li2": "En la misma red que tu Roon Core, y cargando: es un servidor, así que funciona siempre.",
+ "lite.steps.title": "Configurarlo",
+ "lite.steps.li1": "<b>Instálalo.</b> Abre la descarga en el dispositivo y deja que tu navegador instale apps cuando Android lo pida.",
+ "lite.steps.li2": "<b>Abre Rouen Lite.</b> Se inicia, y su notificación, «Rouen Lite is running», muestra la dirección que usan los demás dispositivos. Android puede detenerlo para ahorrar batería: en los ajustes de Android, deja que Rouen Lite funcione sin límites de batería.",
+ "lite.steps.li3": "<b>Actívalo en Roon.</b> Roon → Settings → Extensions → <b>Rouen Lite</b> → Enable.",
+ "lite.steps.li4": "<b>Úsalo en cualquier lugar de casa.</b> La app muestra Rouen, y cualquier teléfono, tableta u ordenador de tu red lo abre en la dirección de la notificación (puerto 3399), tras la cuenta y el inicio de sesión de Rouen.",
+ "lite.out.title": "Qué deja fuera",
+ "lite.out.p": "Todo lo demás es de Rouen: la biblioteca, la búsqueda, el inicio, Smart Picks, la Shelf, las playlists, el modo nativo y los perfiles. No están en Rouen Lite: la pantalla mural, HQPWeb (HQPlayer funciona en un ordenador), el acceso fuera de casa y lo que lee una carpeta de música propia (etiquetas de archivos, formas de onda locales).",
+ "lite.update.title": "Actualizar",
+ "lite.update.p": "Rouen Lite se actualiza como una app: descarga el más reciente desde esta página e instálalo encima del que tienes. Se conservan el emparejamiento, la cuenta, los perfiles y el historial."
 }
