@@ -1,0 +1,97 @@
+"use strict";
+// ---------------------------------------------------------------------------
+// Audio Time Machine's routes (lib/time-machine/routes.js, dev/design/time-machine.md §5, 2.0.9-t1): the tiles' answer
+// and a pick, Mandarin's TimeMachineTests.cs ported, on the library as index.js hands it (each album's stored release
+// date, Roon's genres, its key in the plays) and a fixed day.
+// ---------------------------------------------------------------------------
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { mountTimeMachine } = require("../../lib/time-machine/routes");
+
+const TODAY = "2026-12-11";
+const LIB = [
+  { offset: 0, title: "Album One", subtitle: "Artist A", date: "1997" },
+  { offset: 1, title: "Hi Res", subtitle: "Artist B", date: "2020" },
+  { offset: 2, title: "Best Of", subtitle: "Artist C", date: null },
+  { offset: 3, title: "Today Album", subtitle: "Artist T", date: "1996-12-11" },
+  { offset: 4, title: "Carols", subtitle: "Artist C", date: "2006-12-11", genres: ["Christmas"] },
+  { offset: 5, title: "Forty", subtitle: "Artist F", date: "1986-12-14" },
+  { offset: 6, title: "Drift Sixty-Five", subtitle: "Artist D", date: "1965-02-01" },
+  { offset: 7, title: "Drift Sixty-Six", subtitle: "Artist D", date: "1966-06-15" },
+];
+
+function world(o = {}) {
+  /** @type {Record<string, Function>} */
+  const routes = {};
+  const app = { get: (p, h) => { routes["GET " + p] = h; }, post: (p, h) => { routes["POST " + p] = h; } };
+  const settings = Object.assign({}, o.settings || {});
+  const asked = [];
+  mountTimeMachine(app, {
+    core: () => (o.core === false ? null : {}), albums: () => LIB,
+    dateOf: (al) => al.date, genresOf: (al) => al.genres || ["Rock"], listenKey: (al) => al.title.toLowerCase(),
+    today: () => TODAY, settings: () => settings, save: (p) => Object.assign(settings, p),
+    playsAround: (windows, who) => { asked.push({ windows, who }); return new Map(o.plays || []); },
+    firstPlay: () => (o.plays && o.plays.length ? new Date(2025, 0, 1).getTime() : null), who: () => ({ id: "2", legacy: false }),
+    rnd: () => 0,
+  });
+  const call = (path, query = {}) => {
+    let out = null, status = 200;
+    const res = { status: (s) => { status = s; return res; }, json: (j) => { out = j; return res; } };
+    routes["GET " + path]({ query }, res);
+    return { status, body: out };
+  };
+  return { call, settings, asked };
+}
+
+test("THE one for the owner: the tiles in their first order, each counted, and each one's album and why", () => {
+  const w = world();
+  const tiles = w.call("/api/time-machine").body;
+  assert.equal(tiles.day, TODAY);
+  assert.deepEqual(tiles.tiles.map((t) => [t.id, t.on]), [["otd", true], ["turning", true], ["drift", true], ["ago", true], ["spin", true]]);
+  const by = Object.fromEntries(tiles.tiles.map((t) => [t.id, t]));
+  assert.deepEqual([by.otd.count, by.otd.line, by.turning.label, by.turning.count, by.drift.line, by.ago.count, by.spin.count],
+    [1, "11 Dec", "Turning 40", 1, "Jan 1965", 0, 6]);
+  assert.deepEqual(w.call("/api/time-machine/pick", { tile: "otd" }).body,
+    { tile: "otd", line: "Released 11 December 1996", album: { offset: 3, title: "Today Album", subtitle: "Artist T", image_key: null } });
+  assert.equal(w.call("/api/time-machine/pick", { tile: "turning" }).body.line, "Turns 40 on Monday 14 December");
+  assert.equal(w.call("/api/time-machine/pick", { tile: "spin" }).body.line, "1965");
+});
+
+test("Time Drift moves its clock with each album, kept in settings.json; a new start year starts it again", () => {
+  const w = world();
+  const d1 = w.call("/api/time-machine/pick", { tile: "drift" }).body;
+  assert.deepEqual([d1.album.title, d1.line], ["Drift Sixty-Five", "Time Drift · February 1965"]);
+  assert.deepEqual(w.settings.timeMachineDrift, { at: "1965-05-01", from: 1965 });
+  assert.equal(w.call("/api/time-machine").body.tiles.find((t) => t.id === "drift").line, "May 1965");
+  assert.equal(w.call("/api/time-machine/pick", { tile: "drift" }).body.album.title, "Drift Sixty-Six");
+  w.settings.timeMachine = { driftFrom: 2019 };
+  const d3 = w.call("/api/time-machine/pick", { tile: "drift" }).body;
+  assert.deepEqual([d3.album.title, d3.line], ["Hi Res", "Time Drift · 2020"]);
+  assert.equal(w.call("/api/time-machine/pick", { tile: "drift" }).body.line, "Back to the start · 2020");
+});
+
+test("A Year Ago: the device's profile's plays, last year's day; nothing played says so", () => {
+  const none = world().call("/api/time-machine/pick", { tile: "ago" }).body;
+  assert.deepEqual(none, { tile: "ago", album: null, said: "Nothing was played on 11 Dec in the years before" });
+  const w = world({ plays: [["album one", new Date(2025, 11, 11, 12).getTime()]] });
+  const ago = w.call("/api/time-machine/pick", { tile: "ago" }).body;
+  assert.deepEqual([ago.album.title, ago.line], ["Album One", "You played it on 11 December 2025"]);
+  const win = w.asked[w.asked.length - 1];
+  assert.deepEqual(win.who, { id: "2", legacy: false }, "another profile's plays read");
+  assert.deepEqual(win.windows, [{ from: new Date(2025, 11, 11).getTime(), to: new Date(2025, 11, 12).getTime() }], "not last year's day, midnight to midnight");
+});
+
+test("the genres let in, a tap again another album; the years kept to; a bad tile refused; not paired, 503", () => {
+  const w = world({ settings: { timeMachine: { leaveOut: [] } } });
+  assert.equal(w.call("/api/time-machine").body.tiles[0].count, 2);
+  const a = w.call("/api/time-machine/pick", { tile: "otd" }).body.album.title;
+  const b = w.call("/api/time-machine/pick", { tile: "otd" }).body.album.title;
+  assert.notEqual(a, b, "the same album again with another to offer");
+  const sixties = world({ settings: { timeMachine: { from: 1960, to: 1969 } } });
+  const none = sixties.call("/api/time-machine/pick", { tile: "otd" }).body;
+  assert.deepEqual([none.album, none.said], [null, "No album came out on 11 Dec in any year"]);
+  assert.equal(sixties.call("/api/time-machine").body.tiles.find((t) => t.id === "spin").count, 2);
+  assert.equal(w.call("/api/time-machine/pick", { tile: "random" }).status, 400);
+  assert.equal(world({ core: false }).call("/api/time-machine").status, 503);
+});

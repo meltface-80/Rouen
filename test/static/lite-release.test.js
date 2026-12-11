@@ -40,3 +40,17 @@ test("the README and the site link the release's Rouen Lite, and no test build",
   assert.match(read("docs/index.html"), /<a class="toc-card" href="lite\.html">/, "the site's contents have no Rouen Lite");
   assert.match(read("README.md"), /meltface-80\.github\.io\/Rouen\/lite\.html/, "the README doesn't point to the site's Rouen Lite page");
 });
+
+// Audio Time Machine is Rouen Lite's as much as Rouen's (the owner, 2026-12-11: "This will be for both Rouen and Rouen
+// Lite"; dev/design/time-machine.md §8). Lite's APK carries Rouen's server and page whole, so the tiles, their routes and
+// their stylesheet go with it; a file list in their place would leave them out of Lite and nothing else would say so.
+test("Rouen Lite carries Audio Time Machine: lib/ and public/ whole in its APK, and a change to them builds it", () => {
+  const lite = read(".github/workflows/lite.yml");
+  assert.match(lite, /\n\s+cp -r lib public "\$stage\/"\n/, "lite.yml no longer copies lib/ and public/ whole");
+  assert.match(lite, /- "lib\/\*\*"\n\s+- "public\/\*\*"/, "a change to lib/ or public/ no longer builds Lite's test APK");
+  for (const f of ["lib/time-machine/routes.js", "lib/time-machine/rules.js", "lib/time-machine/settings.js",
+    "public/time-machine.js", "public/time-machine.css", "public/random-pick-sheet.js"]) {
+    assert.ok(fs.existsSync(path.join(root, f)), f + " is not where lib/ and public/ carry it");
+  }
+  assert.match(read("index.js"), /mountTimeMachine\(app, \{/, "index.js, which Lite starts, doesn't mount the routes");
+});
