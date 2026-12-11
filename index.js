@@ -25,6 +25,7 @@ const { albumQualityLabel, albumIsHiRes, albumFormatLabel, rateLabel, channelLab
 const { createReleaseFacts, naturalCompare, TYPE_NAMES } = require("./lib/release-facts");
 const { mountLabelsSettings } = require("./lib/routes/labels-settings");
 const { mountHomeRows } = require("./lib/routes/home-rows");
+const { createAlbumOfTheDay } = require("./lib/routes/album-of-the-day");
 const { createDiscogs, sanitizeDiscogsSearchTerm } = require("./lib/discogs");
 const { createLabelScan } = require("./lib/labels");
 const { createWaveforms } = require("./lib/wave");
@@ -6840,6 +6841,14 @@ app.get("/api/status", (req, res) => {
   });
 });
 
+// Album of the day: lib/routes/album-of-the-day.js (moved out in 2.0.9-t4, with its switch, home-switches.md §3).
+const aotd = createAlbumOfTheDay({ on: () => loadPersistedSettings().homeAotd !== false, core: () => core,
+  albums: () => albumIndex.albums, builtAt: () => albumIndex.builtAt, ensureIndex: ensureAlbumIndex, dayOf: smartDayKey,
+  albumKey, hash: fnv1aHash, cacheGet: smartCacheGet, cacheSet: smartCacheSet, withSource,
+  // False when the DB is unavailable: show it.
+  playedSince: (al, since) => !!labelsDb && listening.albumPlayedSince(listenKey(al), since, profiles.viewer()) });
+aotd.mount(app);
+
 // ---------------------------------------------------------------------------
 // LIVE STATE (v1.8.65): one revision per kind of data a screen can be showing.
 //
@@ -6887,8 +6896,8 @@ function liveRevisions() {
     discover: String(discoverVersion),
     later:    String(laterVersion),
     day:      smartDayKey(),
-    // Album of the day turns over at 00:01, a minute after `day` does.
-    aotd:     aotdDayKey(),
+    // Album of the day turns over at 00:01, a minute after `day` does; "off" while it is switched off.
+    aotd:     aotd.revision(),
   };
 }
 app.get("/api/live", (req, res) => {
@@ -7926,76 +7935,6 @@ app.get("/api/home/history", async (req, res) => {
       }, hit));
     }
     res.json({ albums, days: historyDays() });
-  } catch (e) {
-    res.status(500).json({ error: e.message });
-  }
-});
-
-// Album of the day's day ("2026-10-03"), on the server's clock. It turns over
-// at 00:01, not midnight, so a minute is taken off before the date is read.
-// Every device asks the SERVER, so every device has the same day and the same
-// album; there is no per-device clock in it anywhere.
-function aotdDayKey(now) {
-  return smartDayKey(new Date((now ? now.getTime() : Date.now()) - 60 * 1000));
-}
-// When that day began: today's 00:01 (yesterday's, in the minute after midnight).
-function aotdDayStart(now) {
-  const d = new Date((now ? now.getTime() : Date.now()) - 60 * 1000);
-  d.setHours(0, 1, 0, 0);
-  return d.getTime();
-}
-
-// The day's album. Chosen ONCE, at the first ask after 00:01, and kept on the
-// data volume (smart_cache, key "aotd") as an album IDENTITY. It used to be
-// worked out afresh on every ask as hash(date) % albums.length — so a scan
-// that added or removed one album put a different album there mid-day, and
-// one already played came back as a "new" one. Now only a new day, or the
-// album leaving the library, chooses again. (Mandarin's rule, v0.6.0-RC8.)
-// Memo of the resolved album for this snapshot and day, so the route (read on
-// every Home visit and every live re-read) does not canonicalise the whole
-// library each time.
-let aotdMemo = { builtAt: -1, day: "", al: null };
-function albumOfTheDay(now) {
-  const albums = albumIndex.albums;
-  if (!albums.length) return null;
-  const day = aotdDayKey(now);
-  if (aotdMemo.al && aotdMemo.day === day && aotdMemo.builtAt === albumIndex.builtAt) return aotdMemo.al;
-  const al = albumOfTheDayResolve(albums, day);
-  aotdMemo = { builtAt: albumIndex.builtAt, day, al };
-  return al;
-}
-function albumOfTheDayResolve(albums, day) {
-  const kept = smartCacheGet("aotd", 3 * 24 * 60 * 60 * 1000);
-  if (kept && kept.day === day && kept.key) {
-    const al = albums.find(a => albumKey(a.title, a.subtitle) === kept.key);
-    if (al) return al;
-  }
-  // Ordered by identity, not by snapshot position, so the pick for a given
-  // day does not depend on the order Roon happened to list the library in.
-  const keyed = albums.map(a => ({ a, k: albumKey(a.title, a.subtitle) || "" }))
-    .sort((x, y) => (x.k < y.k ? -1 : x.k > y.k ? 1 : 0));
-  const pick = keyed[fnv1aHash(day) % keyed.length];
-  smartCacheSet("aotd", { day, key: pick.k, title: pick.a.title || "", subtitle: pick.a.subtitle || "" });
-  return pick.a;
-}
-
-// Home section: "album of the day" — the same album on every device from
-// 00:01 (server time) until it is played, from any device, any zone or any
-// Roon app; then it is gone everywhere until the next 00:01. The app re-reads
-// the row when the `plays` or `aotd` live revision moves, so a play on one
-// device takes it off every other one within a poll.
-app.get("/api/home/album-of-the-day", async (req, res) => {
-  if (!core) return res.status(503).json({ error: "Not paired with Roon Core yet" });
-  res.set("Cache-Control", "no-store");
-  try {
-    await ensureAlbumIndex();
-    const day = aotdDayKey();
-    const al = albumOfTheDay();
-    if (!al) return res.json({ album: null, day });
-    // Played (the whole album, dev/design/listening.md §5) since today's 00:01? False when the DB is unavailable: show it.
-    const played = !!labelsDb && listening.albumPlayedSince(listenKey(al), aotdDayStart(), profiles.viewer());
-    if (played) return res.json({ album: null, played: true, day });
-    res.json({ album: withSource({ offset: al.offset, title: al.title || "", subtitle: al.subtitle || "", image_key: al.image_key || null }, al), played: false, day });
   } catch (e) {
     res.status(500).json({ error: e.message });
   }
@@ -13759,7 +13698,7 @@ app.get("/api/pick-unheard", async (req, res) => {
 mountShortcuts(app, { core: () => core, zones: () => zones, pickRandomAlbums, pickUnheardAlbum, openAlbumByOffset });
 // Audio Time Machine (dev/design/time-machine.md): its tiles' picks from the albums' stored release dates and the plays.
 mountTimeMachine(app, { core: () => core, albums: () => albumIndex.albums, dateOf: (al) => storedReleaseDate(albumYearKey(al)),
-  genresOf: (al) => (al.roon && al.roon.genres && al.roon.genres.length ? al.roon.genres : albumGenresOf(al)), listenKey, today: () => aotdDayKey(),
+  genresOf: (al) => (al.roon && al.roon.genres && al.roon.genres.length ? al.roon.genres : albumGenresOf(al)), listenKey, today: () => aotd.dayKey(),
   settings: loadPersistedSettings, save: savePersistedSettings, playsAround: (w, who) => listening.playsAround(w, who),
   firstPlay: (who) => listening.firstPlay(who), who: () => profiles.viewer() });
 

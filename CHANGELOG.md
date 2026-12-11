@@ -17,6 +17,16 @@ for wider testing, marked as pre-releases on GitHub.
   - A Shelf already open goes to the remote.
 - **Rouen Lite:** Settings now shows that entry as **Shelf**, with only the Shelf's switch, since Lite has no wall display.
 
+## [2.0.9-t4] — 2026-12-11
+
+### New
+
+- **Show greeting and Show album of the day**, two switches at the top of Settings → Home Screen, shared by every
+  device and carried in backups.
+  - Greeting off: "Good morning" and the date are gone from the top of Home.
+  - Album of the day off: your server stops choosing one. Nothing is picked, kept or checked against your plays, and
+    no device asks at 00:01. Random Album and Audio Time Machine's tiles take its width, no lower than its tile went.
+
 ## [2.0.9-t3] — 2026-12-11
 
 ### New

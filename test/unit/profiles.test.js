@@ -286,7 +286,7 @@ test("every screen's read in index.js asks for the device's profile", () => {
   ]) assert.ok(body(route).includes(read), route + " reads everyone's plays");
   for (const read of ["function firstPlayTs() { return listening.firstPlay(profiles.viewer()); }",
     "return listening.albumStats(profiles.viewer());",
-    "listening.albumPlayedSince(listenKey(al), aotdDayStart(), profiles.viewer())",
+    "listening.albumPlayedSince(listenKey(al), since, profiles.viewer())",
     "playedAlbumKeysSince(0, profiles.viewer())",
     'readsPlays ? "n" + playsVersion + "@" + profiles.viewerKey() : ""',
     "profiles: labelsDb ? profiles.store.exportAll() : null", "profiles.store.restoreAll(p.profiles)",

@@ -74,7 +74,8 @@ it can: a tile tapped again gives a different album. Kept in memory: a restart f
 The strip under the greeting (`#home-today`), not one of the reorderable rows, as before: **on the left the six tiles in
 a grid of three columns** (at most 480px wide, two rows together as tall as Album of the day's cover), **on the right
 Album of the day**, with its "★ Today" badge, against the strip's right edge. With fewer tiles switched on the grid keeps
-its places. With every Time Machine tile off, Random Album alone in the grid; with Album of the day off too, as before.
+its places. With every Time Machine tile off, Random Album alone in the grid. Album of the day switched off in Settings
+(2.0.9-t4): the tiles take its width at their height, and it is never asked for (`home-switches.md` §3–4).
 
 The tiles' look is Mandarin's in Rouen's colours: the panel's background, a dashed brass edge, the icon in the accent
 colour above the name in small capitals' weight (600, two lines at most), the count small in the top right corner.
