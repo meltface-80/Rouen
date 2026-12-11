@@ -33,6 +33,7 @@ const { createServices } = require("./lib/services");
 const { createReleaseLookup } = require("./lib/release-lookup");
 const { createRoonReleases } = require("./lib/roon-releases");
 const { mountDisplaySettings } = require("./lib/routes/display-settings");
+const { mountLabelOfTheWeek } = require("./lib/routes/label-of-the-week");
 const { mountSmartPicksSettings } = require("./lib/routes/smart-picks-settings");
 const { mountApiKeys } = require("./lib/routes/api-keys");
 const { createArtistLibraryAlbums, mountArtistAlbums } = require("./lib/routes/artist-albums");
@@ -1580,6 +1581,8 @@ let labelFolderDepth = parseInt(_persisted.labelFolderDepth, 10) || 0;
 // Wall display (/display): off by default — when off the page fetches nothing
 // and the content endpoint refuses, so no discovery work happens at all.
 let displayEnabled = _persisted.displayEnabled === true;
+// The Shelf's switch (2.0.9-t5, dev/design/shelf-switch.md): on unless switched off.
+function shelfOn() { return loadPersistedSettings().shelfEnabled !== false; }
 let displaySeconds = (() => {
   const s = parseInt(_persisted.displaySeconds, 10);
   return Number.isFinite(s) && s >= 5 && s <= 60 ? s : 10;
@@ -7768,7 +7771,7 @@ function shelfYearsStamp() {
   return h;
 }
 mountShelf(app, {
-  publicDir: path.join(__dirname, "public"),
+  publicDir: path.join(__dirname, "public"), shelfOn,
   canServe: () => !!core || isIndexBuilt(),
   ensureIndex: ensureAlbumIndex,
   isIndexBuilt,
@@ -7937,58 +7940,8 @@ app.get("/api/home/history", async (req, res) => {
   }
 });
 
-// Home section: "label of the week" — one record label featured for the whole
-// ISO week (Mon–Sun), chosen deterministically from the week key so it's stable
-// all week and rotates weekly. Label albums already carry full-hierarchy offsets
-// (see /api/label-albums), so tiles open/play via filter:null like the other
-// Home rows. Cached ~1h; recomputed when the week changes or the index grew.
-function isoWeekKey(d = new Date()) {
-  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
-  // ISO week: Thursday determines the week-year; week 1 holds Jan 4th.
-  t.setUTCDate(t.getUTCDate() + 4 - (t.getUTCDay() || 7));
-  const yStart = new Date(Date.UTC(t.getUTCFullYear(), 0, 1));
-  const wk = Math.ceil(((t - yStart) / 86400000 + 1) / 7);
-  return t.getUTCFullYear() + "-W" + wk;
-}
-let lotwCache = { weekKey: "", at: 0, count: -1, data: null };
-app.get("/api/home/label-of-the-week", (req, res) => {
-  // Labels off means the row has nothing to build from and must not try:
-  // reaching into labelsIndex here would be the one path still doing label
-  // work, and the Home row is switched off alongside the side-menu entry.
-  if (!labelsEnabled) return res.json({ label: null, albums: [] });
-  try {
-    const wk = isoWeekKey();
-    // Reuse the cached pick within the same week/hour unless the index grew
-    // (a fresh scan can add labels and would otherwise shift the deterministic
-    // pick mid-week — recompute so the whole week stays consistent afterward).
-    if (lotwCache.data && lotwCache.weekKey === wk &&
-        lotwCache.count === labelsIndex.map.size &&
-        (Date.now() - lotwCache.at) < 60 * 60 * 1000) {
-      return res.json(lotwCache.data);
-    }
-    // Only feature labels with a fuller catalogue (>= 6 albums) so the
-    // single-row carousel has enough to fill out. Sort the keys so the pick is
-    // stable regardless of Map insertion order.
-    const keys = [...labelsIndex.map.entries()]
-      .filter(([, e]) => e.albums && e.albums.length >= 6)
-      .map(([k]) => k)
-      .sort();
-    if (!keys.length) {
-      const empty = { label: null, albums: [] };
-      lotwCache = { weekKey: wk, at: Date.now(), count: labelsIndex.map.size, data: empty };
-      return res.json(empty);
-    }
-    const entry = labelsIndex.map.get(keys[fnv1aHash(wk) % keys.length]);
-    const albums = entry.albums.slice(0, 24).map(a => withSource({
-      offset: a.offset, title: a.title || "", subtitle: a.subtitle || "", image_key: a.image_key || null
-    }));
-    const data = { label: entry.display, albums };
-    lotwCache = { weekKey: wk, at: Date.now(), count: labelsIndex.map.size, data };
-    res.json(data);
-  } catch (e) {
-    res.status(500).json({ error: e.message });
-  }
-});
+// Home's "Label of the week": lib/routes/label-of-the-week.js (moved out unchanged in 2.0.9-t5).
+mountLabelOfTheWeek(app, { enabled: () => labelsEnabled, index: () => labelsIndex, hash: fnv1aHash, withSource });
 
 // Home "Browse by genre": split the "Pop/Rock" parent genre into two buttons.
 // Sub-genres whose name contains "pop" → the Pop group; everything else under
@@ -13113,7 +13066,7 @@ app.get("/api/display/content", async (req, res) => {
 
 // Display settings — the /display page polls this to honour the toggle live (lib/routes/display-settings.js, v1.9.67-t3).
 mountDisplaySettings(app, { get: () => ({ enabled: displayEnabled, seconds: displaySeconds }),
-  set: (v) => { displayEnabled = v.enabled; displaySeconds = v.seconds; }, save: savePersistedSettings });
+  set: (v) => { displayEnabled = v.enabled; displaySeconds = v.seconds; }, save: savePersistedSettings, shelfOn });
 
 // The wall page itself. Served regardless of the toggle — the page shows a
 // "turned off" note (and fetches nothing) when disabled, so flipping the

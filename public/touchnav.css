@@ -239,3 +239,7 @@ html.pl-page .playlist-actions > .action-btn { max-width: 200px; }
 @media (min-width: 720px) {
   .topbar { padding-left: max(22px, env(safe-area-inset-left)); padding-right: max(22px, env(safe-area-inset-right)); }
 }
+
+/* The Shelf switched off in Settings (2.0.9-t5, dev/design/shelf-switch.md §2, shelf-switch.js): its side menu entry and
+   its button here go. Marked on the page, so it holds whichever script draws them first. */
+html.no-shelf #menu-item-shelf, html.no-shelf #tnav-shelf { display: none !important; }
