@@ -1,6 +1,6 @@
 # Audio Time Machine — design
 
-Status: **designed 2026-12-11; T1 (the tiles on Home) in 2.0.9-t1.** The specification for the work it describes: code
+Status: **designed 2026-12-11; T1 (the tiles on Home) in 2.0.9-t1; T2 (Settings → Audio Time Machine) in 2.0.9-t2.** The specification for the work it describes: code
 matches it, or this document changes first, in the same commit (`CLAUDE.md`, "Spec authority").
 
 ## 1. The request (the owner, 2026-12-11)
@@ -99,7 +99,11 @@ from `style.css`.
 - `routes.js`: `GET /api/time-machine` (the tiles: `{ day, tiles: [{ id, on, count?, label?, line?, mark?, widened? }] }`),
   `GET /api/time-machine/pick?tile=` (`{ tile, album: { offset, title, subtitle, image_key } | null, line | said }`;
   400 for a tile not one of the five), `GET`/`POST /api/settings/time-machine` (T2), `POST
-  /api/settings/time-machine/preset` (T3), `POST /api/time-machine/look-up` (T2).
+  /api/time-machine/drift/restart` (T2: the clock back to 1 January of Time Drift's start), `POST
+  /api/time-machine/look-up` (T2: starts the release-day lookup of §2), `POST /api/settings/time-machine/preset` (T3).
+  The T2 routes each answer the page: `{ settings, genres: [{ name, count }] (most albums first, then by name), days:
+  { known, total }, drift: { at, line }, lookingUp }`; a change refused is a 400 `{ error }` saying why, and nothing
+  of it is kept.
 - The listening store gains `playsAround(windows, who)`: each album played in the windows (start, end) by the profile,
   with its latest play there.
 
@@ -124,6 +128,13 @@ As Mandarin's page, its words included:
 Every control saves as it changes, but the genres, which save on Save. The checks: years 1900–2100 or none, from not
 after to; at most 500 genres; Time Drift's start a year 1900–2100; its step 1m, 3m or 1y; 1 to 12 birthdays, each 1–100.
 
+**As built (2.0.9-t2):** the page is `public/time-machine-settings.js`, an entry under Setup just after Home Screen;
+it is read each time it is opened, and each change redraws Home's tiles. The genres' button says "All genres", "None"
+or "All but N", N counting every genre left out, those the library lacks among them, as Mandarin's does. A refusal is
+said in a toast and the page is read again. The tiles' drag is Home Screen's own, moved out of `app.js` into
+`public/row-drag.js` (unchanged, made to serve any list), and `POST /api/play-from-here` moved out of `index.js` into
+`lib/routes/play-from-here.js` (unchanged) to make room in it for Look up.
+
 ## 7. Presets (T3)
 
 Six boxes across the top of the page in the tiles' style, 1 to 6 or named (24 letters at most): a tap on one that holds
@@ -136,7 +147,7 @@ Drift has got to, which loading leaves as it is.
 - **T1 (2.0.9-t1):** the server's rules and the tiles' routes, at the default settings; the six tiles on Home with
   Album of the day at the right; Random Album's sheet with the why line (its code moved out of `app.js` into
   `public/random-pick-sheet.js`, unchanged but for the line).
-- **T2:** Settings → Audio Time Machine (§6), the count and Look up.
+- **T2 (2.0.9-t2):** Settings → Audio Time Machine (§6), the count and Look up.
 - **T3:** the presets (§7).
 
 **For Rouen and Rouen Lite alike** (the owner, 2026-12-11: "This will be for both Rouen and Rouen Lite"). Lite's APK

@@ -53,3 +53,16 @@
    choices (style.css .random-pick-artist). */
 .random-pick-line { margin: -10px 0 16px; font-size: calc(13px * var(--ui-chrome, 1)); color: var(--accent-text); text-align: center; }
 @media (max-height: 500px) { .random-pick-line { margin: -6px 0 10px; } }
+
+/* Settings → Audio Time Machine's genres (time-machine-settings.js, 2.0.9-t2): a dropdown of tick boxes, Mandarin's. */
+.tm-genres-btn { min-width: 130px; text-align: left; }
+#tm-drift-step { min-width: 120px; }
+.tm-genres-btn[aria-expanded="true"] { border-color: var(--accent); }
+.tm-genres-drop { margin-top: 8px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-elev-2); overflow: hidden; }
+.tm-genres-list { max-height: 340px; overflow-y: auto; overscroll-behavior: contain; }
+.tm-genre { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 14px; border-bottom: 1px solid var(--border); color: var(--text); cursor: pointer; }
+.tm-genre:last-child { border-bottom: 0; }
+.tm-genre input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); flex: none; }
+.tm-genre input:not(:checked) + .tm-genre-name { color: var(--text-dim); }
+.tm-genres-foot { display: flex; justify-content: flex-end; gap: 10px; padding: 10px 12px; border-top: 1px solid var(--border); background: var(--bg-elev); }
+.tm-genres-save { color: var(--on-accent); background: var(--accent); border-color: var(--accent); font-weight: 600; }

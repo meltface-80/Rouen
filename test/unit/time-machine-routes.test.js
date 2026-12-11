@@ -27,12 +27,14 @@ function world(o = {}) {
   const app = { get: (p, h) => { routes["GET " + p] = h; }, post: (p, h) => { routes["POST " + p] = h; } };
   const settings = Object.assign({}, o.settings || {});
   const asked = [];
+  const looked = [];
   mountTimeMachine(app, {
     core: () => (o.core === false ? null : {}), albums: () => LIB,
     dateOf: (al) => al.date, genresOf: (al) => al.genres || ["Rock"], listenKey: (al) => al.title.toLowerCase(),
     today: () => TODAY, settings: () => settings, save: (p) => Object.assign(settings, p),
     playsAround: (windows, who) => { asked.push({ windows, who }); return new Map(o.plays || []); },
     firstPlay: () => (o.plays && o.plays.length ? new Date(2025, 0, 1).getTime() : null), who: () => ({ id: "2", legacy: false }),
+    lookUp: () => { looked.push(1); }, lookingUp: () => looked.length > 0,
     rnd: () => 0,
   });
   const call = (path, query = {}) => {
@@ -41,7 +43,13 @@ function world(o = {}) {
     routes["GET " + path]({ query }, res);
     return { status, body: out };
   };
-  return { call, settings, asked };
+  const post = (path, body) => {
+    let out = null, status = 200;
+    const res = { status: (s) => { status = s; return res; }, json: (j) => { out = j; return res; } };
+    routes["POST " + path]({ body }, res);
+    return { status, body: out };
+  };
+  return { call, post, settings, asked, looked };
 }
 
 test("THE one for the owner: the tiles in their first order, each counted, and each one's album and why", () => {
@@ -94,4 +102,51 @@ test("the genres let in, a tap again another album; the years kept to; a bad til
   assert.equal(sixties.call("/api/time-machine").body.tiles.find((t) => t.id === "spin").count, 2);
   assert.equal(w.call("/api/time-machine/pick", { tile: "random" }).status, 400);
   assert.equal(world({ core: false }).call("/api/time-machine").status, 503);
+});
+
+// Settings → Audio Time Machine (§6, 2.0.9-t2).
+test("Settings: the page's state — the settings, the library's genres most albums first, the albums that know their day", () => {
+  const w = world();
+  const p = w.call("/api/settings/time-machine").body;
+  assert.deepEqual(p.settings.tiles.map((t) => t.id), ["otd", "turning", "drift", "ago", "spin"]);
+  assert.deepEqual(p.genres, [{ name: "Rock", count: 7 }, { name: "Christmas", count: 1 }]);
+  assert.deepEqual(p.days, { known: 5, total: 8 }, "an album with a day is one dated YYYY-MM-DD");
+  assert.deepEqual(p.drift, { at: "1965-01-01", line: "January 1965" });
+  assert.equal(p.lookingUp, false);
+});
+
+test("Settings: THE one — a change kept in settings.json and the tiles follow; a refusal says why and keeps nothing", () => {
+  const w = world();
+  const order = [{ id: "spin", on: true }, { id: "otd", on: true }, { id: "turning", on: false }, { id: "drift", on: true }, { id: "ago", on: true }];
+  const r = w.post("/api/settings/time-machine", { tiles: order, from: 1990, leaveOut: ["Christmas", "christmas", "Comedy"] });
+  assert.equal(r.status, 200);
+  assert.deepEqual(w.settings.timeMachine.tiles, order);
+  assert.deepEqual([w.settings.timeMachine.from, w.settings.timeMachine.leaveOut], [1990, ["Christmas", "Comedy"]]);
+  assert.deepEqual(w.call("/api/time-machine").body.tiles.map((t) => [t.id, t.on]),
+    [["spin", true], ["otd", true], ["turning", false], ["drift", true], ["ago", true]]);
+  const kept = JSON.stringify(w.settings);
+  for (const [bad, said] of [
+    [{ to: 1980 }, "From the year can't be after To the year"],
+    [{ marks: [] }, "Turning needs one birthday at least"],
+    [{ marks: [101] }, "each birthday must be 1 to 100 years"],
+    [{ driftStep: "2m" }, "Time Drift moves on 1 month, 3 months or 1 year"],
+    [{ driftFrom: 1899 }, "Time Drift must start in a year from 1900 to 2100"],
+    [{ tiles: order.slice(1) }, "the tiles must list each of the five once, each on or off"],
+    [{ leaveOut: Array.from({ length: 501 }, (_, i) => "G" + i) }, "at most 500 genres can be left out"],
+    [{ services: true }, "no such setting: services"],
+  ]) {
+    const no = w.post("/api/settings/time-machine", bad);
+    assert.deepEqual([no.status, no.body.error], [400, said], JSON.stringify(bad));
+  }
+  assert.equal(JSON.stringify(w.settings), kept, "a refused change kept something");
+});
+
+test("Settings: Start again puts Time Drift back at its start year; Look up starts the release days' lookup", () => {
+  const w = world();
+  w.call("/api/time-machine/pick", { tile: "drift" });
+  assert.equal(w.call("/api/settings/time-machine").body.drift.line, "May 1965");
+  assert.deepEqual(w.post("/api/time-machine/drift/restart").body.drift, { at: "1965-01-01", line: "January 1965" });
+  assert.equal(w.call("/api/time-machine/pick", { tile: "drift" }).body.album.title, "Drift Sixty-Five");
+  const r = w.post("/api/time-machine/look-up");
+  assert.deepEqual([w.looked.length, r.body.lookingUp], [1, true]);
 });
