@@ -834,6 +834,9 @@ a Wi-Fi still up but judged poor, not the Wi-Fi gone.
 
 ### 4.16 The page's own address (v1.9.72-t18)
 
+> **Changed by `phone-page.md` (2026-12-12).** The page's files come from a copy kept on the phone; only `/api` goes
+> through this address's relay to Rouen.
+
 The owner, 2026-10-29, after t14: with the Wi-Fi turned off the music played on, but the page was covered for two to
 seven seconds and then loaded again — "Ideally this transition should be seamless like mandarin". Mandarin's screens
 are native: only the connection beneath them changes. Rouen's page lived at the way's own address (home's, or the
@@ -920,6 +923,9 @@ which is docked to the bottom bar and not translucent".
 
   A browser keeps the floating pill. `test/dom/mini-bar-always.test.js`.
 ### 4.19 Downloads, the phone's own music, and offline (decided 2026-10-30)
+
+> **Changed by `phone-page.md` (2026-12-12).** The page is the app's own copy online too, kept as Rouen's version, and a
+> drop no longer loads the page: `offline.js` is always in it and answers from the phone only while offline.
 
 > **Updated by §4.22 (v1.9.72-t55).** Roon no longer opens sessions on the phone, so nothing here gives way to Roon:
 > `RoonPlayer` and `LocalQueue.roonMay` are gone, the media session is ExoPlayer's own, and This phone is the phone's

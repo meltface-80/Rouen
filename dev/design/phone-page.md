@@ -1,0 +1,128 @@
+# Rouen's screens on the phone, and the phone's cache (Rouen for Android)
+
+**Status: designed (2026-12-12); builds S1 to S3 below, in order.** It changes `android-app.md` §4.16 (the page's one
+address) and §4.19 (the page carried in the app), which point here.
+
+## 1. The owner's words (2026-12-12)
+
+Asked what to do about the page landing on Home after a long drop away from home:
+
+> "Each screen should be a native item to the app. Each screen is a saved item to the app. The app, instead of pulling
+> the whole screen render from the server side of Rouen, stores a template of every screen within the app. The
+> albums/track/artist etc data is the only thing that's refreshed/rendered from screen to screen."
+
+> "Caching to the phone is needed to make the app side smooth, regardless of on WiFi or mobile data."
+
+On the Android UI lag: "1 and 2 above should help here".
+
+Asked which way: Rouen's own screens stored in the app, or a native Android rewrite: **"1 for now, then after the next
+update to main I want it planned to go fully native android perhaps in C#"**. So this design is the first; the native
+app is planned separately, after the next `dev` → `main` merge, and nothing here is built to outlast it.
+
+## 2. What happens today, and what it costs
+
+Rouen's page is drawn on the phone already: the server sends its files (`public/`, about 120 of them, 3 MB) and the
+data as JSON, and the page builds each screen from them. What comes from the server each time is the files themselves,
+and that is what costs:
+
+- **Every start, and every reload, asks for every file again.** The server marks the page's HTML, scripts and styles
+  `no-cache` (`index.js`, so a new release is never mixed with an old one), so the WebView asks for each of them again;
+  each answer is a short "not changed", but that is about a hundred requests, each waiting on the network, before the first screen. Away from home
+  each goes through Tailscale on mobile data.
+- **A long drop loads a different page.** With Rouen out of reach the app swaps in its own copy of the page (§4.19's
+  offline copy, `OfflineSite.kt`) by loading it, on Home; when Rouen comes back it loads Rouen's page again, on Home
+  (`MainActivity.goOffline`, `follow`). Whatever screen was open is lost twice.
+- **Covers come again whenever the WebView lets them go.** The server says a cover never changes (`/api/image`,
+  "immutable", a week), but the WebView's own cache is small and shared with everything else the page loads.
+
+## 3. What changes
+
+### 3.1 The page's files come from the phone (S1)
+
+- **The page store:** the app keeps Rouen's page files in its own storage, one folder per Rouen version
+  (`files/page/<version>/`), and a note of which is in use.
+- **Served from there:** the WebView's requests to the page's own address (`http://127.0.0.1:34600`, §4.16) for
+  anything that is not under `/api/` are answered by the app from the store in use (`shouldInterceptRequest`), with no
+  trip to Rouen. Everything under `/api/` goes to Rouen as now, through the relay, with the login as now. A page load is
+  served wholly from one version's folder: never some files of one version and some of another.
+- **Kept Rouen's own:** a new route, `GET /api/page/files`, answers Rouen's version and its page files, each with its
+  size and SHA-256, worked out once as the server starts (with an ETag, so asking again costs one short answer). The app
+  asks it as it starts, whenever the way to Rouen changes, and when the page is loaded.
+  - The same version as the store: nothing to do.
+  - A new version (Rouen updated): the files whose hash differs are fetched into a new folder, beside the old, which
+    stays in use until the new one is whole and checked; then the new one is used from the next page load, and the old
+    is removed. The page is told (`window.__rouenPageUpdated`) and reloads itself at the next quiet moment: when the app
+    comes back on screen, or at once if the page was about to reload anyway (Rouen's own update offer reloads it).
+- **When the store can't be used:** Rouen's version is known to differ and the new folder isn't whole yet, or there is
+  no store at all and Rouen's version is unknown: the page loads from Rouen, as today. Rouen out of reach and no store
+  of its version: the copy the APK carries (§4.19), as today.
+- **The APK's copy** seeds the store on the first start when its version is Rouen's (the usual case after an update of
+  both), so the first start needs no fetching.
+- **What the user sees:** the app opens on its screens at once; only the data (Home's rows, the album, the queue) comes
+  over the network, and each screen fills in as before.
+
+### 3.2 No reload on a drop (S2)
+
+- **One page, online and offline.** `offline.js` is put first in the page's `<head>` by the app whenever the page is
+  the app's (today only for the offline copy). It answers the page's `/api` from the phone only while the app says the
+  phone is offline (`RouenPhone.settings().network`, asked at each request), and lets every request through otherwise.
+- **The app no longer loads the page to go offline or come back.** It tells the page (`window.__rouenPhoneChanged`, as
+  for every other change); the page marks itself offline or not (`rouen-offline` on `<html>`), and the screen on show
+  asks its data again. Going offline, a screen whose data is Rouen's says Rouen can't be reached and offers what is on
+  the phone; coming back, it shows Rouen's again. The screen itself stays where it was: an album stays open, the Queue
+  stays the Queue.
+- **A load still happens** only for what needs one today and has nothing to do with a drop: the first start, Rouen
+  updated (3.1), and the page failing to load at all.
+- This replaces §4.19's "When Rouen is back, the page is loaded from Rouen again, on the same screen" and
+  `MainActivity.goOffline`'s load.
+
+### 3.3 The phone's cache (S3)
+
+- **Images from Rouen are kept on the phone** as the server says they may be: a cover (`/api/image/<key>`, "immutable")
+  is kept until room is needed; an image with a time to live (an artist's photo, "a day") is kept that long. The page
+  asks for them as now; the app answers from the phone when it has them (`shouldInterceptRequest`), otherwise fetches
+  them from Rouen, through the way and with the login, and keeps them. The same on Wi-Fi and on mobile data: an image
+  is fetched once, whichever.
+- **Room:** least recently shown goes first, within a limit chosen in **Settings → Downloads & Offline → Cover cache**:
+  250 MB, 500 MB (the default), 1 GB or 2 GB, with how much it holds and **Clear**. It lives in the app's cache folder,
+  which Android may empty itself when the phone is short of room; nothing is lost but the time to fetch again.
+- **Downloaded albums' covers** stay where they are (with the album, §4.19).
+
+### 3.4 What stays as it is
+
+- **The data is always Rouen's, live.** Every `/api` answer that is not an image goes to Rouen each time, so a heart,
+  the queue, Now playing and the library are never shown stale. Keeping the big lists (the library's albums, the
+  artists) on the phone to show at once and refresh behind is a later step, not in these builds.
+- **Rouen in a browser, and the home-screen shortcut,** are unchanged.
+- **Rouen Lite** runs Rouen on the phone itself: its page and covers are on the phone already. Unchanged.
+- **The way to Rouen** (§4.15, §4.16): the relay stays, for `/api`; the page keeps its one address.
+
+## 4. Builds
+
+Each is a build of its own, tried on the owner's phone before the next.
+
+1. **S1, the page store:** `GET /api/page/files` (a new module under `lib/`), the app's page store and its
+   `shouldInterceptRequest` for the page's files, the swap on a new version, `__rouenPageUpdated` in the page.
+2. **S2, no reload on a drop:** `offline.js` always first in the app's page and switched at each request; the app's
+   offline and back again told, not loaded; the screens on show asking their data again.
+3. **S3, the cover cache:** the app's image cache, honouring the server's cache headers; the Cover cache setting.
+
+## 5. Tests
+
+- **Server:** `/api/page/files` (unit): every file of `public/` with its size and hash, the version, the ETag, nothing
+  outside `public/`.
+- **The app, on the JVM** (as `Relay` and `OfflineSite` are): the store's choice of folder (same version, new version
+  part-fetched, none, Rouen unknown), the fetch of only the changed files, the swap only when whole and checked, a page
+  load never mixing versions, paths kept inside the store; the image cache's room (least recently shown out first,
+  within the limit) and its following of `immutable` and `max-age`. `BackStep`'s standalone Kotlin check is the way
+  these are tried locally; CI's APK job runs them.
+- **The page (DOM):** `offline.js` switching at each request with a fake bridge, a screen staying open across offline
+  and back with its data asked again; `__rouenPageUpdated` reloading only at a quiet moment.
+- **Not testable here:** the WebView's own interception and the drop itself on a real phone; the owner's trial is the
+  evidence for those.
+
+## 6. Settled here rather than asked
+
+- The cover cache's default is 500 MB, with 250 MB, 1 GB and 2 GB offered, under Downloads & Offline.
+- A new page version is used from the next load, never swapped under a page on show.
+- The data is not kept on the phone in these builds (3.4).
