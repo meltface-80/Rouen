@@ -122,12 +122,17 @@ native off: no wait). Each broken on purpose once.
 - `step`: what the scan is doing now: `"files"`, `"bandcamp"`, `"itunes"`, `"qobuz"`, `"theaudiodb"`,
   `"musicbrainz"`, `"discogs"`, or null;
 - `stepDone` / `stepTotal`: albums asked in this step, and to ask;
-- `left`: an estimate of the seconds left, from the steps still to come at each service's own pace;
+- `next`: the step after this one, or null (so the page can say "then Discogs"; added in 2.0.9-t27);
+- `left`: an estimate of the seconds left, from the steps still to come at each service's own pace; null while the
+  files are read or Bandcamp asked, when how many albums the later steps get is not yet known;
 - `waiting`: why it is not running, if it is not: `"importing"` (Roon is importing), `"roon-walk"` (waiting for Roon's
-  labels, with how far the walk has come), `"stopped"` (a service gave ten errors in a row and is left until the next
-  scan, named), or null;
+  labels, with how far the walk has come), `"stopped"` (a service stopped answering, ten errors in a row or a rate
+  limit, and is left until the next scan, named), or null. An import is said for half an hour, then the wait it
+  interrupted is said again;
 - `sources`: how many albums have their label from each layer (yours, your files, Roon, the outside services) and how
-  many have none.
+  many have none;
+- `nextAt`: when the 12-hour rescan next runs (added in 2.0.9-t27, for "next in 10 h"; the timer moved to
+  `lib/labels/rescan-timer.js` to know it).
 
 The Labels screen shows these as a short block in place of the thin bar, in plain words, for example: "Asking
 MusicBrainz: 312 of 1,140 albums, about 20 minutes left", "Waiting for Roon's labels: 6,200 of 13,300 albums read",

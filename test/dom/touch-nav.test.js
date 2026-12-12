@@ -138,11 +138,6 @@ const DRIVER = `
   // The icons along the foot evenly spaced (their middles).
   T("iconMids", [].map.call(nav.querySelectorAll(".tnav-btn svg"), function (s) { var b = s.getBoundingClientRect(); return b.left + b.width / 2; }));
 
-  // The scan: a line along the top.
-  $("scan-progress-bar").classList.remove("hidden");
-  T("scan", bx($("scan-progress-bar")));
-  $("scan-progress-bar").classList.add("hidden");
-
   // Albums selected on Home: the bar comes back, and the selection's menu is there to tap.
   var homeTile = await until(function () { return [].find.call(document.querySelectorAll("#home-view .album[data-offset]"), shown); }, "a selectable Home tile");
   await longPress(homeTile);
@@ -332,7 +327,6 @@ for (const [size, touch] of [["390x844", true], ["844x390", true], ["820x1180", 
       assert.equal(R.topbarRow, false, "Home still has a top bar");
       assert.ok(R.greeting.t < 40, "the greeting is not at the top: " + R.greeting.t);
       assert.notEqual(R.homeLit[0], R.homeLit[1], "Home is not lit on Home");
-      assert.ok(R.scan.t === 0 && R.scan.h <= 4 && R.scan.w === w, "the scan is not a line along the top: " + JSON.stringify(R.scan));
       assert.ok(R.toastGap >= R.navBox.h, `a toast sits over the row (${R.toastGap}px from the foot, the row ${R.navBox.h})`);
     });
 
