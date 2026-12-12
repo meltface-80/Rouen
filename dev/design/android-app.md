@@ -653,7 +653,8 @@ The owner, 2026-10-29: "Build logging into the Android app like mandarin. Captur
 on/off item. Save logs to phone. Look at how mandarin does this. I want this to be perfect." Mandarin's is its
 `AppLog.kt`, `LogRedact.kt` and `SettingsLogging.kt` (bug list items 116 and 121). Rouen's follows it rule for rule:
 
-- **Off unless switched on.** The switch is Settings → Setup → **Logging**, in the app only, through the bridge (§4.11).
+- **Off unless switched on.** The switch is under Logging on Settings → **Updates & Logging**, in the app only, through the
+  bridge (§4.11).
   - Off, nothing is collected at all.
   - Switching it off deletes the log.
 - **What it keeps, while on.** Each line has its time and a category; an anomaly is marked `!!`.
@@ -720,7 +721,10 @@ on/off item. Save logs to phone. Look at how mandarin does this. I want this to 
   tries. A failure also brings the engine's own last 30 lines and its error output into the log, once a minute at
   most.
 - **Clear** empties it; collecting goes on.
-- **The page:** Settings → Setup → **Logging**:
+- **The page:** Settings → **Updates & Logging** (2.0.9-t22; the owner, 2026-12-12: "Move logging to the Updates settings
+  page and rename it Updates & Logging"; until then Settings → Setup → Logging). Its Logging block follows the update
+  rows, above Account. The page is called Updates & Logging only where there is logging (the app); in a browser it is
+  still Updates. It holds:
   - the switch, and what it does;
   - the privacy note (Mandarin's words);
   - how much is logged and since when;

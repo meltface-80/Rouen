@@ -6,6 +6,15 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.9-t22] — 2026-12-12
+
+### Changed
+
+- **Settings → Setup: Discover is straight under Smart Picks**, and Setup's line under its title says them in that order.
+- **Logging is on the Updates page, which is now Updates & Logging** (in the Rouen app; in a browser, which has no logging,
+  it is still Updates). Logging is no longer one of Setup's pages: its switch, the privacy note, Save log and Clear are
+  a block under the update rows, above Account, and are read afresh each time the page is opened.
+
 ## [2.0.9-t21] — 2026-12-12
 
 ### Added
