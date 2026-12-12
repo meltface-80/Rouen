@@ -6194,23 +6194,8 @@
   // the blur always matches the art shown. Same URL as #modal-img, so the
   // browser serves it from cache (no second fetch). Pass null to hide.
   const modalAmbient = document.getElementById("modal-ambient");
-  function setModalAmbient(url) {
-    if (!modalAmbient) return;
-    if (url) {
-      // The glow is blurred anyway, so feed it a TINY cover (96px) instead of
-      // the 800px big art: Safari otherwise keeps a full-size blurred layer
-      // composited behind the scrolling modal body. Upscaling the small image
-      // does most of the smoothing (the CSS blur radius is tuned to match).
-      // Only /api/image URLs carry a size param; anything else passes through.
-      modalAmbient.src = url.includes("/api/image/")
-        ? url.replace(/([?&])size=\d+/, "$1size=96")
-        : url;
-      modalAmbient.classList.remove("hidden");
-    } else {
-      modalAmbient.removeAttribute("src");
-      modalAmbient.classList.add("hidden");
-    }
-  }
+  // The glow behind the album view (public/album-cover.js, 2.0.9-t11).
+  function setModalAmbient(url) { window.RouenAlbumCover.ambient(modalAmbient, url); }
   // The transport poll (separate closure) re-points the big art when the
   // playing track changes album; it uses this bridge to keep the Queue tab's
   // ambient glow on the same album.
@@ -6401,16 +6386,11 @@
     document.getElementById("album-bio-text").dataset.clipped = "true";
     setModalQuality(album);   // tile data may already carry it
     // A suggestion's own picture (2.0.6-t14) until Roon's arrives with the album (fetchAlbumDetail).
+    // Hidden until it has loaded, so the album opened before never shows under this one's title (album-cover.js, 2.0.9-t11).
     const cover = album.image_key ? `/api/image/${encodeURIComponent(album.image_key)}?size=800` : album.image_url || null;
-    if (cover) {
-      modalImg.src = cover;
-      modalImg.style.display = "";
-      setModalAmbient(modalImg.src);
-    } else {
-      modalImg.removeAttribute("src");
-      modalImg.style.display = "none";
-      setModalAmbient(null);
-    }
+    window.RouenAlbumCover.show(modalImg, cover);
+    modalImg.style.display = cover ? "" : "none";
+    setModalAmbient(cover);
     modal.classList.remove("hidden");
     document.body.style.overflow = "hidden";
     paintAlbumSteps();
@@ -6508,8 +6488,9 @@
       if (j.album.title)    modalTitle.textContent = j.album.title;
       if (j.album.subtitle) setModalArtist(j.album.subtitle);
       if (j.album.image_key) {
-        modalImg.src = `/api/image/${encodeURIComponent(j.album.image_key)}?size=800`;
-        setModalAmbient(modalImg.src);
+        const cover = `/api/image/${encodeURIComponent(j.album.image_key)}?size=800`;
+        window.RouenAlbumCover.show(modalImg, cover);
+        setModalAmbient(cover);
       }
     }
     const wrap = document.querySelector(".track-list-wrap");
@@ -7428,9 +7409,10 @@
     // An album opened by its name alone (a suggestion, streaming.js find, 2.0.6-t14): Roon's cover, once Roon has named it.
     if (!album.image_key && j.album && j.album.image_key) {
       album.image_key = j.album.image_key;
-      modalImg.src = `/api/image/${encodeURIComponent(album.image_key)}?size=800`;
+      const cover = `/api/image/${encodeURIComponent(album.image_key)}?size=800`;
+      window.RouenAlbumCover.show(modalImg, cover);
       modalImg.style.display = "";
-      setModalAmbient(modalImg.src);
+      setModalAmbient(cover);
     }
 
     // Only accept server title if it matches what we expected — guards against

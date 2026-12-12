@@ -20,6 +20,17 @@ for wider testing, marked as pre-releases on GitHub.
   your phone was on the home network in the last 10 minutes, so a phone left asleep at home overnight and woken on
   mobile data moves nothing.
 
+## [2.0.9-t11] — 2026-12-12
+
+### Fixed
+
+- **Opening an album after another showed the one before for a moment.** The title, artist and tracks changed at
+  once, but the cover kept the previous album's picture until the new one had loaded, which takes a third of a second
+  to over a second from your server. The new cover now appears only once it has loaded, on a blank space until then. A
+  cover already loaded (an album opened again) shows at once. The class of error: a picture given a new address keeps
+  painting the old one until the new one arrives, so anything that changes a picture in place can show stale content.
+  The album view's test now checks what is painted straight after the next album opens.
+
 ## [2.0.9-t10] — 2026-12-12
 
 ### New
