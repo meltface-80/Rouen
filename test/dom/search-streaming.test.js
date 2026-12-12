@@ -61,7 +61,8 @@ const DRIVER = `
   T("subs", Array.prototype.map.call(rows, function (r) { return r.querySelector(".ext-search-sub").textContent; }));
   T("asked", asked.filter(function (u) { return u.indexOf("/api/image/") > -1; }).map(function (u) { return "/api/" + u.split("/api/")[1]; }));
   T("second_hidden", rows[1] ? rows[1].querySelector("img").style.visibility : null);
-  if (rows[0]) rows[0].click();
+  // Not bubbled: a tap outside the search box closes it too (app.js), and this is the row's own leaving.
+  if (rows[0]) rows[0].dispatchEvent(new MouseEvent("click", { bubbles: false }));
   await window.__sleep(120);
   T("opened", opened);
   T("left_search", !document.getElementById("home-sections").classList.contains("hidden"));
