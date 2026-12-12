@@ -366,15 +366,8 @@
                   <circle cx="12" cy="6.4" r="1.1"/>
                 </svg>
               </button>
-              <div class="np-popover np-device-popover hidden" id="np-device-popover">
-                <div class="np-popover-title">Play on</div>
-                <div class="np-device-list" id="np-device-list"></div>
-                <button class="np-popover-action" type="button" id="np-group-open">Group zones…</button>
-                <button class="np-popover-action" type="button" id="np-power-open">Device power…</button>
-                <button class="np-popover-action" type="button" id="np-pause-all">Pause all zones</button>
-                <button class="np-popover-action" type="button" id="np-mute-all">Mute all zones</button>
-                <button class="np-popover-action" type="button" id="np-unmute-all">Unmute all zones</button>
-              </div>
+              <!-- The zone picker: filled by public/zone-picker.js (dev/design/zone-picker.md) -->
+              <div class="np-popover np-device-popover hidden" id="np-device-popover"></div>
 
               <!-- Volume: tap the speaker to reveal the slider (hidden when fixed) -->
               <div class="np-vol">

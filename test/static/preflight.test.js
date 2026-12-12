@@ -196,7 +196,9 @@ function idAudit(scriptRel, markupRel, selectors) {
 
 test("checklist — every getElementById target actually exists", async (t) => {
   await t.test("app.js against index.html", () => {
-    const missing = idAudit("public/app.js", ["public/index.html", "public/random-pick-sheet.js", "public/login.js", "public/streaming.js"]);
+    // The zone pickers' buttons and rooms are zone-picker.js's markup (2.0.9-t8).
+    const missing = idAudit("public/app.js", ["public/index.html", "public/random-pick-sheet.js", "public/login.js", "public/streaming.js",
+      "public/zone-picker.js"]);
     assert.deepEqual(missing, [],
       "getElementById targets that are neither in index.html nor created by " +
       "app.js — these silently return null:\n" + missing.join("\n"));

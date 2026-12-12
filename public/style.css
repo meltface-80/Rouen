@@ -1470,18 +1470,8 @@ main { padding-top: calc(var(--topbar-h) + 14px); }
 .mt-playpause:hover { background: var(--bg-elev-2); }
 .mt-playpause svg { width: 24px; height: 24px; }
 
-.mt-zone-popover {
-  position: absolute;
-  right: 60px;
-  bottom: calc(100% + 4px);
-  padding: 10px 6px;
-  background: var(--bg-elev);
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  box-shadow: var(--shadow-card);
-  min-width: 200px;
-  z-index: 71;
-}
+/* Where the zone picker sits; its look is public/zone-picker.css's (dev/design/zone-picker.md). */
+.mt-zone-popover { position: absolute; right: 60px; bottom: calc(100% + 4px); z-index: 71; }
 
 /* (The old pill-style volume popover that lived here was dead code — the
    .mt-vol-popover rules further down always overrode it. Removed when the
@@ -3176,7 +3166,7 @@ input.vol-range::-moz-range-thumb {
   padding: 10px;
 }
 .np-popover.hidden { display: none; }
-.np-device-popover { left: 0; width: 230px; }
+.np-device-popover { left: 0; }
 /* The now-playing volume popover is the same full-width Roon-style sheet as
    the mini bar's (user request: identical control on both screens). Fixed
    positioning spans the phone width; .vol-sheet supplies the interior. */
@@ -3189,37 +3179,7 @@ input.vol-range::-moz-range-thumb {
   width: auto; min-width: 0;
 }
 
-.np-popover-title {
-  font-size: calc(11px * var(--ui-chrome, 1)); text-transform: uppercase; letter-spacing: .08em;
-  color: var(--text-faint); padding: 2px 8px 8px;
-}
-.np-device-list { display: flex; flex-direction: column; gap: 2px; max-height: min(48vh, 320px); overflow-y: auto; }
-.np-device-item {
-  flex-shrink: 0;  /* keep natural row height when the list overflows — shrink made rows overlap */
-  text-align: left; background: transparent; border: 0; cursor: pointer;
-  color: var(--text); font-size: calc(15px * var(--ui-chrome, 1)); padding: 10px; border-radius: 8px;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.np-device-item:hover { background: var(--bg-elev); }
-.np-device-item.is-current { background: var(--accent-soft); color: var(--accent-text); font-weight: 600; }
-.np-device-empty { color: var(--text-faint); font-size: calc(14px * var(--ui-chrome, 1)); padding: 8px 10px; }
-/* Second line under a zone name, listing the outputs in a grouped zone. */
-.np-device-item { line-height: 1.25; }
-.np-device-sub {
-  display: block; margin-top: 2px;
-  font-size: calc(12px * var(--ui-chrome, 1)); font-weight: 400; color: var(--text-faint);
-  overflow: hidden; text-overflow: ellipsis;
-}
-.np-device-item.is-current .np-device-sub { color: inherit; opacity: .8; }
-/* Footer action in a zone popover ("Group zones…"). */
-.np-popover-action {
-  display: block; width: 100%; margin-top: 8px;
-  padding: 9px 10px; border: 0; border-top: 1px solid var(--border);
-  border-radius: 0 0 8px 8px;
-  background: transparent; color: var(--accent-text);
-  font-size: calc(14px * var(--ui-chrome, 1)); font-weight: 600; text-align: left; cursor: pointer;
-}
-.np-popover-action:hover { background: var(--bg-elev); }
+/* The zone picker's title and rooms: public/zone-picker.css (2.0.9-t8). */
 
 /* --- Zone grouping sheet (built by openLibSheet, so it inherits .lib-sheet) - */
 .group-row {

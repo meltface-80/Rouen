@@ -20,6 +20,14 @@ for wider testing, marked as pre-releases on GitHub.
   written there. The class of error is a failure with nowhere to show. The zone move's browser test now covers each
   answer.
 
+## [2.0.9-t8] — 2026-12-12
+
+### Changed
+
+- **The zone picker in Mandarin's look**, in the mini bar and on Now playing: ALL ZONES over three boxed buttons
+  (Pause, Mute, Unmute, each a glyph over its word), PLAY ON over the rooms, then Group zones and Device power boxed
+  the same under a hairline. It is 252 wide on a darker ground with rounder corners, in both themes. What each button
+  and room does is unchanged.
 ## [2.0.9-t7] — 2026-12-11
 
 ### New
