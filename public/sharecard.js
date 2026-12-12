@@ -49,6 +49,8 @@
  */
 
 const ShareCard = (() => {
+  // The genres' chips (2.0.9-t7, dev/design/share-card-genres.md): sharecard-genres.js, loaded before this file.
+  const Genres = typeof module !== 'undefined' && module.exports ? require('./sharecard-genres.js') : window.ShareCardGenres;
   const CARD_W    = 1200;
   // The floor, not the height. A card with nothing but art, title and artist
   // comes out at exactly this — what the card was before the description moved
@@ -59,10 +61,9 @@ const ShareCard = (() => {
    *
    * It is not the thing that decides how much review fits — DESC_MAX is — so
    * it is set high enough to be out of the way of the WORST case rather than
-   * tuned: a four-line title and a four-line artist make the header 536px
-   * instead of the cover's 464, and a full-length description under that comes
-   * to about 2080 at the review's 33px (Mandarin's item 387). This is the backstop for an input nothing else bounded,
-   * not a budget the layout is expected to spend up to.
+   * tuned: a four-line title and a four-line artist make the header 536px instead of the cover's 464, and a full-length
+   * description under that comes to about 2080 at the review's 33px (Mandarin's item 387). The backstop for an input
+   * nothing else bounded, not a budget the layout is expected to spend up to.
    */
   const MAX_CARD_H = 2100;   // 1800 until the review was a fifth bigger (v2.0.3-t5, as Mandarin's)
   // The glass pane is the whole card (v2.0.3-t6, Mandarin's item 387): no rim of the softened cover round it, no corners
@@ -81,18 +82,15 @@ const ShareCard = (() => {
   const TEXT_X    = ART_X + ART_W + DIVIDER;
   const TEXT_PAD_R = PANE_PAD;   // as far from the card's right edge as the cover is from its left (44 in the inset pane)
   const TEXT_W    = PANE_X + PANE_W - TEXT_PAD_R - TEXT_X;
-  // The description's column: the pane's FULL content width, which is roughly
-  // double what it had beside the cover.
+  // The description's column: the pane's FULL content width, roughly double what it had beside the cover.
   const CONTENT_W = PANE_W - PANE_PAD * 2;
   const WORDMARK_W = 110;
   const WORDMARK_PAD = 34;
-  // The Rouen logo as a rounded-square tile with a brass outline (v1.8.82,
-  // from Mandarin v0.7.5's duck tile; icons/rouen-tile.png, drawn ready-cut
-  // with its outline), pinned inside the pane's bottom-right corner — inside
-  // the glass, never on the border — when a logoUrl is supplied. Its corners
-  // are in the pane's own proportion.
+  // The Rouen logo as a rounded-square tile with a brass outline (v1.8.82, from Mandarin v0.7.5's duck tile;
+  // icons/rouen-tile.png, drawn ready-cut), pinned inside the pane's bottom-right corner when a logoUrl is supplied.
   const LOGO_D    = 96;
   const LOGO_PAD  = 32;
+  const GENRE_W   = PANE_W - PANE_PAD - LOGO_PAD - LOGO_D - 12 - (TEXT_X - ART_X);   // the chips stop short of the tile
 
   // The dark the card is built on, and the pane drawn over the softened cover.
   // The score badge sits INSIDE the cover's top-right corner, so the surface
@@ -250,11 +248,12 @@ const ShareCard = (() => {
     // the smallest size overflows is the last line ellipsized.
     const title  = fitText(ctx, data.title || '', TEXT_W, 4, 700, [56, 48, 42, 36, 31, 27], 68 / 56);
     const artist = fitText(ctx, 'by ' + (data.artist || ''), TEXT_W, 4, 400, [37, 32, 28, 24, 21], 48 / 37);
+    const genres = Genres.layout(ctx, data.genres, GENRE_W);   // under the artist, in the words' column
 
     const headerTextH = (metaText ? META_H + META_GAP : 0)
                       + title.lines.length * title.lh
                       + BLOCK_GAP
-                      + artist.lines.length * artist.lh;
+                      + artist.lines.length * artist.lh + genres.h;
     // The header is as tall as the taller of its two columns. A four-line title
     // beside a 464px cover now makes the CARD taller instead of evicting the
     // description, which is the whole point of moving it below.
@@ -312,6 +311,7 @@ const ShareCard = (() => {
         // centred against it — only a four-line title over a four-line artist
         // reaches the tile.
         y = Math.max(0, (headerH - headerTextH) / 2);
+        for (const g of genres.foot) foot.push({ right: (TEXT_X - ART_X) + g.right, h: g.h });
         ctx.font = `400 ${artist.size}px "Manrope", sans-serif`;
         for (let i = artist.lines.length - 1; i >= 0; i--) {
           foot.push({ right: (TEXT_X - ART_X) + ctx.measureText(artist.lines[i]).width, h: artist.lh });
@@ -327,7 +327,7 @@ const ShareCard = (() => {
     const cardH = Math.max(MIN_CARD_H,
                            Math.min(MAX_CARD_H, contentH + PANE_PAD * 2 + INSET * 2));
 
-    return { metaText, title, artist, desc,
+    return { metaText, title, artist, genres, desc,
              // The source is only drawn with the text it attributes.
              srcText: desc ? srcText : '',
              headerTextH, headerH, contentH, cardH };
@@ -449,6 +449,7 @@ const ShareCard = (() => {
     ctx.fillStyle = '#cdd3d9';
     ctx.font = `400 ${artist.size}px "Manrope", sans-serif`;
     artist.lines.forEach((line, i) => ctx.fillText(line, TEXT_X, ry + i * artist.lh));
+    Genres.draw(ctx, layout.genres, TEXT_X, ry + artist.lines.length * artist.lh);
 
     // --- The hairline, and the description under it ---
     //
@@ -607,10 +608,8 @@ const ShareCard = (() => {
     ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
   }
 
-  // `measure` is exported for the suite: it owns the height arithmetic and the
-  // rule about when a description is worth drawing, and both are decisions
-  // rather than pixels. It needs only ctx.font and ctx.measureText, so a stub
-  // tests it without a canvas.
+  // `measure` is exported for the suite: it owns the height arithmetic and the rule about when a description is worth
+  // drawing, decisions rather than pixels. It needs only ctx.font and ctx.measureText, so a stub tests it without a canvas.
   return { render, measure, MIN_CARD_H, MAX_CARD_H, CONTENT_W, TEXT_W };
 })();
 
