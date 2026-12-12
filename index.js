@@ -117,6 +117,7 @@ const { mountShareSettings, enabledServices, enabledReviews } = require("./lib/r
 // the disc reader so the two can never read a title differently.
 const { discsOf, numberOf: trackNumberOf } = require("./lib/discs");
 const { createWikiLookup } = require("./lib/wiki-lookup");
+const { createAlbumBios } = require("./lib/album-bios");
 const { lookupOnce, mayPass } = require("./lib/lookup-once");
 const { parsePitchforkReviewHtml: parsePitchforkPage } = require("./lib/pitchfork-review");
 const similar    = require("./lib/similar");
@@ -4470,12 +4471,6 @@ function namesOverlap(a, b) {
   return strip(a) === strip(b);
 }
 
-// Pull the artist out of a leading "Artist - Album …" dateline, if present.
-function leadArtistOf(text) {
-  const m = String(text || "").trim().match(/^(.{2,60}?)\s[-\u2013\u2014]\s/);
-  return m ? m[1].trim() : null;
-}
-
 function stripHtml(html) {
   const s = String(html || "")
     .replace(/<script[\s\S]*?<\/script>/gi, " ")
@@ -4943,7 +4938,7 @@ function notePageYear(key, year) {
 // lookup carries on and the day is there on the next open.
 const ALBUM_PAGE_DAY_WAIT_MS = 1500;
 
-// Qobuz: an album's review, year and label, from Qobuz's API, else its website (lib/qobuz-review.js, moved out in 2.0.9).
+// Qobuz: an album's year and label (its review is shown nowhere), from Qobuz's API, else its website (lib/qobuz-review.js).
 const qobuzReview = createQobuzReview({ httpJson, httpText, wait: qobuzWait, appId: () => qobuz.currentAppId(),
   token: qobuzReviewToken, normalize, stripHtml, browserUa: BROWSER_UA, debug: DEBUG });
 // One lookup per album at a time; a failure that may pass is not remembered (lib/lookup-once.js, v2.0.3-t12).
@@ -5025,149 +5020,10 @@ async function fetchPitchforkOnce(title, artist) {
   }
 }
 
-// Combine: Pitchfork preferred, then Qobuz, then Wikipedia for the album review;
-// Wikipedia also used for the artist bio.
-async function fetchAlbumBios(title, artist) {
-  if (!title) return null;
-  // Each a step of the extras answer's trace (lib/share-trace.js), when there is one.
-  const [pitchfork, qobuz, wiki] = await Promise.all([
-    shareTrace.step("pitchfork", () => fetchPitchfork(title, artist)).catch(() => null),
-    shareTrace.step("qobuz", () => fetchQobuz(title, artist)).catch(() => null),
-    shareTrace.step("wikipedia", () => fetchWikipedia(title, artist)).catch(() => null)
-  ]);
-
-  // Where the shown TEXT came from, which is not always where the LINK goes.
-  // `source`/`url` name the review being linked to; these name whoever wrote
-  // the words on screen. They differ on exactly one path — see below — and
-  // keeping them apart is what stops Wikipedia's prose appearing under a link
-  // that says Pitchfork.
-  const wikiText = (wiki && wiki.album && wiki.album.description) || null;
-  const wikiUrl  = (wiki && wiki.album && wiki.album.url) || null;
-  const qobuzText = (qobuz && qobuz.description) || null;
-
-  /*
-   * The prose to show when Pitchfork is the review being LINKED to.
-   *
-   * Pitchfork's own writing is never a candidate — see the compliance note in
-   * that branch — so the words on screen come from one of the other two, and
-   * both were fetched in the Promise.all above whatever happens next.
-   *
-   * v1.8.32 wired Wikipedia in here and stopped there, which left Qobuz's
-   * description sitting unused in exactly the same way Wikipedia's had been:
-   * a Pitchfork-reviewed album whose Wikipedia lookup came back empty showed
-   * no words at all, even with a Qobuz editorial paragraph in hand. Reported
-   * against Bruce Springsteen's *Western Stars* — whose title it shares with a
-   * 2019 documentary film, which is the kind of thing that makes an
-   * encyclopaedia lookup miss.
-   *
-   * Wikipedia keeps precedence, so nothing that shows an article today starts
-   * showing a different paragraph tomorrow; Qobuz is the fallback rather than
-   * a competitor.
-   */
-  const pfText   = wikiText || qobuzText;
-  const pfSource = wikiText ? "Wikipedia" : (qobuzText ? "Qobuz" : null);
-  const pfUrl    = wikiText ? wikiUrl : (qobuzText ? (qobuz.url || null) : null);
-
-  let album = null;
-  if (pitchfork && pitchfork.description) {
-    // COMPLIANCE (UK law): PITCHFORK's written review must not be displayed —
-    // only the score, the Best New Music flag, and a LINK to read the review
-    // on pitchfork.com. Their text stays internal (this branch's gate and
-    // fetchPitchfork's artist-verification guard read it) and never leaves.
-    //
-    // That rule is about THEIR prose, not about the album having none. This
-    // branch once emitted description: null, which meant any record Pitchfork
-    // had reviewed showed no text at all — on the album view and on the share
-    // card — while the other two fetches sat here unused. Whichever of them
-    // answers is shown, and description_source says which, so the two are
-    // never confused. See pfText above for the precedence.
-    album = {
-      description:        pfText,
-      description_source: pfSource,
-      description_url:    pfUrl,
-      year:           (qobuz && qobuz.year) || null,
-      label:          (qobuz && qobuz.label) || null,
-      url:            pitchfork.url,
-      source:         "Pitchfork",
-      score:          pitchfork.score,
-      isBestNewMusic: pitchfork.isBestNewMusic
-    };
-  } else if (qobuz && qobuz.description) {
-    album = {
-      description:    qobuz.description,
-      description_source: "Qobuz",
-      description_url:    qobuz.url || null,
-      year:           qobuz.year  || (wiki && wiki.album && /(\d{4})/.exec(wiki.album.description || "") || [])[1] || null,
-      label:          qobuz.label || null,
-      url:            qobuz.url,
-      source:         "Qobuz",
-      score:          null,
-      isBestNewMusic: false
-    };
-  } else if (wiki && wiki.album) {
-    album = {
-      description:    wiki.album.description,
-      description_source: "Wikipedia",
-      description_url:    wiki.album.url || null,
-      year:           null,
-      label:          (qobuz && qobuz.label) ? qobuz.label : null,
-      url:            wiki.album.url,
-      source:         "Wikipedia",
-      score:          null,
-      isBestNewMusic: false
-    };
-  } else if (qobuz) {
-    album = {
-      description:        null,
-      description_source: null,
-      description_url:    null,
-      year:           qobuz.year,
-      label:          qobuz.label,
-      url:            qobuz.url,
-      source:         "Qobuz",
-      score:          null,
-      isBestNewMusic: false
-    };
-  }
-
-  const artistObj = (wiki && wiki.artist) ? {
-    name:        wiki.artist.name || artist || null,
-    description: wiki.artist.description,
-    url:         wiki.artist.url,
-    source:      "Wikipedia"
-  } : null;
-
-  if (album && album.description) {
-    album.description = decodeEntities(album.description).trim();
-    const lead = leadArtistOf(album.description);
-    if (artist && lead && !namesOverlap(lead, artist)) {
-      if (DEBUG) console.error(`[bios] description artist mismatch: wanted "${artist}", got "${lead}" — dropping`);
-      album.description = null;
-    }
-    if (!album.description) album.description = null;
-    // The attribution belongs to the TEXT. When the guard above drops the text
-    // for naming the wrong artist, the "View on …" link that describes it has
-    // to go too, or the album view offers a source for prose that is no longer
-    // on screen.
-    if (!album.description) { album.description_source = null; album.description_url = null; }
-  }
-
-  // The resolved pages, kept whichever source won above. `album.url` carries
-  // only the winner — Pitchfork outranks Qobuz outranks Wikipedia — so a
-  // Wikipedia article found alongside a Pitchfork review was being thrown
-  // away, and the share card's Wikipedia chip fell back to a search for a page
-  // this function had already located. Additive: nothing reads these but the
-  // links builder.
-  return {
-    album,
-    artist: artistObj,
-    urls: {
-      wikipediaAlbum:  (wiki && wiki.album && wiki.album.url) || null,
-      wikipediaArtist: (artistObj && artistObj.url) || null,
-      pitchfork:       (pitchfork && pitchfork.url) || null,
-    }
-  };
-}
+// What the album view, the share card and the wall display get beside Roon's (lib/album-bios.js): no review text, only
+// Roon's own review is shown (the owner, 2026-12-12: native-remote.md §16.8).
+const fetchAlbumBios = createAlbumBios({ fetchPitchfork, fetchQobuz, fetchWikipedia,
+  step: (name, fn) => shareTrace.step(name, fn) });
 
 // ---------------------------------------------------------------------------
 // In-memory library search index
@@ -12483,9 +12339,8 @@ app.get("/api/display/content", async (req, res) => {
       fetchArtistPhotos(primaryArtist).catch(() => []),
       album ? fetchAlbumBios(album, artist).catch(() => null) : Promise.resolve(null)
     ]);
-    // Review card: the album description when a displayable one exists
-    // (Qobuz/Wikipedia — fetchAlbumBios nulls Pitchfork text for UK-law
-    // compliance). The artist's Wikipedia bio is its own separate slide.
+    // Review card: the album's review when there is one to show. Only Roon's own is (lib/album-bios.js gives none).
+    // The artist's bio is its own separate slide.
     let review = null;
     if (bios && bios.album && bios.album.description) {
       review = { text: bios.album.description,

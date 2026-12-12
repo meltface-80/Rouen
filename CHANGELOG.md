@@ -50,10 +50,11 @@ scroll as rows. Everything since v2.0.8.
 - **Now playing's cover changed size with the track's title.**
 - **A failed label lookup no longer counts as "no label"**, and a stopped zone is no longer reported as a server
   error when switching zones.
-- **Album reviews are back** on the album view and the share card. Qobuz's website began refusing Rouen's requests,
-  and the albums whose review came from it showed none, in every version. Rouen now asks Qobuz's API for the
-  review, and its website only if that fails. (The class of error: an outside site changing under a page read; the
-  gate added: a test that the review still comes when the website refuses.)
+- **An album's review is Roon's own, or none.** Album views had been showing Qobuz's short blurb with a link to
+  Qobuz's store, where Roon's review was asked for. Qobuz's, Wikipedia's and Pitchfork's words, Pitchfork's score and
+  the link under a review are gone from the album view, the share card, the Shelf and the wall display; Roon's own
+  review follows, read through native mode. (The class of error: a third-party source shipped in place of the native
+  one asked for; the gate added: a test that nothing those sites answer reaches an album as its review.)
 
 ## [2.0.8] — 2026-11-27
 

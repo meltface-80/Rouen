@@ -2676,9 +2676,13 @@ takes streaming copies as they come, never as all there are.
 ### 16.8 Roon's album review: the review probe (2.0.9), read only, run by hand
 
 **Why.** The owner, 2026-12-12, before 2.0.9 is marked Latest: album reviews had gone from the album view on the web page
-and in the app. The cause was outside Rouen: Qobuz's website began refusing Rouen's page read (HTTP 403). 2.0.9 asks
-Qobuz's API instead (`lib/qobuz-review.js`), but the owner chose to have Roon's own review too, before `dev` goes to
-`main`: Rouen aims to be a native Roon UI, and Roon's album page shows a review that Rouen has never read.
+and in the app. The cause was outside Rouen: Qobuz's website began refusing Rouen's page read (HTTP 403). A first
+answer asked Qobuz's API instead (`lib/qobuz-review.js`, #606); it gave Qobuz's own blurb with a link to Qobuz's store,
+not the review Roon shows, and the owner refused it the same day: **an album's review is Roon's own, as Roon shows it,
+or none.** Qobuz's, Wikipedia's and Pitchfork's words, Pitchfork's score and Best New Music flag, and the "View on …"
+link under a review were taken out (`lib/album-bios.js`, 2.0.9; the share card's link chips, the owner's own setting,
+stay). Until Roon's is read, no album shows a review. Rouen aims to be a native Roon UI, and Roon's album page shows a
+review that Rouen has never read.
 
 **What is known.** §16.6: `Library::GetAlbum(AlbumBase)` answered with an `Album` whose `IsLoading` was true, and no
 review member came in what was read. That read took the Album as it first came. Two things were never looked at: the
@@ -2704,8 +2708,8 @@ the graph is let go when the run ends, however it ends.
 
 **What follows** depends on the owner's run, and is designed here from it before it is built. If the review is a member
 of the Album (or of an object it names): it is read from the Album that `versions.js` already asks for when an album's
-page opens, and `/api/album/extras` gives it first — Roon's review, else Qobuz's, else Wikipedia's — with Pitchfork's
-score and link beside it as now, its source said as "From Roon". If the probe shows no review in the Album at all, the
+page opens, and `/api/album/extras` gives it, in full and credited as Roon credits it — Roon's review and nothing
+else, none when Roon has none. If the probe shows no review in the Album at all, the
 next step is a new method (Roon's own app reads it somewhere): a spec change, found and proven read-only on the owner's
 server first (`roon-native.md`), never guessed.
 
