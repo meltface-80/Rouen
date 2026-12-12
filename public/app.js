@@ -307,6 +307,8 @@
   // mode (a live re-read must not rebuild the list mid-selection).
   let historySelectMode = false;
   let historySelected = [];
+  // The tracks to come chosen in the Queue tab (queue-select.js, 2.0.9-t16), made when first asked for: qSel().
+  let queueSelect = null;
   // Album view: previous / next (v1.8.66). The tile the open album was opened
   // from, and how to find it again; pendingNavTile is set by a tile's click for
   // exactly as long as its opener runs. Up here because closeModal() clears
@@ -491,7 +493,7 @@
     const held = livePressAt && (Date.now() - livePressAt) < LIVE_PRESS_MAX_MS;
     return !!held ||
            (Date.now() - liveLastInput) < LIVE_IDLE_MS ||
-           albumSelectMode || trackSelectMode || historySelectMode;
+           albumSelectMode || trackSelectMode || historySelectMode || !!(qSel() && qSel().selecting());
   }
   // Run each job once the screen is idle. Keyed, so a burst of changes while
   // the user is busy runs each job once when they stop, not once per change.
@@ -6560,94 +6562,13 @@
     paint();
   }
 
-  // Send the selection, in the order it was picked.
-  async function runHistoryMulti(kind, rows) {
-    if (!historySelected.length) return;
-    const picks = historySelected.map(i => rows[i]).filter(Boolean);
-    const verb = kind === "queue" ? "Add" : "Play";
-    const what = picks.length === 1 ? `"${picks[0].track}"` : `${picks.length} tracks`;
-    if (!await confirmDialog(
-      `${verb} ${what} ${kind === "queue" ? "to the end of the queue" : "next"}?`)) return;
-
-    for (const b of document.querySelectorAll(".q-hist-act")) b.disabled = true;
-    showToast(`Adding ${picks.length} track${picks.length === 1 ? "" : "s"}…`,
-              null, TOAST_REPORT_MS);
-    try {
-      const r = await fetch("/api/queue/history-multi", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          zone_or_output_id: queueZoneId(),
-          kind,
-          // Selection order. The server decides what order to SEND them in so
-          // they land this way round — see playNextSendOrder.
-          tracks: picks.map(h => ({ track: h.track, artist: h.artist, album: h.album })),
-        }),
-      });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) {
-        showToast(j.error || `Couldn't add those: HTTP ${r.status}`, "error", TOAST_REPORT_MS);
-        return;
-      }
-      // Every part of a partial result is worth saying: which went, which the
-      // library could not find, which Roon refused.
-      let msg = `${kind === "queue" ? "Queued" : "Playing"} ${j.queued} track${j.queued === 1 ? "" : "s"}`;
-      // Name them. "1 not in your library" leaves the user to work out WHICH of
-      // their picks it meant, and the answer decides whether it is a real
-      // absence or something to report.
-      const named = (list, what) => {
-        if (!list || !list.length) return "";
-        const shown = list.slice(0, 3).map(t => `“${t}”`).join(", ");
-        return `, ${shown}${list.length > 3 ? ` and ${list.length - 3} more` : ""} ${what}`;
-      };
-      const missed = (j.unresolved || []).length;
-      const failed = (j.failed || []).length;
-      msg += named(j.unresolved, "not in your library");
-      msg += named(j.failed, "refused by Roon");
-      showToast(msg, (missed || failed) ? "error" : null, TOAST_REPORT_MS);
-      historySelectMode = false;
-      historySelected = [];
-      // Now, not when the reload lands: the send has finished and the controls
-      // have to say so immediately, or they sit there lit over nothing.
-      repaintHistory();
-      setTimeout(loadQueue, 600);
-    } catch (e) {
-      showToast("Couldn't reach the extension", "error");
-    } finally {
-      for (const b of document.querySelectorAll(".q-hist-act")) b.disabled = false;
-    }
-  }
-
-  // Add a played track back, after the current one.
-  async function playHistoryNext(h) {
-    const name = h.track || "this track";
-    if (!await confirmDialog(`Play "${name}" next?`)) return;
-    try {
-      const r = await fetch("/api/queue/play-history-next", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          // Re-read at tap time, exactly as the live rows do: these rows belong
-          // to whichever zone the screen is showing now.
-          zone_or_output_id: queueZoneId(),
-          track: h.track, artist: h.artist, album: h.album
-        })
-      });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) {
-        // "Not in your library" is an outcome, not a fault — a stream, or an
-        // album since removed. Saying which stops it reading as a bug.
-        showToast(j.unresolved
-          ? `Can't play "${name}" again — it isn't in your library`
-          : "Couldn't play that: " + (j.error || `HTTP ${r.status}`), "error");
-        return;
-      }
-      showToast(`Playing "${j.track || name}" next`);
-      setTimeout(loadQueue, 600);
-    } catch (e) {
-      showToast("Couldn't reach the extension", "error");
-    }
-  }
+  // The sends (queue-history-send.js, moved out in 2.0.9-t16): the selection, in the order it was picked; or one row.
+  let historySender = null;
+  const historySend = () => historySender || (historySender = window.RouenQueueHistorySend.create({ zoneId: queueZoneId,
+    confirm: confirmDialog, toast: showToast, reportMs: TOAST_REPORT_MS, reload: () => loadQueue(),
+    done: () => { historySelectMode = false; historySelected = []; repaintHistory(); } }));
+  function runHistoryMulti(kind, rows) { return historySend().many(kind, historySelected.map(i => rows[i]).filter(Boolean)); }
+  function playHistoryNext(h) { return historySend().one(h); }
 
   // Orphans a queue read that a newer one has overtaken. Without it two reads
   // in flight at once (a zone change as the tab opens) each cleared the list
@@ -6676,6 +6597,7 @@
       // empty selection shows an action bar over rows nobody has picked yet.
       historySelectMode = false;
       historySelected = [];
+      if (qSel()) qSel().reset();
       empty.classList.add("hidden");
     }
     try {
@@ -6692,7 +6614,7 @@
       // A re-read rebuilds the rows, and a selection points at rows. It only
       // STARTS outside one (liveBusy), but "Select" can be tapped while it is in
       // the air — then it waits for the selection to end rather than wiping it.
-      if (silent && historySelectMode) { window.__queueMoved(); return; }
+      if (silent && (historySelectMode || (qSel() && qSel().selecting()))) { window.__queueMoved(); return; }
       historySelectMode = false;
       historySelected = [];
       // Built off-screen when it replaces a list the user is looking at, and
@@ -6717,6 +6639,7 @@
       // Above the "Now playing" divider, because that is where it happened.
       renderQueueHistory(out, history);
 
+      const toCome = [];
       for (let i = 0; i < items.length; i++) {
         const it = items[i];
         if (i === 0) {
@@ -6746,7 +6669,9 @@
         li.appendChild(art); li.appendChild(tx); li.appendChild(len);
 
         if (i !== 0) {
+          toCome.push({ li, item: it });
           li.addEventListener("click", async () => {
+            if (qSel() && qSel().selecting()) return;   // a tap picks the row instead (queue-select.js)
             const trackName = it.title || "this track";
             // confirmDialog, not window.confirm: a native confirm can be left
             // open when the app is backgrounded and then resolves on reopen,
@@ -6789,6 +6714,7 @@
 
         out.appendChild(li);
       }
+      if (qSel()) qSel().mount(out, toCome);
       if (silent) {
         const body = modal ? modal.querySelector(".modal-body") : null;
         const top = body ? body.scrollTop : 0;
@@ -6805,6 +6731,12 @@
   // Called by the now-playing poll when the zone says its queue has moved.
   function queueTabOpen() {
     return !!(modal && !modal.classList.contains("hidden") && modal.classList.contains("tab-queue"));
+  }
+  function qSel() {
+    if (!queueSelect && window.RouenQueueSelect) {
+      queueSelect = window.RouenQueueSelect.create({ zoneId: queueZoneId, isOpen: queueTabOpen, reload: () => loadQueue() });
+    }
+    return queueSelect;
   }
   window.__queueMoved = () => {
     if (!queueTabOpen()) return;
