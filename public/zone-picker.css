@@ -1,0 +1,73 @@
+/*
+ * zone-picker.css — the zone picker (the mini bar's #mt-zone-popover, Now playing's #np-device-popover) in Mandarin's
+ * look (dev/design/zone-picker.md, 2.0.9-t8; Mandarin's public/zone-picker.css, its bug list item 573). Its markup is
+ * public/zone-picker.js's; where each picker sits stays in style.css.
+ *
+ * THE PICKER: 252 wide on the darker ground (--picker-bg: the page's ground at .97), its edge, corners of 14, 10 of
+ * padding, the modal shadow. ALL ZONES over three boxed buttons (Pause, Mute, Unmute: an 18 glyph in the accent over
+ * its word at 11/600, the raised ground in the edge, corners of 10), a hairline; PLAY ON over the rooms (15, corners of
+ * 8, the one playing here in the accent and bold on the soft accent); a hairline over Group zones and Device power,
+ * boxed the same. Sizes scale with Rouen's text size (--ui-chrome), which Mandarin has not.
+ * Copyright (c) 2026 Lewis Menzies (Music Duck / MusicD). Released under the MIT License.
+ */
+
+/* ---- The ground: the page's at .97, in each theme (design §3) ---------------------------------------------------- */
+:root, [data-theme="dark"][data-palette="graphite"] { --picker-bg: rgba(23,25,28,.97); }
+[data-theme="light"], [data-theme="light"][data-palette="brass"] { --picker-bg: rgba(247,244,237,.97); }
+
+/* ---- The picker ---------------------------------------------------------------------------------------------------- */
+.mt-zone-popover, .np-popover.np-device-popover {
+  width: 252px; min-width: 0;
+  padding: 10px;
+  background: var(--picker-bg);
+  border: 1px solid var(--glass-edge);
+  border-radius: 14px;
+  box-shadow: var(--shadow-modal);
+  text-align: left;   /* Now playing centres its text: the picker is left, as Mandarin's */
+}
+/* The mini bar's sits 60 from the bar's right, 10 in from the screen's: on a 320 phone 252 would cross the left edge. */
+.mt-zone-popover { max-width: calc(100vw - 80px); }
+
+/* A row of boxed buttons, under ALL ZONES (a hairline under it) and under the rooms (a hairline over it). */
+.zone-all-row, .zone-tools-row { display: flex; gap: 6px; }
+.zone-all-row { padding: 0 4px 10px; margin-bottom: 8px; border-bottom: 1px solid var(--panel-hairline); }
+.zone-tools-row { padding: 10px 4px 2px; margin-top: 8px; border-top: 1px solid var(--panel-hairline); }
+.zone-all-btn {
+  flex: 1 1 0; min-width: 0;
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  padding: 8px 4px; margin: 0;
+  background: var(--bg-elev); border: 1px solid var(--glass-edge); border-radius: 10px;
+  color: var(--text); font: inherit; font-size: calc(11px * var(--ui-chrome, 1)); font-weight: 600;
+  line-height: calc(15px * var(--ui-chrome, 1));
+  cursor: pointer;
+  transition: background .15s ease;
+}
+.zone-all-btn svg { width: 18px; height: 18px; flex: 0 0 auto; color: var(--accent-text); }
+.zone-all-btn span { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Only where a pointer hovers: Android's WebView keeps :hover on the last thing tapped (touch-buttons.test.js). */
+@media (hover: hover) { .zone-all-btn:hover { background: var(--bg-elev-2); } }
+.zone-all-btn:active { transform: scale(.97); }
+
+/* ---- The titles and the rooms (moved out of style.css, unchanged) ------------------------------------------------- */
+.np-popover-title {
+  font-size: calc(11px * var(--ui-chrome, 1)); text-transform: uppercase; letter-spacing: .08em;
+  color: var(--text-faint); padding: 2px 8px 8px;
+}
+.np-device-list { display: flex; flex-direction: column; gap: 2px; max-height: min(48vh, 320px); overflow-y: auto; }
+.np-device-item {
+  flex-shrink: 0;  /* keep natural row height when the list overflows — shrink made rows overlap */
+  text-align: left; background: transparent; border: 0; cursor: pointer;
+  color: var(--text); font-size: calc(15px * var(--ui-chrome, 1)); padding: 10px; border-radius: 8px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  line-height: 1.25;
+}
+@media (hover: hover) { .np-device-item:hover { background: var(--bg-elev); } }
+.np-device-item.is-current { background: var(--accent-soft); color: var(--accent-text); font-weight: 600; }
+.np-device-empty { color: var(--text-faint); font-size: calc(14px * var(--ui-chrome, 1)); padding: 8px 10px; }
+/* Second line under a zone name, listing the outputs in a grouped zone. */
+.np-device-sub {
+  display: block; margin-top: 2px;
+  font-size: calc(12px * var(--ui-chrome, 1)); font-weight: 400; color: var(--text-faint);
+  overflow: hidden; text-overflow: ellipsis;
+}
+.np-device-item.is-current .np-device-sub { color: inherit; opacity: .8; }
