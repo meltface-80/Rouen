@@ -93,12 +93,19 @@ today, so they can never disagree:
 **The scan.**
 - An album is scanned only if no layer has a label for it, Roon's included.
 - **It waits for Roon.** With native mode on, the outside passes (0B onwards) do not start while Roon's walk has not
-  yet been whole within its twelve hours and is under way or due. Pass 0 runs as before. When the walk ends, whole or
-  cut short, the scan is asked again. A wait lasts at most six hours from the first time the scan waited; after that
-  the scan runs as it does today, and says so. With native mode off, failing or refused, nothing waits: the public
+  yet ended on this run of Rouen: under way, going on on its next connection, or not yet started. Pass 0 runs as
+  before. While it waits the scan looks again every ten minutes, so it goes on within ten minutes of the walk ending,
+  whole or cut short. A wait lasts at most six hours from the first time the scan waited; after that the scan runs as
+  it does today, and says so in its log. (As built in 2.0.9-t25: the walk keeps no record across a restart of having
+  been whole, so after a restart the outside passes wait for that run's walk too; Roon's layer from the last walk is
+  kept meanwhile, so nothing is lost but time.) With native mode off, failing or refused, nothing waits: the public
   extension API carries no labels, so today's scan is the fallback.
-- An explicit Rescan does not wait (it already skips the import wait). A Force rescan asks every album again, as
-  today.
+- An explicit Rescan does not wait (it already skips the import wait). A Force rescan forgets the outside services'
+  labels, as today, and asks again about every album with no label from your edits, your files or Roon: Roon's label
+  would outrank whatever an outside service answered for the rest.
+- Pass 0 marks every label it reads from the files as the files' own, including for an album that has a label from
+  Roon and no row (after a Force rescan, or a new album Roon labelled first): the scan skips that album, so pass 0 is
+  where its file label is kept.
 
 **The logo.** A label Roon gives, which no pass found, gets no MusicBrainz id lookup in L1. The logo steps
 (`kickFanArtFetches`, `kickDiscogsLogoFetches`) treat it as they treat any label without an id.

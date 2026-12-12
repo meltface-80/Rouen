@@ -18,6 +18,7 @@ const path = require("node:path");
 const { loadIndexFunctions } = require("../lib/extract");
 const { buildFileLabelMap, createFileScan } = require("../../lib/labels/file-walk");
 const { createLabelScan } = require("../../lib/labels");
+const { createLabelResolver } = require("../../lib/labels/resolve");
 
 const K = loadIndexFunctions(["normalize", "canonText", "canonArtist", "albumKey", "albumKeys", "albumTitleVariants"], {});
 
@@ -78,6 +79,12 @@ function deps(over = {}) {
     discogsToken: () => "",
     labelDiskCache: new Map(),
     labelsOverride: new Map(),
+    labelFileKeys: new Set(),
+    labelRoon: new Map(),
+    // index.js's labelRule.held: lib/labels/resolve.js's own, over these fakes' layers
+    labelHeld: (key) => createLabelResolver({ override: d.labelsOverride, disk: d.labelDiskCache, fileKeys: d.labelFileKeys,
+      roon: d.labelRoon, qobuz: new Map(), isLikelyNotALabel: () => false }).held(key),
+    roonWait: { check: () => ({ wait: false }), ran: note("roonWaitRan"), again: (fn) => { calls.push(["roonWaitAgain"]); d.again = fn; return true; } },
     labelMbidCache: new Map(),
     releaseLookup: { has: () => false, keep: note("releaseKeep"), mark: note("releaseMark") },
     discogs: { release: async (title) => { calls.push(["discogs", title]); return null; } },
@@ -343,4 +350,92 @@ test("an unexpected error aborts the scan but never leaves it marked as running"
   assert.ok(err.includes("[labels] scan aborted by unexpected error: database is locked"));
   assert.equal(d.labelsIndex.building, false, "a crashed scan blocks every scan after it");
   assert.ok(d.labelsIndex.builtAt > 0);
+});
+
+// ---------------------------------------------------------------------------
+// 2.0.9-t25 (dev/design/labels.md §4): Roon's labels first. An album Roon labelled is not asked about; with native
+// mode's walk under way the outside services wait while the files are still read; a Rescan never waits; and a file
+// label from before t25 is marked as the files' own.
+// ---------------------------------------------------------------------------
+
+test("an album Roon has labelled is asked of nobody; the rest go through the cascade", async () => {
+  const albums = ["Roon", "Other"].map(t => album(t, "S"));
+  const d = deps({ musicDirMounted: () => false, albumIndex: { albums, count: 2, building: null } });
+  d.labelRoon.set("roon||s", "Roon Label");
+  await quietly(() => createLabelScan(d).runLabelsIndexScan());
+  assert.deepEqual(lookups(d.calls), ["itunes:Other", "qobuz:Other", "tadb:Other", "mb:Other", "discogs:Other"]);
+});
+
+test("Roon's walk under way: the files are read, the outside services wait and are looked at again; a Rescan does not wait", async () => {
+  const tree = musicTree({ "A/Files/01.flac": meta({ album: "Files", albumartist: "A", label: ["Tag Label"] }) });
+  const albums = ["Files", "Tunes"].map(t => album(t, "A"));
+  const d = treeDeps(tree, { albumIndex: { albums, count: 2, building: null } });
+  d.roonWait = { check: () => ({ wait: true, read: 40, of: 13000 }), ran: () => { d.calls.push(["roonWaitRan"]); },
+    again: (fn) => { d.calls.push(["roonWaitAgain"]); d.again = fn; return true; } };
+  const s = createLabelScan(d);
+  await quietly(() => s.runFileMetadataScan("test"));
+  d.calls.length = 0;
+  await quietly(() => s.runLabelsIndexScan());
+  assert.deepEqual(lookups(d.calls), [], "an outside service was asked while Roon's walk was under way");
+  assert.deepEqual(d.calls.filter(c => c[0] === "setLabelName").map(c => c.slice(1)), [["files||a", "Tag Label", "file"]],
+    "the files' label is kept, as the files' own");
+  assert.ok(d.calls.some(c => c[0] === "roonWaitAgain"), "the scan is not looked at again");
+  assert.ok(d.calls.some(c => c[0] === "log" && /wait for Roon's labels \(40 of 13000 albums read\)/.test(c[1])));
+  assert.equal(d.labelsIndex.building, false, "left marked as running");
+  assert.ok(!d.calls.some(c => c[0] === "roonWaitRan"));
+  d.calls.length = 0;
+  await quietly(() => s.runLabelsIndexScan(true));
+  assert.deepEqual(lookups(d.calls), ["itunes:Tunes", "tadb:Tunes", "mb:Tunes", "discogs:Tunes"], "a Rescan waited");
+  assert.ok(d.calls.some(c => c[0] === "roonWaitRan"));
+});
+
+test("a file label kept before t25 is marked as the files' own, with no correction counted", async () => {
+  const tree = musicTree({ "A/Files/01.flac": meta({ album: "Files", albumartist: "A", label: ["Tag Label"] }) });
+  const d = treeDeps(tree, { albumIndex: { albums: [album("Files", "A")], count: 1, building: null } });
+  d.labelDiskCache.set("files||a", "Tag Label");
+  const s = createLabelScan(d);
+  await quietly(() => s.runFileMetadataScan("test"));
+  d.calls.length = 0;
+  await quietly(() => s.runLabelsIndexScan());
+  assert.deepEqual(d.calls.filter(c => c[0] === "setLabelName").map(c => c.slice(1)), [["files||a", "Tag Label", "file"]]);
+  assert.ok(!d.calls.some(c => c[0] === "log" && /corrected/.test(c[1])));
+});
+
+test("an album Roon labelled with no row of Rouen's (a Force rescan, a new album): its file label is kept as the files' own", async () => {
+  const tree = musicTree({ "A/Files/01.flac": meta({ album: "Files", albumartist: "A", label: ["Tag Label"] }) });
+  const d = treeDeps(tree, { albumIndex: { albums: [album("Files", "A")], count: 1, building: null } });
+  d.labelRoon.set("files||a", "Roon Label");
+  const s = createLabelScan(d);
+  await quietly(() => s.runFileMetadataScan("test"));
+  d.calls.length = 0;
+  await quietly(() => s.runLabelsIndexScan());
+  assert.deepEqual(d.calls.filter(c => c[0] === "setLabelName").map(c => c.slice(1)), [["files||a", "Tag Label", "file"]],
+    "Roon's label stood over the files'");
+  assert.ok(d.calls.some(c => c[0] === "rebuildLabelsMap"), "the labels index still files it under Roon's label");
+  assert.deepEqual(lookups(d.calls), []);
+});
+
+test("a file label marked as the files' own rebuilds the labels index; the wait is looked at again, also past an import", async () => {
+  const tree = musicTree({ "A/Files/01.flac": meta({ album: "Files", albumartist: "A", label: ["Tag Label"] }) });
+  const albums = ["Files", "Tunes"].map(t => album(t, "A"));
+  let importing = false, waiting = true;
+  const d = treeDeps(tree, { albumIndex: { albums, count: 2, building: null }, libraryIsImporting: async () => importing });
+  d.labelDiskCache.set("files||a", "Tag Label");
+  d.roonWait = { check: () => (waiting ? { wait: true, read: 0, of: 0 } : { wait: false }), ran: () => {},
+    again: (fn) => { d.calls.push(["roonWaitAgain"]); d.again = fn; return true; } };
+  const s = createLabelScan(d);
+  await quietly(() => s.runFileMetadataScan("test"));
+  d.calls.length = 0;
+  await quietly(() => s.runLabelsIndexScan());
+  assert.ok(d.calls.some(c => c[0] === "rebuildLabelsMap"), "re-marked, but the labels index not rebuilt");
+  assert.equal(d.labelsIndex.waitingForRoon, true);
+  importing = true;
+  d.calls.length = 0;
+  await quietly(() => d.again());
+  assert.ok(d.calls.some(c => c[0] === "roonWaitAgain"), "an import ended the wait's looking again");
+  importing = false; waiting = false;
+  d.calls.length = 0;
+  await quietly(() => d.again());
+  assert.deepEqual(lookups(d.calls), ["itunes:Tunes", "tadb:Tunes", "mb:Tunes", "discogs:Tunes"], "the wait over, the scan goes on");
+  assert.equal(d.labelsIndex.waitingForRoon, false);
 });

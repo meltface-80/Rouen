@@ -73,7 +73,7 @@ function extrasRig(settings) {
   mountAlbumExtras({ get: (p, fn) => { routes["GET " + p] = fn; }, post: (p, fn) => { routes["POST " + p] = fn; } }, {
     normalize: (s) => String(s).toLowerCase(), lookUpAlbumDay: async () => false, fetchAlbumYear: async () => null,
     fetchAlbumBios: async () => fetched, notePageYear: () => {}, storedReleaseDate: () => null, albumReleaseOf: () => null,
-    labelDiskCache: new Map(), TYPE_NAMES: {}, ALBUM_PAGE_DAY_WAIT_MS: 10, loadPersistedSettings: () => settings,
+    labelOf: () => null, TYPE_NAMES: {}, ALBUM_PAGE_DAY_WAIT_MS: 10, loadPersistedSettings: () => settings,
     enabledServices: () => [], enabledReviews: () => [],
     shareLinks: { serviceLinks: () => [], reviewLinks: () => [], localeFromAcceptLanguage: () => "en" },
     trace: createShareTrace(),

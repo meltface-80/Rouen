@@ -172,7 +172,7 @@ test("the album screen's year: Roon's where it gave one, and no outside site ask
     fetchAlbumBios: async () => ({ album: { year: "2014" }, artist: null, urls: {} }),
     notePageYear: () => {}, storedReleaseDate: (k) => (k === "houses of the holy||led zeppelin" ? "1973-03-28" : null),
     roonYearOf: (k) => (k === "houses of the holy||led zeppelin" ? "1973" : null),
-    albumReleaseOf: () => null, labelDiskCache: new Map(), TYPE_NAMES: {}, ALBUM_PAGE_DAY_WAIT_MS: 10,
+    albumReleaseOf: () => null, labelOf: () => null, TYPE_NAMES: {}, ALBUM_PAGE_DAY_WAIT_MS: 10,
     loadPersistedSettings: () => ({}), enabledServices: () => [], enabledReviews: () => [],
     shareLinks: { serviceLinks: () => [], reviewLinks: () => [], localeFromAcceptLanguage: () => "en" },
     trace: { run: async (_m, fn) => fn({}), step: (_n, fn) => fn(), serverTiming: () => "" },
