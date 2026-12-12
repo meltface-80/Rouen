@@ -70,6 +70,7 @@ test("THE one: every tag list the server sends goes back to it once its time is 
   w.rel.flush();
   assert.equal(g.objects.size, 0, "THE one: the tag lists were kept");
   assert.deepEqual(w.frames().flat().length, 900, "THE one: the server was not told");
+  assert.deepEqual(w.rel.stats, { released: 900, messages: 1 }, "the objects view counts what went");
   // The next read's lists, as many again: room for them all, where before the graph hit its cap.
   for (let i = 0; i < 900; i++) g.ingest(list(20000 + i, TAGS));
   assert.equal(g.overflowed, false);
@@ -100,6 +101,19 @@ test("a tag list sent again starts its time again; one released is sent once", (
   assert.deepEqual(w.frames(), [[7n]], "released twice");
 });
 
+test("one sent again goes to the back: it does not hold back the lists that came after it", () => {
+  const g = graph();
+  const w = rig(g);
+  g.ingest(list(1, TAGS));
+  w.tick(10000);
+  g.ingest(list(2, TAGS));
+  w.tick(10000);
+  g.ingest(list(1, TAGS));   // 1 again, after 2
+  w.tick(20000);
+  w.rel.flush();
+  assert.deepEqual(w.frames(), [[2n]], "2's time is up, 1's started again 20 s ago");
+});
+
 test("graph.release: only what this side holds, dropped here at once and told at the next flush, in batches", () => {
   const g = graph();
   const w = rig(g);
@@ -124,6 +138,8 @@ test("closed: nothing sent; stopped: no longer watching, and nothing kept to tel
   w.remoting.closedReason = "the connection closed";
   w.rel.flush();
   assert.equal(w.sent.length, 0);
+  g.ingest(album(4));
+  g.release(4n);   // queued for a flush that will not come
   w.rel.stop();
   g.ingest(list(2, TAGS));
   assert.equal(w.rel.waiting(), 0);
