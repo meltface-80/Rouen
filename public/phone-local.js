@@ -160,15 +160,51 @@
     if (Array.isArray(j.outputs)) j.outputs = j.outputs.filter((/** @type {any} */ o) => o && (ours(o.zone_name) || ours(o.display_name)));
     return new Response(JSON.stringify(j), { status: res.status, statusText: res.statusText, headers: { "Content-Type": "application/json" } });
   };
-  // Leaving home, or coming back: the page is read afresh at once, so the other zones drop off (or come back) straight
+  /**
+   * The zones read again, in place (2.0.9-t20; the owner, 2026-12-12, on mobile data: the app "seems to be fully
+   * re-rendering … only render what's new"). Reading the whole page afresh, as it did before, cost 8 to 18 s on mobile
+   * data in the owner's log, every screen built again. Now app.js's loadZones (window.__rouenLoadZones) reads the list
+   * and makes the page's pick from it (the zone kept from home if listed, else the first), and the zone select tells
+   * the page's listeners as a change marked quiet: not a choice, so the zone kept from home stays kept and nothing is
+   * offered to move. A zone list left open (Now playing's, the mini bar's) is closed, so it offers no zone that just
+   * went. A read that fails, as it may while the phone's way to Rouen changes, is tried again, at most READ_TRIES times,
+   * READ_GAP_MS apart. Without app.js's loadZones (app.js stopped before it), the page is read afresh, as before.
+   * index.html, the one page that loads this, loads app.js after it. Answers whether the page stays.
+   */
+  const READ_TRIES = 4, READ_GAP_MS = 2000;
+  const ZONE_LISTS = [["np-device-popover", "np-device"], ["mt-zone-popover", "mt-zone"]];
+  let reading = false;
+  async function zonesAgain() {
+    if (typeof W.__rouenLoadZones !== "function") { location.reload(); return false; }
+    if (reading) return true;   // the read under way gives the list as it is now
+    reading = true;
+    try {
+      for (let i = 0; i < READ_TRIES; i++) {
+        if (i) await new Promise((r) => { setTimeout(r, READ_GAP_MS); });
+        if (!(await W.__rouenLoadZones())) continue;
+        for (const [list, button] of ZONE_LISTS) {
+          const el = document.getElementById(list);
+          if (el && !el.classList.contains("hidden")) {
+            el.classList.add("hidden");
+            const b = document.getElementById(button);
+            if (b) b.setAttribute("aria-expanded", "false");
+          }
+        }
+        const sel = document.getElementById("zone-select");
+        if (sel) sel.dispatchEvent(new CustomEvent("change", { detail: { quiet: true } }));
+        return true;
+      }
+      return true;
+    } finally { reading = false; }
+  }
+  // Leaving home, or coming back: the zones are read again at once, so the other zones drop off (or come back) straight
   // away rather than at the next time a list is asked. The app says so through window.__rouenPhoneChanged.
   let was = network();
   document.addEventListener("rouen:phone", () => {
     const now = network();
     const crossed = now !== was && (now === "away" || was === "away");
     was = now;
-    // window.__rouenReload stands in for the reload where the page must stay (the DOM tests).
-    if (crossed) (typeof W.__rouenReload === "function" ? W.__rouenReload : () => location.reload())();
+    if (crossed) void zonesAgain();
   });
   /**
    * Away, the phone's own zone is the one selected (v1.9.72-t82; the owner, 2026-11-03: "As soon as I drop the same
@@ -176,13 +212,13 @@
    * as it loads (app.js loadZones: the one kept from before if listed, else the first). Away, the list is the phone's
    * own zone only, so that pick is the phone's whenever it is listed then. It isn't while the phone's way to Rouen is
    * still coming up through Tailscale: the zone leaves Roon after 45 s without the phone (lib/phone/devices.js), and the
-   * page, read afresh at the crossing, finds no zone and keeps "No zones available" after the zone is back. So, away,
+   * zones, read again at the crossing, have no zone and keeps "No zones available" after the zone is back. So, away,
    * every few seconds: once the page has made its pick, a selection that isn't the phone's own zone, with that zone
-   * listed, has the page read afresh so that it picks it. Not more than once in 15 s, should a read afresh not settle
-   * it. What was selected at home is kept (rra-zone), so coming home brings it back.
+   * listed, has the zones read again so that the page picks it (in place since 2.0.9-t20, zonesAgain). Not more than once
+   * in 15 s, should a reading not settle it. What was selected at home is kept (rra-zone), so coming home brings it back.
    */
   const LOOK_MS = 4000, AGAIN_MS = 15000, AGAIN_KEY = "rouen-away-pick";
-  /** When the page was last read afresh for this, across the read. */
+  /** When the zones were last read again for this, across a read of the whole page where there is one. */
   const lastPick = () => { try { return Number(sessionStorage.getItem(AGAIN_KEY)) || 0; } catch (e) { return 0; /* storage refused: no memory of it, the 15 s from this page on */ } };
   let pickedAt = lastPick();
   async function pickPhone() {
@@ -197,7 +233,7 @@
     if (!j || !Array.isArray(j.zones) || !j.zones.some((/** @type {any} */ z) => z && z.display_name === mine)) return;
     pickedAt = Date.now();
     try { sessionStorage.setItem(AGAIN_KEY, String(pickedAt)); } catch (e) { /* storage refused: this page's own memory of it holds the 15 s */ }
-    (typeof W.__rouenReload === "function" ? W.__rouenReload : () => location.reload())();
+    void zonesAgain();
   }
   setInterval(pickPhone, LOOK_MS);
   // Online, nothing more: the phone is its Roon zone (§4.23).

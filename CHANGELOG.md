@@ -6,6 +6,27 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.9-t20] — 2026-12-12
+
+### Fixed
+
+- **Away from home, the app no longer reloads itself to change zone.** Your log from mobile data: the whole page was
+  thrown away and loaded again at 10:17, 10:18, 10:50 and 11:14, each time taking 8 to 18 seconds and landing back on
+  Home. Two of the causes are fixed:
+  - **Picking your phone's zone.** Away, when the selected zone wasn't your phone's own (its zone not yet back in Roon
+    as the page loaded, say), the page reloaded itself to pick it. It now reads the zone list again and picks your
+    phone's zone in place: the screen you're on stays. The zone you chose at home is still kept for when you're back,
+    and nothing offers to move the queue, since you didn't choose the change.
+  - **Leaving home, or coming back.** The other zones now drop off, or come back, in the same in-place way. A read that
+    fails while the phone's connection is changing over is tried again, and a zone list left open is closed so it
+    can't offer a zone that has just gone.
+
+  Still a reload: the app's offline copy, shown when Rouen can't be reached, and Rouen's page when it can be again.
+
+  The class of error: a whole-page reload used as a refresh for one list. The gate added: DOM tests that the zones
+  change in place (the page is loaded once, the change reaches the page's listeners marked as not a choice, nothing is
+  offered to move), including after two failed reads.
+
 ## [2.0.9-t19] — 2026-12-12
 
 ### Added
