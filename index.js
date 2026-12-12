@@ -38,6 +38,8 @@ const { classifyPopRock } = require("./lib/genre-groups");
 const { mountSmartPicksSettings } = require("./lib/routes/smart-picks-settings");
 const { mountApiKeys } = require("./lib/routes/api-keys");
 const { createArtistLibraryAlbums, mountArtistAlbums } = require("./lib/routes/artist-albums");
+const { mountDisplayPhoto } = require("./lib/routes/display-photo");
+const { mountPageFiles } = require("./lib/page-files");
 const { mountZoneDump } = require("./lib/routes/zone-dump");
 const { mountDebugDiscover } = require("./lib/routes/debug-discover");
 const { mountSqueezeProbe } = require("./lib/squeeze/probe-route");
@@ -6808,6 +6810,8 @@ app.use(express.static(path.join(__dirname, "public"), {
     }
   }
 }));
+// The same files listed for Rouen for Android's copy of the page (lib/page-files.js, dev/design/phone-page.md, 2.0.9-t24).
+mountPageFiles(app, { publicDir: path.join(__dirname, "public"), version: pkg.version });
 
 // Listen later's routes (v1.8.67), and Roon's own list in place of this one with native mode on (lib/routes/listen-later.js,
 // moved out in v1.9.45; native-remote.md §10.4).
@@ -12820,67 +12824,8 @@ async function fetchDisplayArtistBio(name, albumTitle) {
 // Assembled rotation content per album (photos + review + video), cached 6h.
 const displayContentCache = new Map();
 const DISPLAY_CONTENT_TTL_MS = 6 * 60 * 60 * 1000;
-// The wall display's artist photos, passed through from fanart.tv (v1.8.87).
-// Served from this origin, the display can read the pixels behind its Remote
-// button and draw it grey over a light photo and off-white over a dark one —
-// a picture from another host can't be read, by design of the browser.
-// Narrow on purpose, because it fetches on a request's behalf:
-//   * only an address fetchArtistPhotos handed out, and only https on
-//     fanart.tv (a cached address is fanart's JSON, not ours to trust);
-//   * redirects followed by hand, at most three, each to https on fanart.tv —
-//     never to another host or an address on the local network;
-//   * raster images only (no SVG, which would run as a page of this origin),
-//     sent with nosniff; at most 15 MB, and a refused download is cancelled
-//     rather than left reading.
-const DISPLAY_PHOTO_MAX = 15 * 1024 * 1024;
-const DISPLAY_PHOTO_TYPES = /^image\/(jpeg|png|webp|gif)\b/i;
-function displayPhotoHostOk(u) {
-  try {
-    const x = new URL(u);
-    return x.protocol === "https:" && (x.hostname === "fanart.tv" || x.hostname.endsWith(".fanart.tv"));
-  } catch (e) {
-    return false;   // not a URL at all: refused
-  }
-}
-function displayPhotoAllowed(u) {
-  if (typeof u !== "string" || !displayPhotoHostOk(u)) return false;
-  for (const list of artistPhotoCache.values()) if (list.includes(u)) return true;
-  return false;
-}
-app.get("/api/display/photo", async (req, res) => {
-  if (!displayEnabled) return res.status(403).end();
-  let u = String(req.query.u || "");
-  if (!displayPhotoAllowed(u)) return res.status(404).end();
-  const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), 15000);
-  const refuse = (code) => { ctl.abort(); if (!res.headersSent) res.status(code).end(); };
-  try {
-    let r = null;
-    for (let hop = 0; hop <= 3; hop++) {
-      r = await fetch(u, { signal: ctl.signal, redirect: "manual", headers: { "User-Agent": MB_USER_AGENT } });
-      if (r.status < 300 || r.status >= 400) break;
-      const next = r.headers.get("location");
-      const to = next ? new URL(next, u).href : "";
-      if (!to || !displayPhotoHostOk(to) || hop === 3) return refuse(502);
-      u = to;
-    }
-    const type = String(r.headers.get("content-type") || "");
-    if (!r.ok || !DISPLAY_PHOTO_TYPES.test(type)) return refuse(502);
-    if (Number(r.headers.get("content-length") || 0) > DISPLAY_PHOTO_MAX) return refuse(502);
-    const buf = Buffer.from(await r.arrayBuffer());
-    if (buf.length > DISPLAY_PHOTO_MAX) return refuse(502);
-    res.set("Content-Type", type);
-    res.set("X-Content-Type-Options", "nosniff");
-    // fanart.tv's addresses name one picture for good: cache it a day.
-    res.set("Cache-Control", "public, max-age=86400");
-    res.send(buf);
-  } catch (e) {
-    if (DEBUG) console.error("[display:photo]", e.message);
-    refuse(502);
-  } finally {
-    clearTimeout(timer);
-  }
-});
+// The wall display's artist photos, passed through from fanart.tv (v1.8.87; lib/routes/display-photo.js since 2.0.9-t24).
+mountDisplayPhoto(app, { enabled: () => displayEnabled, artistPhotoCache, userAgent: MB_USER_AGENT, debug: DEBUG });
 
 app.get("/api/display/content", async (req, res) => {
   if (!displayEnabled) return res.status(403).json({ error: "Wall display is turned off in Settings" });
