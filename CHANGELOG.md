@@ -14,6 +14,17 @@ for wider testing, marked as pre-releases on GitHub.
   (Pause, Mute, Unmute, each a glyph over its word), PLAY ON over the rooms, then Group zones and Device power boxed
   the same under a hairline. It is 252 wide on a darker ground with rounder corners, in both themes. What each button
   and room does is unchanged.
+## [2.0.9-t7] — 2026-12-11
+
+### New
+
+- **Genres on the share card**: up to three of the album's genres, as chips under the artist beside the cover, as
+  MusicD-LMS-Remote's card has them. Roon's own genres are used where Rouen reads them from your Core, otherwise the
+  ones gathered through Roon's extension API. An album Rouen cannot be sure of gets none. The card grows only when the
+  title, artist and chips together are taller than the cover.
+- **Review on the share card**, a switch in Settings → Share Card, on by default. Off, the card is drawn without the
+  review; the score, the date and the links stay, and the album screen keeps its review. Shared by every device and
+  carried in backups.
 
 ## [2.0.9-t6] — 2026-12-11
 
