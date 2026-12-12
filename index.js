@@ -126,6 +126,7 @@ const qobuzDeep  = require("./lib/qobuz-deeplink");
 // installed (Settings → Plugins); registered in lib/plugins-mount.js.
 const { mountPlugins } = require("./lib/plugins-mount");
 const { mountQueue } = require("./lib/routes/queue");
+const { mountNowPlayingAlbum } = require("./lib/routes/now-playing-album");
 const { mountOutputStandby } = require("./lib/routes/output-standby");
 const { mountLabelAlbums } = require("./lib/routes/label-albums");
 const { mountLabelsList } = require("./lib/routes/labels-list");
@@ -12918,121 +12919,9 @@ app.post("/api/play-multi", async (req, res) => {
 // Mini-transport: live now-playing for a zone + playback / volume control
 // ---------------------------------------------------------------------------
 
-// Resolve the currently playing album for a zone, via Roon's browse hierarchy
-// (search → Albums → matching item). Returns tracks + the bio shape used by
-// the album modal.  If anything fails, returns the basic info we already have
-// from now_playing so the modal still works (no tracks but no error either).
-async function findNowPlayingAlbum(zoneId) {
-  if (!core) throw new Error("Not paired with Roon Core");
-  const zone = zones[zoneId];
-  if (!zone || !zone.now_playing) throw new Error("Nothing playing in this zone");
-
-  const tl    = zone.now_playing.three_line || {};
-  const title = tl.line3 || (zone.now_playing.one_line && zone.now_playing.one_line.line1) || "";
-  const artist= tl.line2 || "";
-  const image = zone.now_playing.image_key || null;
-
-  const fallback = {
-    album:  { title, subtitle: artist, image_key: image },
-    tracks: []
-  };
-  if (!title) return fallback;
-
-  const hier = "browse";
-
-  try {
-    return await withBrowseSession(async (sessionKey) => {
-      // Root with EXPLICIT count: 100 — without this the search entry can be on
-      // a later page and we never see it.
-      await browse({ hierarchy: hier, pop_all: true, multi_session_key: sessionKey, zone_or_output_id: zoneId });
-      const root = await load({ hierarchy: hier, offset: 0, count: 100, multi_session_key: sessionKey });
-      const items0 = root.items || [];
-
-      const searchItem = items0.find(i => i.input_prompt)
-                      || items0.find(i => /search/i.test(i.title || ""));
-      if (!searchItem) {
-        if (DEBUG) console.log("[np] no search at root, items were:",
-          items0.map(i => ({ title: i.title, hint: i.hint })));
-        return fallback;
-      }
-
-      const query = `${title} ${artist}`.trim();
-      await browse({
-        hierarchy: hier, multi_session_key: sessionKey,
-        item_key: searchItem.item_key, input: query, zone_or_output_id: zoneId
-      });
-      const results = await load({ hierarchy: hier, offset: 0, count: 100, multi_session_key: sessionKey });
-      const sections = results.items || [];
-
-      const albumsSection = sections.find(s => /album/i.test(s.title || "") && s.item_key);
-      if (!albumsSection) return fallback;
-
-      await browse({ hierarchy: hier, multi_session_key: sessionKey, item_key: albumsSection.item_key });
-      const albs = await load({ hierarchy: hier, offset: 0, count: 50, multi_session_key: sessionKey });
-
-      // Whole-name artist agreement, and no blind first-result guess: this
-      // decides which album's tracklist and art are shown as "now playing", so
-      // a Kate Bush album must never answer for the band Bush.
-      const titleN  = normalize(title);
-      const artistOk = (i) => !artist || creditHasArtist(i.subtitle, artist);
-      const albItems = albs.items || [];
-      // `artist` here is the TRACK artist, which legitimately differs from the
-      // album credit on compilations, soundtracks and classical ("Aretha
-      // Franklin" on a "Various Artists" album), so an exact title on its own
-      // is still accepted — this only chooses which tracklist to DISPLAY, it
-      // never starts playback, so a miss (no tracklist at all) is worse than a
-      // rare mismatch. The play resolver above stays strict for that reason.
-      const albumItem =
-           albItems.find(i => normalize(i.title) === titleN && artistOk(i))
-        || albItems.find(i => normalize(i.title) === titleN)
-        || albItems.find(i => normalize(i.title).includes(titleN) && artistOk(i))
-        || null;
-      if (!albumItem || !albumItem.item_key) return fallback;
-
-      await browse({ hierarchy: hier, multi_session_key: sessionKey, item_key: albumItem.item_key });
-      const inside = await load({ hierarchy: hier, multi_session_key: sessionKey, offset: 0, count: 500 });
-      const items = inside.items || [];
-
-      const playMenu = items.find(i => i.hint === "action_list" && !i.subtitle && /^play/i.test(i.title || ""))
-                    || items.find(i => i.hint === "action_list" && !i.subtitle);
-      const tracks = items
-        .filter(t => {
-          if (t === playMenu) return false;
-          if (t.hint === "action_list" && !t.subtitle) return false;
-          if (t.hint === "header") return false;
-          return true;
-        })
-        .map(t => ({
-          title:    (t.title || "").replace(/^\d+\.\s+/, ""),
-          subtitle: t.subtitle || ""
-        }));
-
-      return {
-        album: {
-          title:     albumItem.title    || title,
-          subtitle:  albumItem.subtitle || artist,
-          image_key: albumItem.image_key || image
-        },
-        tracks
-      };
-    });
-  } catch (e) {
-    if (DEBUG) console.error("[np lookup]", e.message);
-    return fallback;
-  }
-}
-
-app.get("/api/album/now-playing", async (req, res) => {
-  if (!core) return res.status(503).json({ error: "Not paired with Roon Core" });
-  const zoneId = req.query.zone;
-  if (!zoneId) return res.status(400).json({ error: "zone required" });
-  try {
-    const r = await findNowPlayingAlbum(zoneId);
-    res.json(r);
-  } catch (e) {
-    res.status(500).json({ error: e.message });
-  }
-});
+// The album playing in a zone, with its tracks: lib/routes/now-playing-album.js (moved out in 2.0.9-t29; nothing
+// playing is a 404 there, not a 500).
+mountNowPlayingAlbum(app, { core: () => core, zones: () => zones, withBrowseSession, browse, load, normalize, creditHasArtist, debug: DEBUG });
 
 // GET /api/queue (lib/routes/queue.js, moved out in 2.0.6-t2): a zone's queue, and what it already played (capped at
 // 50: lib/queue-history.js).
