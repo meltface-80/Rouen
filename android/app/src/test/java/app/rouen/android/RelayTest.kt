@@ -93,6 +93,11 @@ class RelayTest {
             .also { open += AutoCloseable { it.stop() } }
         assertTrue(relay.start())
         assertNull(ask(port, "hello"))
+        // The relay closes the page's connection and then tells unreached, so the page can see the close a moment
+        // before the count goes up: wait for it, with a limit. Reading it at once failed on dev's runner (2.0.9's
+        // release, 2026-12-12: "expected 1 but was 0").
+        val until = System.nanoTime() + 3_000_000_000L
+        while (looked.get() == 0 && System.nanoTime() < until) Thread.sleep(10)
         assertEquals(1, looked.get())
     }
 
