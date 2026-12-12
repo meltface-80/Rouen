@@ -6,6 +6,23 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.9-t18] — 2026-12-12
+
+### Fixed
+
+- **Now playing's cover changed size with the track's title.** Your two screenshots: "Pandora", with "(For Cindy)" on a
+  line under it, had a smaller cover than "Amelia" on one line. The cover is the one piece of Now playing that takes
+  whatever height is left. The title took as much height as its lines, so each extra line came out of the cover.
+
+  The title now always has room for two lines, and the cover is sized to that. A title on its own gets both lines; a
+  title with its "(…)" detail gets one line each. Anything longer ends in "…" (the title on its second line, or each
+  of the title and its detail on theirs). A one-line title sits in the middle of its room. The cover, artist, seek bar
+  and controls stay where they are from track to track.
+
+  The class of error: a flexible piece sized by what is left after content of varying height. The gate added: a DOM
+  test that the cover, the title's room, the artist and the seek bar are the same size and in the same place for a
+  title of one line, a title with its detail, and long ones of each.
+
 ## [2.0.9-t17] — 2026-12-12
 
 ### Changed

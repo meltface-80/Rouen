@@ -93,8 +93,9 @@
   // ---- Now playing's lines (v1.9.72-t12) -------------------------------------------------------------------------
   /**
    * The track's title, any trailing "(…)" detail on a line of its own (e.g. "Hangover Sex (with Viktoria Tolstoy)" →
-   * the title, then the detail). Moved out of app.js unchanged (its setNpTrack); the 1.5 s poll skips rebuilding the
-   * same title.
+   * the title, then the detail). Moved out of app.js (its setNpTrack); the 1.5 s poll skips rebuilding the same title.
+   * The title is a span of its own (.np-track-main) and a detail marks the block (has-sub), so album-view.css can keep
+   * two lines' room for them whatever their length, and the cover its size (2.0.9-t18).
    * @param {HTMLElement} el @param {string | null | undefined} title
    */
   function npTrack(el, title) {
@@ -103,15 +104,17 @@
     /** @type {any} */ (el).__npTitle = t;
     el.textContent = "";
     const m = /^(.*\S)\s*(\([^()]*\))$/.exec(t);
+    const main = document.createElement("span");
+    main.className = "np-track-main";
+    main.textContent = m ? m[1] : t;
+    el.appendChild(main);
     if (m) {
-      el.append(m[1]);
       const sub = document.createElement("div");
       sub.className = "np-track-sub";
       sub.textContent = m[2];
       el.appendChild(sub);
-    } else {
-      el.textContent = t;
     }
+    el.classList.toggle("has-sub", !!m);
   }
 
   /**
