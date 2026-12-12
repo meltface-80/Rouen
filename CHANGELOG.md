@@ -6,6 +6,21 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.9-t19] — 2026-12-12
+
+### Added
+
+- **The Time Machine's tiles move when tapped, as Spin a year's die always meant to.** Each drawing plays once, about a
+  second and a half, while its albums are found:
+  - **On this day:** the calendar flips over, like a rolodex card.
+  - **Turning …:** the candle flames flicker, then go out.
+  - **Time drift:** the line squirms like a worm, its two ends staying put.
+  - **A year ago:** the arrow runs backwards round the clock while its hands turn backwards like a real clock's, the
+    minute hand twelve times round to the hour hand's once, so the clock ends showing the time it started at.
+  - **Spin a year:** the die rolls, its dots changing face after face, never the same twice running, and settles.
+
+  With your phone or computer set to reduce motion, nothing moves; the tiles work as before.
+
 ## [2.0.9-t18] — 2026-12-12
 
 ### Fixed
