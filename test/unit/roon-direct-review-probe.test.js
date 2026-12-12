@@ -29,7 +29,9 @@ const frame = (cmd, oid, tid, fields) => {
 };
 
 /**
- * @param {{ later?: (push: Function, graph: any) => void, never?: boolean, off?: string, known?: Array<any>, refuse?: boolean }} [o]
+ * @param {{ later?: (push: Function, graph: any) => void, never?: boolean, off?: string, known?: Array<any>, refuse?: boolean,
+ *   withAnswer?: (push: Function) => void, settleMs?: number, session?: () => any, uncertain?: string, full?: boolean }} [o]
+ *   withAnswer: pushed with the answer, before it; session: the link's session, in place of the rig's
  *   later: what the server pushes after its answer (by default the review, IsLoading false, 30 ms on)
  */
 function rig(o = {}) {
@@ -39,21 +41,23 @@ function rig(o = {}) {
   }
   const push = (oid, tid, fields, cmd = 3) => graph.ingest(frame(cmd, oid, tid, fields));
   const calls = [];
+  if (o.full) for (let i = 0; i < graph.maxObjects - 1000; i++) graph.objects.set("x" + i, { loaded: true });
   const s = { graph, root: { library: { oid: 3n } },
     g: {
-      uncertain: () => "",
+      uncertain: () => o.uncertain || "",
       call: async (oid, sig, args) => {
         calls.push({ oid: String(oid), sig, args });
         if (o.refuse) return { success: false, status: "InvalidArguments" };
+        if (o.withAnswer) o.withAnswer(push);
         // The answer: the Album, still loading, carrying neither review member.
         push(501n, 5, [[1, (w) => w.string("Rumours")], [2, (w) => w.boolean(true)], [5, (w) => w.string("FLAC 44/16")]]);
         setTimeout(() => (o.later || ((p) => p(501n, 5, [[2, (w) => w.boolean(false)], [3, (w) => w.string(REVIEW)]], 5)))(push, graph), 30);
         return { success: true, status: "Success", payload: new BinaryWriter().long(501n).toBuffer() };
       } } };
   const known = new Map((o.known || [{ oid: "50", title: "Rumours", artist: "Fleetwood Mac" }]).map((a) => [a.oid, a]));
-  const probe = createReviewProbe({ link: { session: () => s }, inTurn: (fn) => fn(), off: () => o.off || null, known: () => known,
-    keyOf: (t, a) => `${t}||${a}`.toLowerCase(), albumWaitMs: 50, waitMs: o.never ? 200 : 2000, settleMs: 40 });
-  return { probe, calls, graph };
+  const probe = createReviewProbe({ link: { session: o.session ? () => o.session(s) : () => s }, inTurn: (fn) => fn(), off: () => o.off || null, known: () => known,
+    keyOf: (t, a) => (t ? `${t}||${a}`.toLowerCase() : null), albumWaitMs: 50, waitMs: o.never ? 200 : 2000, settleMs: o.settleMs ?? 40 });
+  return { probe, calls, graph, s };
 }
 
 test("THE one: the review that comes after the Album's first push is found, in full, with the push that brought it", async () => {
@@ -123,11 +127,13 @@ test("another album's pushes during the wait are not the Album's", async () => {
 test("a review that comes just after IsLoading goes false is still read: the wait settles before it ends", async () => {
   const later = (push) => {
     push(501n, 5, [[2, (w) => w.boolean(false)]], 5);
-    setTimeout(() => push(501n, 5, [[3, (w) => w.string(REVIEW)]], 5), 15);
+    // Well after the wait's first look at the loaded Album (it looks every 50 ms): caught only by the settling.
+    setTimeout(() => push(501n, 5, [[3, (w) => w.string(REVIEW)]], 5), 150);
   };
-  const out = await rig({ later }).probe.run({ title: "Rumours", artist: "Fleetwood Mac" });
+  const out = await rig({ later, settleMs: 400 }).probe.run({ title: "Rumours", artist: "Fleetwood Mac" });
   assert.equal(out.album.texts.Review.text, REVIEW);
   assert.equal(out.pushes.length, 3);
+  assert.deepEqual(out.pushes.map((p) => p.isLoading), [true, false, "not in this push"], "IsLoading as each push carried it, or not");
 });
 
 test("a long text under a name that speaks of nothing is given in full too: Roon's name for a review is not known", async () => {
@@ -144,6 +150,58 @@ test("other albums pushed in plenty while it waits don't use up the pushes said:
   const out = await rig({ later }).probe.run({ title: "Rumours", artist: "Fleetwood Mac" });
   assert.deepEqual(out.pushes.map((p) => p.isLoading), [true, false]);
   assert.equal(out.pushesNotSaid, undefined);
+});
+
+test("other albums pushed with the answer, before its object is known, don't use up the room for its own later pushes", async () => {
+  const withAnswer = (push) => { for (let i = 0; i < 80; i++) push(2000n + BigInt(i), 5, [[1, (w) => w.string("Another")]]); };
+  const out = await rig({ withAnswer }).probe.run({ title: "Rumours", artist: "Fleetwood Mac" });
+  assert.deepEqual(out.pushes.map((p) => p.isLoading), [false], "its own later push said (the answer's own came after the 60 others)");
+  assert.equal(out.album.texts.Review.text, REVIEW);
+});
+
+test("the connection closing during the wait is said, never taken for an Album still loading", async () => {
+  let open = true;
+  const r = rig({ later: () => { open = false; }, session: (s) => (open ? s : null) });
+  const out = await r.probe.run({ title: "Rumours", artist: "Fleetwood Mac" });
+  assert.equal(out.connectionClosed, true);
+  assert.match(out.waited.loadedWithin, /closed during the read/);
+  assert.ok(out.waited.ms < 1500, "the wait ends when the connection goes, not after the whole of it");
+  assert.equal(r.s.graph.watchers.size, 0);
+});
+
+test("nothing is sent with no connection, too little room, or a connection in doubt; its watch let go every time", async () => {
+  const none = rig({ session: () => null });
+  assert.equal((await none.probe.run({ title: "Rumours", artist: "Fleetwood Mac" })).status, 503);
+  assert.equal(none.calls.length, 0);
+  const full = rig({ full: true });
+  const f = await full.probe.run({ title: "Rumours", artist: "Fleetwood Mac" });
+  assert.equal(f.status, 503);
+  assert.equal(full.calls.length, 0);
+  const doubt = rig({ uncertain: "a call unanswered" });
+  const d = await doubt.probe.run({ title: "Rumours", artist: "Fleetwood Mac" });
+  assert.equal(doubt.calls.length, 0);
+  assert.match(String(d.getAlbum.skipped), /nothing more was sent/);
+  assert.equal(doubt.graph.watchers.size, 0);
+  const refused = rig({ refuse: true });
+  await refused.probe.run({ title: "Rumours", artist: "Fleetwood Mac" });
+  assert.equal(refused.graph.watchers.size, 0);
+});
+
+test("the same title and artist twice: the first is read, and that said", async () => {
+  const twice = rig({ known: [{ oid: "50", title: "Rumours", artist: "Fleetwood Mac" }, { oid: "52", title: "Rumours", artist: "Fleetwood Mac" }] });
+  const out = await twice.probe.run({ title: "Rumours", artist: "Fleetwood Mac" });
+  assert.match(out.sameTitleAndArtist, /2 albums of your library have this title and artist; the first was read/);
+  assert.equal(out.album.texts.Review.text, REVIEW);
+});
+
+test("a library declaring more review-like types and members than are said: the rest counted, never dropped unsaid", async () => {
+  const r = rig();
+  for (let i = 0; i < 50; i++) r.graph.types.set(100 + i, { id: 100 + i, name: A + "Note" + i, members: [1, 2, 3].map((n) => ({ name: `string ${A}Note${i}::Text${n}`, propType: P.String })) });
+  const out = await r.probe.run({ title: "Rumours", artist: "Fleetwood Mac" });
+  assert.equal(out.declaredBefore.speakingTypes.length, 40);
+  assert.equal(out.declaredBefore.notSaid.speakingTypes, 10);
+  assert.equal(out.declaredBefore.speakingMembers.length, 120);
+  assert.equal(out.declaredBefore.notSaid.speakingMembers, 150 + 3 - 120, "Album's two and Performer's one, then the Notes' 150");
 });
 
 test("refusals: no title, no such album, a title two albums share, native mode off, GetAlbum refused", async () => {
