@@ -1,7 +1,6 @@
 package app.rouen.android
 
 import android.Manifest
-import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -14,9 +13,7 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
-import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
-import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -166,6 +163,7 @@ class MainActivity : ComponentActivity() {
         Bars.apply(this, root)
         setUpWebView()
         PageRelay.start(this)
+        PageFiles.start(this)
 
         // Back goes back in Rouen (§4.25, 2.0.9-t21): the page closes what is on top; with nothing to close, or with
         // "Can't reach Rouen" or "Connecting…" over it, the app goes to the back, as Mandarin's does on its home screen.
@@ -275,6 +273,9 @@ class MainActivity : ComponentActivity() {
         if (loadedBase != null && !pageShown && !failed) { web.removeCallbacks(stuck); web.postDelayed(stuck, LOAD_MS) }
         val a = Away.active(this)
         if (a != null) follow(a) else if (loadedBase == null) showLooking() else tellPage()
+        // Back on screen: Rouen's list asked again, and a newer copy of its page whole on the phone loaded now (phone-page.md §3.1).
+        PageFiles.ask(this)
+        loadedBase?.let { if (pageShown && !covered && !failed && PageFiles.newer()) load(it) }
     }
 
     override fun onStop() {
@@ -354,39 +355,15 @@ class MainActivity : ComponentActivity() {
         splash = null
     }
 
-    @SuppressLint("SetJavaScriptEnabled") // Rouen is a JavaScript app; the WebView shows only the user's own Rouen
     private fun setUpWebView() {
-        CookieManager.getInstance().setAcceptCookie(true)
-        web.setBackgroundColor(Bars.COLOR)
-        web.settings.javaScriptEnabled = true
-        web.settings.domStorageEnabled = true
-        // The phone's system font-size setting must NOT scale the app's text: Rouen is a web app with its own text-size
-        // control (Settings → UI Settings → text size, the page's --ui-chrome), and that is the one thing that enlarges
-        // it. Left at the WebView default the system setting scaled the page too, and enlarged far enough it broke the
-        // search field — the first letters typed stayed hidden, and the text came out scrambled (a user on an Android
-        // phone with the system font enlarged, 2026-11-06). Pinned to 100, the phone's font setting has no effect here.
-        web.settings.textZoom = 100
-        // No pinch-zoom gesture either, so Rouen's own UI Settings (Album & artist text, Grid screen title, Menu &
-        // Home Screen text) are the ONLY way to change text size in the app. The WebView already blocks pinch-zoom
-        // while built-in zoom controls are off; set both explicitly so no OEM default can re-enable it.
-        web.settings.setSupportZoom(false)
-        web.settings.builtInZoomControls = false
-        // Lets Rouen's page know it runs in the app.
-        web.settings.userAgentString = web.settings.userAgentString + " RouenAndroid/" + BuildConfig.VERSION_NAME
-        web.webChromeClient = object : WebChromeClient() {
-            // The page's own errors and warnings, in the app's log while it is on (PAGE, §4.13).
-            override fun onConsoleMessage(m: ConsoleMessage): Boolean {
-                if (m.messageLevel() == ConsoleMessage.MessageLevel.ERROR || m.messageLevel() == ConsoleMessage.MessageLevel.WARNING) {
-                    AppLog.line("PAGE", "console ${m.messageLevel().name.lowercase()}: ${m.message()} (${Uri.parse(m.sourceId()).path ?: "?"}:${m.lineNumber()})",
-                        anomaly = m.messageLevel() == ConsoleMessage.MessageLevel.ERROR)
-                }
-                return super.onConsoleMessage(m)
-            }
-        }
+        PageView.configure(web)
         phone = RouenPhone(this)
         phone.activity = java.lang.ref.WeakReference(this)
         web.addJavascriptInterface(phone, RouenPhone.NAME)
         web.webViewClient = object : WebViewClient() {
+            // The page's own files from the phone (dev/design/phone-page.md §3.1, PageFiles); /api/ and the rest go on to Rouen.
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? = PageFiles.answer(request)
+
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 if (isOwn(request.url)) return false
                 try {
