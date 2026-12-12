@@ -45,6 +45,13 @@ scroll as rows. Everything since v2.0.8.
 
 ### Fixed
 
+- **Native mode's connection filled within minutes, and reviews and playlists were refused until the night.**
+  Your Roon server keeps everything it sends a connection until the connection says it's done with it, and Rouen
+  never said so: 152,982 tag lists, read by nothing, piled up after each library read. Rouen now releases what it is
+  done with as Roon's own app does, with the protocol's release message (GCOBJS), every 10 seconds: each album's own
+  lists once read, and every tag list. Albums and everything Rouen names in a call are never released. Class of error:
+  a long-lived connection with no release. The gate: tests that a read's lists and every tag list go back to the
+  server in Roon's own frame, and no album does.
 - **The Library's Focus lagged the Shelf on formats.** Its Format, Sample rate, Bit depth and Channels read Rouen's
   own file scan alone, which knows only albums it has a file or a Qobuz/TIDAL answer for (8,110 of a 16,896-album
   library), so no DSD or multichannel showed. They now read your Roon server's own facts, as the Shelf's Formats do,

@@ -75,7 +75,7 @@ signature in the catalogue. Rouen's own runs (stage 0, v1.9.11–v1.9.18) are co
 | Focus (genres, labels, …) | `Library::GetAlbumQueryInfo` | catalogue | N6 |
 | Play history | `VirtualHistoryQuery` | **live** | N6 |
 | Heart, Listen Later, add to library | `FavoriteOrBan`, `SetListenLaterState`, `AddToLibrary` | live once, needs re-proving; catalogue | N2, after the login |
-| Releasing objects | `GCOBJS` | **format unknown** | §4: reconnect instead |
+| Releasing objects | `GCOBJS` | format read from Roon's own client (`roon-native.md` §12) | 2.0.9: per-album lists and tag lists released; reconnect stays the fallback |
 | A zone's name, crossfade, volume levelling, sleep timer | `Zone::SetName`, `SetCrossFade`, `SetVolumeLeveling`, `SetSleepTimer` | catalogue (no reply but the sleep timer's) | N3 |
 | Grouping, transfer | `Transport::LinkEndpoints` / `UnlinkEndpoints`; `Transfer` | encoding checked elsewhere; captured | N3 |
 | DSP | `AudioDeviceCommonConfig::GetDspConfig`, `DspConfigItem::SetEnabled` (allowed, §15.9), `DspConfig::LoadPreset` / `AddItem` / `Apply`, `DspPresets::*` (`DspConfig::SetEnabled` withdrawn, §15.8) | catalogue | N3 |
