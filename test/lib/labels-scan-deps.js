@@ -5,6 +5,7 @@
 
 const { loadIndexFunctions } = require("./extract");
 const { createLabelResolver } = require("../../lib/labels/resolve");
+const { createLabelMisses } = require("../../lib/labels/misses");
 
 const K = loadIndexFunctions(["normalize", "canonText", "canonArtist", "albumKey", "albumKeys", "albumTitleVariants"], {});
 
@@ -80,6 +81,8 @@ function deps(over = {}) {
     fetchLabelFromMusicBrainz: async (title) => { calls.push(["mb", title]); return null; },
     kickFanArtFetches: async () => { calls.push(["kickFanArtFetches"]); },
     kickDiscogsLogoFetches: async () => { calls.push(["kickDiscogsLogoFetches"]); },
+    labelMisses: createLabelMisses(),   // 2.0.9-t28: the real store, in memory
+
   };
   return Object.assign(d, over);
 }

@@ -22,7 +22,7 @@ function rig(answers, over = {}) {
 
 test("nothing to ask: nothing done, nothing logged", async () => {
   const { o, out } = rig(() => null);
-  assert.deepEqual(await runSerialPass([], o), { forwarded: [], aborted: false, errors: 0 });
+  assert.deepEqual(await runSerialPass([], o), { forwarded: [], aborted: false, errors: 0, unasked: [] });
   assert.deepEqual(out.log, []);
 });
 
@@ -31,6 +31,7 @@ test("a label saved with its mbid and year; anything else forwarded; progress af
   const { o, out } = rig((a) => (a === list[0] ? { label: "Blue Note", mbid: "m1", year: 1959 } : a === list[1] ? { label: "" , year: 1970 } : null));
   const r = await runSerialPass(list, o);
   assert.deepEqual(r.forwarded, [list[1], list[2]]);
+  assert.deepEqual(r.unasked, [], "every album answered");
   assert.deepEqual(out.saved, [["Album 0", "Blue Note", "m1"]]);
   assert.deepEqual(out.years, [["Album 0", 1959]], "a year kept only with a label, unless yearAlways");
   assert.deepEqual(out.progress, [[1, 3], [2, 3], [3, 3]]);
@@ -43,7 +44,8 @@ test("Qobuz's settings: an answer that is not a label forwarded, the year kept e
     { title: "pass Q (Qobuz)", startTitle: "pass Q (Qobuz, streaming-only)", next: "TheAudioDB",
       notALabel: (l) => l === "Various Artists", yearAlways: true, errorTag: "qobuz" });
   const r = await runSerialPass(list, o);
-  assert.deepEqual(r, { forwarded: [list[0], list[1]], aborted: false, errors: 1 });
+  assert.deepEqual(r, { forwarded: [list[0], list[1]], aborted: false, errors: 1, unasked: [list[1]] },
+    "unasked (2.0.9-t28): the album it gave no answer for, not the one it answered with no label");
   assert.deepEqual(out.saved, [["Album 2", "ECM", null]]);
   assert.deepEqual(out.years, [["Album 0", 2001], ["Album 2", 1975]]);
   assert.deepEqual(out.note, ["[labels:qobuz] error for \"Album 1\": 503"]);
@@ -58,6 +60,7 @@ test("ten errors in a row stop the pass: every album still to ask forwarded, pro
   assert.equal(r.aborted, true);
   assert.equal(r.errors, 10);
   assert.deepEqual(r.forwarded, list, "the ten that failed and the five never asked");
+  assert.deepEqual(r.unasked, list, "none of them answered: none a miss (2.0.9-t28)");
   assert.deepEqual(out.progress.at(-1), [15, 15]);
   assert.deepEqual(out.warn, ["[labels] pass 2 (TheAudioDB): 10 consecutive errors — aborting, will retry next scan window"]);
   assert.equal(out.log.at(-1), "[labels] pass 2 (TheAudioDB): complete, 15 forwarded to MB (aborted — consecutive errors), 10 errors total");

@@ -27,7 +27,8 @@ const { mountLabelsSettings } = require("./lib/routes/labels-settings");
 const { mountHomeRows } = require("./lib/routes/home-rows");
 const { createAlbumOfTheDay } = require("./lib/routes/album-of-the-day");
 const { createDiscogs, sanitizeDiscogsSearchTerm } = require("./lib/discogs");
-const { createLabelScan, createRoonLabelLayer, createLabelResolver, createRoonWait, startLabelsRescan } = require("./lib/labels");
+const { createLabelScan, createRoonLabelLayer, createLabelResolver, createRoonWait, startLabelsRescan, createLabelMisses,
+  createLabelLookups, ITUNES_BLOCKED } = require("./lib/labels");
 const { createWaveforms } = require("./lib/wave");
 const { createServices } = require("./lib/services");
 const { createReleaseLookup } = require("./lib/release-lookup");
@@ -50,6 +51,7 @@ const { mountBrowseDebug } = require("./lib/debug-browse-routes");
 const { mountRoonDirectProbe, mountRoonDirect } = require("./lib/roon-direct/route");
 const { mountSearchExternal } = require("./lib/routes/search-external");
 const { mountIndexStatus } = require("./lib/routes/index-status");
+const { mountBrowseFilters } = require("./lib/routes/browse-filters");
 const { mountRandomPicks } = require("./lib/routes/random-picks");
 const { createChoices } = require("./lib/choices");
 const { updateNotice, updateLayout } = require("./lib/update-status");
@@ -1748,6 +1750,7 @@ const tidalFavIds = makeFavIdsCache({
 const labelDiskCache = new Map();  // album key → label name
 const labelFileKeys  = new Set();  // the keys whose label came from the files (label_names src 'file', 2.0.9-t25)
 const roonLabels     = createRoonLabelLayer();   // Roon's labels, a layer of their own (dev/design/labels.md §4)
+const labelMisses    = createLabelMisses({ warn: appendLabelsLog });      // albums no outside service knew, left for 30 days (labels.md §7)
 const labelMbidCache = new Map();  // group key → MusicBrainz MBID
 const labelLogoCache = new Map();  // group key → logo URL | null (null = tried, not found)
 const labelMerges    = new Map();  // source groupKey → { targetKey, targetDisplay, sourceDisplay }
@@ -2382,7 +2385,7 @@ function openLabelsDb() {
     // 2.0.9-t25: where a label came from, the files or an outside service (dev/design/labels.md §4).
     try { labelsDb.exec("ALTER TABLE label_names ADD COLUMN src TEXT NOT NULL DEFAULT 'net'"); }
     catch (e) { /* already present — SQLite has no ADD COLUMN IF NOT EXISTS */ }
-    roonLabels.attach(labelsDb);
+    roonLabels.attach(labelsDb); labelMisses.attach(labelsDb);
     stmtInsertName  = labelsDb.prepare("INSERT OR REPLACE INTO label_names (key, label, src) VALUES (?, ?, ?)");
     stmtInsertMbid  = labelsDb.prepare("INSERT OR REPLACE INTO label_mbids (group_key, mbid) VALUES (?, ?)");
     stmtInsertLogo  = labelsDb.prepare("INSERT OR REPLACE INTO label_logos (group_key, logo_url) VALUES (?, ?)");
@@ -2945,91 +2948,10 @@ function canonicalLabelGroupKey(labelName) {
   return merge ? merge.targetKey : gk;
 }
 
-// ---------------------------------------------------------------------------
-// iTunes Search API — primary label source. Free, no key, returns recordLabel
-// directly. Rate-limited to 3 concurrent with 500ms between batches.
-// Returns the symbol ITUNES_BLOCKED on 429/403 so the caller can abort the
-// entire iTunes pass rather than continuing to hammer a blocked endpoint.
-// ---------------------------------------------------------------------------
-const ITUNES_BLOCKED = Symbol("itunes_blocked");
-let itunesLastBatch = 0;
-async function itunesBatchWait() {
-  const elapsed = Date.now() - itunesLastBatch;
-  if (elapsed < 500) await new Promise(r => setTimeout(r, 500 - elapsed));
-  itunesLastBatch = Date.now();
-}
-
-async function fetchLabelFromiTunes(title, artist) {
-  if (!title) return null;
-  const term = [title, artist].filter(Boolean).join(" ");
-  const url = `https://itunes.apple.com/search?term=${encodeURIComponent(term)}&entity=album&media=music&limit=5`;
-  try {
-    const json = await httpJson(url, { "User-Agent": MB_USER_AGENT }, 10000);
-    const results = json && json.results;
-    if (!Array.isArray(results) || !results.length) return null;
-    const normTitle = normalize(title);
-    let match = results.find(r => normalize(r.collectionName || "") === normTitle);
-    if (!match && artist) {
-      // No exact title match — try artist match as a weaker fallback before results[0].
-      const normArtist = normalize(artist);
-      match = results.find(r => normalize(r.artistName || "") === normArtist);
-    }
-    // A year is recorded only from a match verified on BOTH title and artist.
-    // The fallbacks below are fine for a label — a wrong label is cosmetic and
-    // gets overwritten on the next scan — but a year is written to album_years
-    // and read by the Decade filter, so a loose match files an album under the
-    // wrong decade permanently. The title-only branch matches any artist's
-    // "Greatest Hits"; the artist-only branch matches any album by that artist;
-    // and results[0] is whatever iTunes ranked first for a free-text query, so
-    // an album with no artist credit (common on classical and box sets) would
-    // take a stranger's release date.
-    const strict = artist
-      ? results.find(r => normalize(r.collectionName || "") === normTitle &&
-                          normalize(r.artistName || "") === normalize(artist))
-      : null;
-    if (strict) rememberScanYear(title, artist, strict.releaseDate, "catalog");
-    if (!match) match = results[0];
-    const label = match && match.recordLabel;
-    if (!label || isLikelyNotALabel(label)) return null;
-    return label;
-  } catch (e) {
-    if (e.message && /429|403/.test(e.message)) {
-      if (DEBUG) console.error("[labels:itunes] rate limited — aborting iTunes pass");
-      return ITUNES_BLOCKED;
-    }
-    if (DEBUG) console.error("[labels:itunes]", e.message);
-    return null;
-  }
-}
-
-// ---------------------------------------------------------------------------
-// MusicBrainz label lookup — fallback for albums iTunes misses.
-// Returns { label, mbid } for a release, or null if not found.
-// Rate limited via the shared mbWait() (1.1 s between requests).
-// ---------------------------------------------------------------------------
-async function fetchLabelFromMusicBrainz(title, artist) {
-  if (!title) return null;
-  await mbWait();
-  let q = `release:"${mbQuote(title)}"`;
-  if (artist) q += ` AND artist:"${mbQuote(artist)}"`;
-  const url =
-    `https://musicbrainz.org/ws/2/release/?query=${encodeURIComponent(q)}&fmt=json&limit=5`;
-  try {
-    const json = await httpJson(url, { "User-Agent": MB_USER_AGENT }, 20000);
-    for (const r of json.releases || []) {
-      const li = (r["label-info"] || [])[0];
-      const labelObj = li && li.label;
-      if (labelObj && labelObj.name) {
-        // Year comes free from the same release object — no extra request.
-        const year = (r.date && /^\d{4}/.test(r.date)) ? r.date.slice(0, 4) : null;
-        return { label: labelObj.name, mbid: labelObj.id || null, year };
-      }
-    }
-  } catch (e) {
-    if (DEBUG) console.error("[labels:mb]", e.message);
-  }
-  return null;
-}
+// The scan's iTunes, TheAudioDB and MusicBrainz lookups (lib/labels/lookups.js, 2.0.9-t28): a failed request is
+// thrown, not null, so it is never remembered as a miss (dev/design/labels.md §7).
+const { itunesBatchWait, fetchLabelFromiTunes, fetchLabelFromMusicBrainz, fetchLabelFromTheAudioDB } = createLabelLookups({
+  http: httpJson, userAgent: MB_USER_AGENT, normalize, isLikelyNotALabel, rememberScanYear, mbWait, mbQuote, debug: DEBUG });
 
 // Resolve a label name to a MusicBrainz label MBID — called once per unique
 // label group key, not once per album. Far more efficient than release lookup.
@@ -3060,42 +2982,6 @@ const discogsWait = () => discogs.wait();   // the logo-candidates route shares 
 const discogsLogoTried = new Set(); // per-session dedup — resets on container restart
 let bandcampLastReq  = 0;
 let pitchforkLastReq = 0;
-
-// ---------------------------------------------------------------------------
-// TheAudioDB — free public API (no key required). Returns strLabel field.
-// Rate limited to 1 req/sec — the public API is restrictive.
-// ---------------------------------------------------------------------------
-let tadbLastReq = 0;
-async function tadbWait() {
-  const elapsed = Date.now() - tadbLastReq;
-  if (elapsed < 1100) await new Promise(r => setTimeout(r, 1100 - elapsed));
-  tadbLastReq = Date.now();
-}
-
-async function fetchLabelFromTheAudioDB(title, artist) {
-  if (!title || !artist) return null;
-  await tadbWait();
-  const url = `https://www.theaudiodb.com/api/v1/json/2/searchalbum.php?s=${encodeURIComponent(artist)}&a=${encodeURIComponent(title)}`;
-  try {
-    const json = await httpJson(url, { "User-Agent": MB_USER_AGENT }, 6000);
-    const albums = json && json.album;
-    if (!Array.isArray(albums) || !albums.length) return null;
-    const normTitle = normalize(title);
-    const exact = albums.find(a => normalize(a.strAlbum || "") === normTitle);
-    // Year only from the EXACT title match — see the iTunes note. The query
-    // constrains the artist, so albums[0] is at least by the right artist, but
-    // it is a different album: "Live at Leeds" not found under that exact
-    // spelling would take the year of "My Generation" and land in the 1960s.
-    if (exact) rememberScanYear(title, artist, exact.intYearReleased, "catalog");
-    const match = exact || albums[0];
-    const label = match && match.strLabel;
-    if (!label || isLikelyNotALabel(label)) return null;
-    return label;
-  } catch (e) {
-    if (DEBUG) console.error("[labels:theaudiodb]", e.message);
-    return null;
-  }
-}
 
 // ---------------------------------------------------------------------------
 // File metadata — read LABEL/ORGANIZATION tags from mounted music directory.
@@ -5470,7 +5356,7 @@ const labelScan = createLabelScan({
   setLabelName, rebuildLabelsMap, albumsNeedingRelease, saveLastScanTime, labelsIndexAddAlbum,
   fetchLabelMbidFromMusicBrainz, setLabelMbid, bandcampWait, fetchLabelFromBandcamp, setAlbumYear, fetchLabelFromiTunes,
   itunesBatchWait, fetchQobuz: fetchQobuzForScan, fetchLabelFromTheAudioDB, fetchLabelFromMusicBrainz, kickFanArtFetches,
-  kickDiscogsLogoFetches,
+  kickDiscogsLogoFetches, labelMisses,
 });
 // Async declarations, as before: callers above this line reach them, and an early call rejects rather than throws.
 async function runFileMetadataScan(reason) { return labelScan.runFileMetadataScan(reason); }
@@ -7952,72 +7838,8 @@ app.get("/api/home/genre-groups", async (req, res) => {
   }
 });
 
-// Available genres (top level of the "genres" hierarchy).
-//
-// Cached for thirty minutes, because it had no cache at all: every Home load
-// fetched it AND /api/home/genre-groups, which walk the same genres root, and
-// the client fires both together — two identical Roon walks, 2 ms apart, on
-// every page load, plus two more whenever the filter sheet is opened.
-//
-// The HTTP 304s these requests return are a red herring: Express computes the
-// ETag from the finished response body, so the handler has already made every
-// Roon call by then. The 304 saves bandwidth and nothing else.
-//
-// Cleared by bumpLibraryMeta, so a newly added genre appears as soon as the
-// library changes rather than waiting out the TTL. The 503 guard stays OUTSIDE
-// the cache — an unpaired answer must never be stored.
-app.get("/api/filters/genres", async (req, res) => {
-  if (!core) return res.status(503).json({ error: "Not paired with Roon Core yet" });
-  try {
-    const genres = await genreListCache.get("genres", () => withBrowseSession(async (sessionKey) => {
-      await browse({ hierarchy: "genres", pop_all: true, multi_session_key: sessionKey });
-      const lvl = await loadLevel(sessionKey, "genres", 1000);
-      // Keep only genres that actually contain albums, biggest first — Roon
-      // reports the count in the subtitle (e.g. "12 Albums"). If no subtitle
-      // parses (format differs from expected), fall back to the raw list so
-      // the feature degrades instead of going empty.
-      const parsed = lvl.items
-        .filter(i => i.hint !== "header" && i.title)
-        .map(i => ({
-          title: i.title,
-          subtitle: i.subtitle || "",
-          count: parseAlbumCount(i.subtitle)
-        }));
-      const anyParsed = parsed.some(g => g.count !== null);
-      return (anyParsed
-        ? parsed.filter(g => g.count !== null && g.count > 0)
-                .sort((a, b) => b.count - a.count)
-        : parsed
-      ).map(g => ({ title: g.title, subtitle: g.subtitle }));
-    }));
-    res.json({ genres });
-  } catch (e) {
-    res.status(500).json({ error: e.message });
-  }
-});
-
-// Available tags (browse tree: Library → Tags).
-app.get("/api/filters/tags", async (req, res) => {
-  if (!core) return res.status(503).json({ error: "Not paired with Roon Core yet" });
-  try {
-    const tags = await withBrowseSession(async (sessionKey) => {
-      await browse({ hierarchy: "browse", pop_all: true, multi_session_key: sessionKey });
-      const lib = await findItemByTitle(sessionKey, "browse", "Library", 50);
-      if (!lib) return [];
-      await browse({ hierarchy: "browse", item_key: lib.item_key, multi_session_key: sessionKey });
-      const tagsNode = await findItemByTitle(sessionKey, "browse", "Tags", 100);
-      if (!tagsNode) return [];
-      await browse({ hierarchy: "browse", item_key: tagsNode.item_key, multi_session_key: sessionKey });
-      const lvl = await loadLevel(sessionKey, "browse", 1000);
-      return lvl.items
-        .filter(i => i.hint !== "header" && i.title)
-        .map(i => ({ title: i.title, subtitle: i.subtitle || "" }));
-    });
-    res.json({ tags });
-  } catch (e) {
-    res.status(500).json({ error: e.message });
-  }
-});
+// GET /api/filters/genres and /api/filters/tags: lib/routes/browse-filters.js (moved out unchanged in 2.0.9-t28).
+mountBrowseFilters(app, { core: () => core, cache: genreListCache, withBrowseSession, browse, loadLevel, findItemByTitle, parseAlbumCount });
 
 // GET /api/filters/labels (lib/routes/labels-list.js, moved out in 2.0.9-t26): the Labels screen's list, and the lazy trigger.
 mountLabelsList(app, { core: () => core, enabled: () => labelsEnabled, labels: () => labelsIndex, albums: () => albumIndex, seed: seedLabelsFromCache,
@@ -8143,7 +7965,8 @@ app.post("/api/labels/rescan-force", (req, res) => {
   labelsIndex.builtAt = 0;
   discogsLogoTried.clear();
   releaseLookup.clear();
-  appendLabelsLog("[labels] FORCE rescan requested — cleared name cache, logo dedup and catalogue-number lookups, starting full scan");
+  labelMisses.clear();   // every album asked again (labels.md §7)
+  appendLabelsLog("[labels] FORCE rescan requested — cleared name cache, logo dedup, catalogue-number lookups and remembered misses, starting full scan");
   runLabelsIndexScan(true).catch(e => {   // force: explicit user action bypasses the sync gate
     const msg = "[labels] force-rescan error: " + e.message;
     console.error(msg); appendLabelsLog(msg);
@@ -10047,7 +9870,8 @@ mountApiKeys(app, {
     afterSave: (key, previous) => {
       if (key === previous) return;
       releaseLookup.clear();
-      if (labelsEnabled) appendLabelsLog("[labels:discogs] token changed — catalogue-number lookups start over at the next scan");
+      labelMisses.clear();   // a miss with no token, or another's, never had this token's answer (labels.md §7)
+      if (labelsEnabled) appendLabelsLog("[labels:discogs] token changed — catalogue-number lookups and remembered misses start over at the next scan");
     } },
   fanart: { get: () => ({ key: fanartKey, source: fanartSource }), set: (k) => { fanartKey = k; fanartSource = "settings"; },
     // A key saved AFTER the first scans used to be dead on arrival: every label
