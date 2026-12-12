@@ -2673,6 +2673,42 @@ signal path on Now playing is designed from it in `signal-path.md` (v2.0.3-t15).
 versions of The Dark Side of the Moon (two the read before) while Roon still had the album `IsLoading`: the Versions tab
 takes streaming copies as they come, never as all there are.
 
+### 16.8 Roon's album review: the review probe (2.0.9), read only, run by hand
+
+**Why.** The owner, 2026-12-12, before 2.0.9 is marked Latest: album reviews had gone from the album view on the web page
+and in the app. The cause was outside Rouen: Qobuz's website began refusing Rouen's page read (HTTP 403). 2.0.9 asks
+Qobuz's API instead (`lib/qobuz-review.js`), but the owner chose to have Roon's own review too, before `dev` goes to
+`main`: Rouen aims to be a native Roon UI, and Roon's album page shows a review that Rouen has never read.
+
+**What is known.** §16.6: `Library::GetAlbum(AlbumBase)` answered with an `Album` whose `IsLoading` was true, and no
+review member came in what was read. That read took the Album as it first came. Two things were never looked at: the
+members the server *declares* for `Album` (a type declaration names every member, pushed or not, `objects.js`), and the
+pushes of the Album that follow while it loads.
+
+**The probe** (`lib/roon-direct/review-probe.js`, `GET /api/debug/roon-review?run=1&title=…&artist=…`; without
+`run=1` it says what a run does and asks nothing). The album is named, by title and artist (by title alone when only
+one album of the library has it). It calls nothing new: `GetAlbum`, proven (§16.6) and in use (`versions.js`), once.
+1. The types the connection has declared, before the call: `Album`'s, `AlbumLite`'s, `Performer`'s and `AlbumEditInfo`'s
+   every member by name and property type; and any type or member whose name speaks of a review, a description, notes, a
+   biography, a summary or a rating.
+2. `GetAlbum` for the album, sent in the connection's turn.
+3. Outside the turn (native mode's other work goes on), for up to 30 seconds: every later push of that Album, each with
+   the members it carried and `IsLoading` as it stood; the wait ends 2 seconds after `IsLoading` goes false.
+4. The Album as it then stands: each member it holds, by kind; every text that is long (200 characters or more) or whose
+   name speaks of a review, in full up to 6,000 characters; an object such a member names, whole, its texts in full.
+5. The types first declared during the read, with their members: a review kept in an object of its own type, pushed
+   with the Album later, would show here.
+
+Nothing is sent while the graph has too little room (`find.js` `noRoom`) or after a call went unanswered. Its watch on
+the graph is let go when the run ends, however it ends.
+
+**What follows** depends on the owner's run, and is designed here from it before it is built. If the review is a member
+of the Album (or of an object it names): it is read from the Album that `versions.js` already asks for when an album's
+page opens, and `/api/album/extras` gives it first — Roon's review, else Qobuz's, else Wikipedia's — with Pitchfork's
+score and link beside it as now, its source said as "From Roon". If the probe shows no review in the Album at all, the
+next step is a new method (Roon's own app reads it somewhere): a spec change, found and proven read-only on the owner's
+server first (`roon-native.md`), never guessed.
+
 ## 17. Native only — the official API gone, and no switch (the owner, 2026-10-28)
 
 **The owner's words:** "Map out full reliance on native mode with existing functionality and report what's still
