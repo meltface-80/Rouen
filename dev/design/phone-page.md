@@ -53,6 +53,10 @@ and that is what costs:
   starts, whenever the way to Rouen changes, when the app comes back on screen, and when the page is loaded: a load
   waits for that one short answer (1.5 seconds to connect and 1.5 to answer, at most) and uses the store only when the
   answer says it is Rouen's version, so a load after Rouen was updated never takes the old folder.
+  - The version it answers is Rouen's plus a mark of its files (`2.0.9+` and 12 hex of the listing's hash): a test
+    build that changes the page under the same `package.json` version is a new version to the app too. Without the
+    mark the app kept its older copy of the same version for good (2.0.9: the Shelf's DSD tiles stayed split by rate
+    until the app's data was cleared).
   - The same version as the store: nothing to do.
   - A new version (Rouen updated): the files whose hash differs are fetched into a new folder, beside the old, which
     stays in use until the new one is whole and checked; then the new one is used from the next page load, and the old
