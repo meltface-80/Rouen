@@ -45,6 +45,13 @@ scroll as rows. Everything since v2.0.8.
 
 ### Fixed
 
+- **Native mode's connection filled within minutes, and reviews and playlists were refused until the night.**
+  Your Roon server keeps everything it sends a connection until the connection says it's done with it, and Rouen
+  never said so: 152,982 tag lists, read by nothing, piled up after each library read. Rouen now releases what it is
+  done with as Roon's own app does, with the protocol's release message (GCOBJS), every 10 seconds: each album's own
+  lists once read, and every tag list. Albums and everything Rouen names in a call are never released. Class of error:
+  a long-lived connection with no release. The gate: tests that a read's lists and every tag list go back to the
+  server in Roon's own frame, and no album does.
 - **Opening the Shelf froze Rouen for minutes** on a large library.
 - **Rouen for Android could close itself** when the page dropped a connection.
 - **Away from home, the app no longer reloads itself to change zone.**

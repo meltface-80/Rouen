@@ -107,7 +107,7 @@ methods catalogued; typed wrappers generated for all of them.
   `Dispose()`, a retained page by `ReleasePage(n)` — both sent without waiting, because the Core
   never answers them, and each exactly once (releasing twice corrupts the Core's count). The
   protocol's general release command (`GCOBJS`) is listed upstream but its format was never worked
-  out, so objects the Core pushes on its own (the graph) cannot be released one by one: stage 0
+  out (since worked out, and used by Rouen from 2.0.9: §12), so objects the Core pushes on its own (the graph) cannot be released one by one: stage 0
   opens one short connection per run and closes it gracefully — writes flushed before the FIN, so
   the last `Dispose` is not lost — on the assumption that the Core drops a client's objects when
   its connection closes. That assumption is unverified; it is why stage 0 is a one-off by hand and
@@ -573,3 +573,45 @@ Two kinds of trouble, told apart:
   choice cannot pass; each of §11.2's failures suspends and the features step aside; a drop, a refusal beside a
   timeout, and failures for less than half an hour do not; the tries at 04:00, at start, after an update, and none
   between; a try that works clears the suspension; the page has no switch.
+
+## 12. Releasing what Rouen is done with: `GCOBJS` (2.0.9; the owner, 2026-12-12)
+
+The owner: *"Rouen is just using the reverse code to be a different front end to Roon using exactly the same method
+to use Roon server as Roon remote does … Find a solution."* The fault it answers: the native connection filled within
+minutes of each reconnect (the objects view, 2026-12-12: 182,962 held of 200,000, 152,982 of them
+`DataList<TagLite>`), so reviews and playlists were refused "under 25,000 objects of room left" until the night.
+
+**What the server holds.** The server keeps every object it has sent a connection until the connection releases it
+or closes (`RemotingServerV2._remote_objs`). Rouen's `graph.forget` drops an object from Rouen's copy only, so the
+server's copy, and each connection's cost to the server, only grew. And tag lists Rouen reads nothing of piled up in
+Rouen's copy: 27,202 a minute after the 21:24 connect, 152,982 after the 21:27 read and the minutes after it, against
+15 albums held. Which of the server's pushes brings them (a fresh list with each album on each read is the likeliest)
+is not proven; the release below does not depend on it.
+
+**How Roon's own client releases** (arthursoares/roon-api-reverse-engineering, `docs/protocol/object-lifetime.md`,
+from `Roon.Broker.Remoting.dll` of Roon 2.74 build 1716, `RemotingClientV2._CompactTable` and
+`RemotingServerV2.OnGcObjs`; upstream issue #32): a timer beside its keepalive gathers the objects it no longer
+holds and sends them in one message, command 4, with no request id, so the server answers nothing:
+
+    [0x04] [flexInt body length] [flexInt count] [flexLong object id] × count
+
+The server unbinds each id, drops it from its tables, and cancels any call still bound to it.
+
+**What Rouen releases (the ownership rule).** Upstream's warning stands: an id released while something still names
+it breaks that thing. So Rouen releases only what nothing will name again (`lib/roon-direct/release.js`):
+- what a reader hands over with `graph.release(oid)`, which drops it from Rouen's copy at once: in 2.0.9 only the
+  library read's per-album lists and AlbumFormat, once read (`albums.js`; Rouen dropped these already, §4 of
+  `native-remote.md`; now the server is told too);
+- every `DataList<TagLite>` the server sends, 30 s after it arrives (a call that returns one, `GetAllTagLites`, is
+  read long before): nothing in Rouen reads one.
+
+Never released: an album, a profile, a zone, an endpoint, a query (its own `Dispose`), a page (`ReleasePage`), or any
+object Rouen names in a call; their ids must stay good for the connection. Only ids Rouen holds are sent, each once a
+push: one the server sends again is held again, and released again. Every 10 s, at most 4,096 ids a message, on every
+connection (`session.js`): the native one and the walk's own.
+
+**What is not known yet.** That the owner's server takes the message as Roon's own client sends it is read from the
+shipped code, not yet seen on a server. The objects view (`/api/debug/roon-objects`) now says how many ids each
+connection released (`released`, `releaseMessages`, `releaseWaiting`), so the first run shows it. Rouen's own copy
+stays small whatever the server does with the message; if the server ever refused it, it would answer nothing (no
+request id), and the nightly reconnect stays the fallback for the server's side.
