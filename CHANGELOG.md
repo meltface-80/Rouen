@@ -6,6 +6,34 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.9-t15] — 2026-12-12
+
+### Fixed
+
+- **Opening the Shelf froze Rouen for minutes.** Your log showed the server stopped for three and a half minutes
+  (08:35:18 to 08:38:46) just after your phone opened the Shelf, and the same at 00:36. Nothing crashed and there was
+  plenty of memory. Rouen was busy with this:
+  - **Each album asked whose favourites to show.** That meant asking for your server's profiles, so it was asked twice
+    for each of your 16,897 albums.
+  - **Each ask looked through everything native mode holds.** To find the profiles, Rouen looked through every object
+    the connection held (about 107,000) for your server's Account. That happened for every album, 33,794 times.
+
+  Now the Shelf asks whose favourites once for each answer. Rouen also remembers where the Account is, and looks
+  through everything again only when it has gone. A phone linked to a Roon profile got this most, because only then is
+  the profile checked against your server's list.
+
+  The class of error: a whole-graph search on a per-album path. The gates added: a unit test that one Shelf answer asks
+  whose favourites once, and one that the profiles find the Account by looking through everything once, not on every
+  call.
+
+- **Random albums with a count that isn't a number came back empty.** `/api/random-albums?count=abc` asked for "NaN"
+  albums. It now gets the usual 24. The code review found this when the route moved into its own file.
+
+### Under the hood
+
+- `/api/random-albums` and `/api/pick-unheard` moved out of `index.js` into `lib/routes/random-picks.js`, with a unit
+  test.
+
 ## [2.0.9-t14] — 2026-12-12
 
 ### Fixed

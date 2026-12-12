@@ -48,6 +48,7 @@ const { mountBrowseDebug } = require("./lib/debug-browse-routes");
 const { mountRoonDirectProbe, mountRoonDirect } = require("./lib/roon-direct/route");
 const { mountSearchExternal } = require("./lib/routes/search-external");
 const { mountIndexStatus } = require("./lib/routes/index-status");
+const { mountRandomPicks } = require("./lib/routes/random-picks");
 const { createChoices } = require("./lib/choices");
 const { updateNotice, updateLayout } = require("./lib/update-status");
 const { createStage1, fileCache } = require("./lib/roon-direct/stage1");
@@ -155,7 +156,6 @@ const DISPLAY_SHORTVER = _vmaj + "." + _vmin;   // "1.5"
 const DISPLAY_BUILD    = _vpatch || "0";          // "54"
 
 const PORT       = parseInt(process.env.PORT || "3399", 10);
-const ALBUM_COUNT_DEFAULT = 24;
 // Debug logging defaults ON inside Docker (the image sets DOCKER=1) — docker
 // logs is the only diagnostic surface users have, and every DEBUG gate in
 // this codebase is logging-only (verified), so this changes no behavior.
@@ -7015,17 +7015,8 @@ mountLastfmSimilar(app, { key: () => lastfmKey, lastfm: LASTFM, splitCreditIntoA
 // Artist header bio for the artist-albums view (lib/routes/artist-bio.js, moved out in 2.0.5-t1).
 mountArtistBio(app, { fetchDisplayArtistBio });
 
-app.get("/api/random-albums", async (req, res) => {
-  if (!core) return res.status(503).json({ error: "Not paired with Roon Core yet" });
-  const count = Math.max(1, Math.min(96, parseInt(req.query.count || ALBUM_COUNT_DEFAULT, 10)));
-  const filter = parseFilter(req.query);
-  try {
-    const r = await pickRandomAlbums(count, filter, requestSeed(req.query.seed));
-    res.json({ albums: r.albums, total: r.total, filtered: !!filter });
-  } catch (e) {
-    res.status(500).json({ error: e.message });
-  }
-});
+// Random albums and the Random Album button's unheard pick (lib/routes/random-picks.js, moved out in 2.0.9-t15).
+mountRandomPicks(app, { core: () => core, pickRandomAlbums, pickUnheardAlbum, requestSeed });
 
 // Whole library, in Roon's own album order, paged straight out of the snapshot
 // index — zero Roon round-trips per page. Feeds the Home "Library" carousel
@@ -7783,7 +7774,7 @@ mountShelf(app, {
   ensureIndex: ensureAlbumIndex,
   isIndexBuilt,
   // and the labels, catalogue numbers and kinds it shows (v1.9.67), by their own stamp; the formats (v1.9.68) by
-  stateKey: () => albumIndex.builtAt + "." + albumGenresVersion + "." + shelfYearsStamp() + "." + shelfLabelsStamp() + "." + roonDirect.factsRev() + "." + roonDirect.actingFor(), heartOf: (a) => roonDirect.heartOf(a), whose: () => String(roonDirect.actingFor()),   // lib/shelf-routes.js's
+  stateKey: () => albumIndex.builtAt + "." + albumGenresVersion + "." + shelfYearsStamp() + "." + shelfLabelsStamp() + "." + roonDirect.factsRev() + "." + roonDirect.actingFor(), heartsOf: () => roonDirect.heartsFor(), whose: () => String(roonDirect.actingFor()),   // lib/shelf-routes.js's
   libraryRev: () => liveRevisions().library,
   libraryView,
   genresOf: albumGenresOf,
@@ -13591,21 +13582,6 @@ app.post("/api/play-unheard", async (req, res) => {
     await openAlbumByOffset(pick.offset, zoneId, "play_now", null,
                             { title: pick.title || "", subtitle: pick.subtitle || "" });
     res.json({ ok: true, album: pick.title, artist: pick.subtitle });
-  } catch (e) {
-    res.status(500).json({ error: e.message });
-  }
-});
-
-// GET /api/pick-unheard — the same pick as /api/play-unheard, NOT played
-// (v1.9.3). The Random Album button shows it and asks: Play now, Play next or
-// Queue. Whole-library offset, as every index-served pick is.
-app.get("/api/pick-unheard", async (req, res) => {
-  if (!core) return res.status(503).json({ error: "Roon not connected" });
-  try {
-    const pick = await pickUnheardAlbum();
-    if (!pick) return res.status(503).json({ error: "No albums available" });
-    res.json({ album: { offset: pick.offset, title: pick.title || "", subtitle: pick.subtitle || "",
-                        image_key: pick.image_key || null } });
   } catch (e) {
     res.status(500).json({ error: e.message });
   }

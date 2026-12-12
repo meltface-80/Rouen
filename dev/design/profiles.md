@@ -451,7 +451,7 @@ New UI, settings persistence and Roon's private protocol: each build gets the mu
 
 - **Nobody** (`lib/roon-direct/session.js` `NOBODY`): what a device on Guest, or on a profile paired with none, acts as in
   its own routes (`lib/profiles/index.js` middleware, `asRoonOf`). `profileFor`/`profileObjectFor` give none for it, so
-  nothing falls back to the server's first; hearts (`heartsOff`, `heartOf`), adds (`adder.js`) and Roon's Listen later
+  nothing falls back to the server's first; hearts (`heartsOff`, `heartsFor`, `heartOf`), adds (`adder.js`) and Roon's Listen later
   (`later.js`, `listen-later.js`) are refused for it, with `WHY_NOBODY`. A pairing your server no longer has acts as
   nobody too (`stage1.js` `actingFor`).
 - **The household's Roon profile** (`session.js` `household`, set by `lib/profiles`): Rouen's first profile's pairing.
