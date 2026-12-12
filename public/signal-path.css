@@ -11,6 +11,11 @@
 .sp-dot.is-high     { background: #3fb37f; }
 .sp-dot.is-low      { background: #e0a43a; }
 
+/* Now playing's format badge, folded away while the signal path's button says the same, Rouen's leg in it (2.0.9-t17,
+   signal-path.md §3.4): the badge stays in the page, where the path reads Rouen's leg from it. An attribute, not a
+   class: album-view.js rewrites the badge's class, and the path watches it. */
+.np-format[data-folded] { display: none; }
+
 /* The button: the format badge's shape (album-view.css .np-format), a dot before the words. */
 .np-signal {
   display: inline-flex; align-items: center; gap: 7px;

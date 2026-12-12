@@ -40,7 +40,7 @@ come: a member missing is left out, never guessed.
 Under the album name on Now playing, where a phone's zone shows its format (`#np-format`), a button: a dot in the
 path's colour and, beside it, the source as Roon says it: "FLAC 44.1kHz 16-bit" (format, rate, depth; a lossy
 source its bit rate, "AAC 256kbps"; DSD its rate, "DSD 2.8MHz"). Its label for a screen reader: "Signal path:
-Lossless. FLAC 44.1kHz 16-bit".
+Lossless. FLAC 44.1kHz 16-bit". Away from home, with Rouen's Opus leg, it says the path's quality instead (§3.4).
 
 The colours, by the path's quality: **Enhanced** violet (#a77bf3), **Lossless** blue-violet (#6c8cff), **High
 quality** green (#3fb37f), **Low quality** amber (#e0a43a); Inactive and None, no dot (the button hides). The dot
@@ -92,7 +92,9 @@ as a step's part: another object an element names (its Broker, say) is not one.
 
 Read when Now playing opens, when its track changes, and every 5 seconds while it shows (a read of what the connection
 holds: nothing is asked of the server). Shown only when native mode is on, connected, and the selected zone is one of
-Roon's with a path; otherwise the button hides. A phone's zone keeps its own format badge. Not read while the page is
+Roon's with a path; otherwise the button hides. A phone's zone keeps its own format badge, folded away while the
+button shows with Rouen's leg (§3.4). A read that fails (no answer, or not 200) keeps the last path read, so the button
+and the badge don't swap places on a weak connection; another zone chosen still drops it. Not read while the page is
 in the background (read again when it comes back); another zone chosen drops the last zone's path at once and reads
 the new one's.
 
@@ -121,6 +123,22 @@ and the card says it after Roon's steps:
   USB, the speaker (`RouenPhone.output()`, the app's `AudioOut`; "Connected: …" before Android 13, which says only
   what is connected). Its dot is the step before's. A Bluetooth codec is not said: an app can't read it. Not in a
   browser, which can't know.
+
+**The button with Rouen's leg (2.0.9-t17).** The owner, 2026-12-12 (Now playing on mobile data: the Opus 256 badge,
+and under it the button saying "FLAC 44.1kHz 16-bit"): the button says "High quality", "in line with the Roon remote
+app. Then remove opus line as redundant." This departs from §3.1 in two ways:
+
+- **Its words.** Where Rouen's leg is Opus, the button says the path's quality in words ("High quality"; "Low
+  quality" for a low-quality source), not the source's format, which is not what the phone hears: a lossy source
+  too ("AAC 256kbps" re-encoded to Opus). The source stays the card's first step. Lossless passed through changes
+  nothing the phone hears, so the button still says the source's format, even where Roon's path was Enhanced and the
+  path's quality is now Lossless.
+- **The badge folds.** While the button shows with Rouen's leg in it, Opus or lossless, Now playing's format badge is
+  folded away (`data-folded`, hidden, still in the page: the path reads Rouen's leg from it; an attribute, since
+  `album-view.js` rewrites the badge's class and the path watches it). The button and its card say what it said, and
+  the button's label says Rouen's step for a screen reader: "Signal path: High quality. FLAC 44.1kHz 16-bit. Encoded
+  to Opus 256 kbps by Rouen's server". With no button (no path, or none of a quality Rouen knows), the badge stays in
+  sight as before.
 
 ## 4. How
 

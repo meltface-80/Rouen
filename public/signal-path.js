@@ -2,7 +2,8 @@
 /*
  * signal-path.js — Roon's signal path on Now playing (v2.0.3-t15, dev/design/signal-path.md; the owner, 2026-11-09:
  * "I also want Roons signal path to be visible from the now playing screen in a similar means to roon"). Under the
- * album name, a button: a dot in the path's colour and what the source plays ("FLAC 44.1kHz 16-bit"); a tap opens a
+ * album name, a button: a dot in the path's colour and what the source plays ("FLAC 44.1kHz 16-bit"; with Rouen's Opus
+ * leg, the path's quality in words, "High quality", 2.0.9-t17); a tap opens a
  * card listing each step with its own dot, a name and what it does, the path's quality in words and Roon's processing
  * speed. Its look is signal-path.css, loaded beside it.
  *
@@ -16,7 +17,9 @@
  * consideration and shown within the signal path to show true transparency and correctness"), Roon's path ends at the
  * phone's zone on Rouen's server, and Rouen's own leg follows it: a "Rouen" step, the Opus 256 kbps Rouen's server
  * encodes or the lossless it passes through, as Now playing's format badge says it (#np-format, from the server's
- * now_playing.format). Opus makes the path "High quality", green: what reaches the phone is lossy. In the app, on this
+ * now_playing.format). Opus makes the path "High quality", green: what reaches the phone is lossy. While the button
+ * shows with Rouen's leg in it, the badge is folded away (data-folded, 2.0.9-t17, §3.4): the button, its label and
+ * its card say what the badge said. In the app, on this
  * phone's own zone, a last step, "This phone", says where the sound comes out (RouenPhone.output(): Bluetooth, wired,
  * USB, the speaker; never a Bluetooth codec, which the app can't read).
  *
@@ -100,7 +103,9 @@
     const last = steps.length ? steps[steps.length - 1].quality : quality;
     const phone = phoneStep(last || quality);
     if (phone) steps.push(phone);
-    return Object.assign({}, p, { quality, steps });
+    // leg: what Rouen's leg says, for the button's label while the badge is folded; opus: the phone hears Opus, not the
+    // source's format, whatever Roon's quality (a lossy source too), so the button says the path's quality instead.
+    return Object.assign({}, p, { quality, steps, leg: leg ? leg.text : null, opus: !!(leg && fmt && fmt.classList.contains("is-opus")) });
   }
 
   function start() {
@@ -129,18 +134,27 @@
     const onNowPlaying = () => !modal.classList.contains("hidden") && modal.classList.contains("np-mode");
     const zoneId = () => { try { return String((W.__selectedZoneId && W.__selectedZoneId()) || ""); } catch (e) { return ""; } };   // no zone chosen yet: nothing to read
 
-    /** The button, as the path says it; hidden when there is nothing to say. */
+    /**
+     * The button, as the path says it; hidden when there is nothing to say. Where Rouen's leg is Opus, it says the
+     * path's quality ("High quality"), as Roon's own remote does, not the source's format, which is not what the phone
+     * hears (the owner, 2026-12-12). And while it shows with Rouen's leg in it, Now playing's format badge folds away
+     * (data-folded, an attribute the badge's observer doesn't watch) and the label says the leg instead (§3.4).
+     */
     function paintButton() {
       const q = path && path.quality && WORDS[path.quality] ? path.quality : null;
-      const sig = q ? q + "|" + (path.format || "") : "";
+      const fold = !!(q && path.leg);
+      if (fmt.hasAttribute("data-folded") !== fold) fmt.toggleAttribute("data-folded", fold);
+      const words = q ? (path.opus ? WORDS[q] : path.format || WORDS[q]) : "";
+      const label = q ? "Signal path: " + WORDS[q] + (path.format ? ". " + path.format : "") + (fold ? ". " + path.leg : "") : "";
+      const sig = q ? q + "|" + words + "|" + label : "";
       if (sig === shown) return;
       shown = sig;
       btn.textContent = "";
       btn.classList.toggle("hidden", !q);
       if (!q) { btn.removeAttribute("aria-label"); closeCard(); return; }
       btn.appendChild(dot(q));
-      btn.appendChild(el("span", "np-signal-text", path.format || WORDS[q]));
-      btn.setAttribute("aria-label", "Signal path: " + WORDS[q] + (path.format ? ". " + path.format : ""));
+      btn.appendChild(el("span", "np-signal-text", words));
+      btn.setAttribute("aria-label", label);
     }
 
     /** The card's head and steps, as the path says them. @param {HTMLElement} body */
@@ -210,10 +224,14 @@
       const n = ++asked;
       /** @type {any} */
       let got = null;
+      // A read that fails (the server unreachable a moment on mobile data, or not answering 200, which it does for any
+      // zone it is asked) keeps the last path read: hiding the button would unfold the badge, and the two would swap
+      // places on every failed read. Another zone chosen has dropped it already; the next read tries again.
       try {
         const r = await fetch("/api/roon/signal-path?zone_id=" + encodeURIComponent(zone), { cache: "no-store" });
-        got = r.ok ? await r.json() : null;
-      } catch (e) { got = null; }   // the server unreachable a moment: no path to show, and the next read tries again
+        if (!r.ok) return;
+        got = await r.json();
+      } catch (e) { return; }   // as above: the last path read stands until a read answers
       if (n !== asked || zone !== zoneId()) return;
       raw = got && got.native && got.found && got.path ? got.path : null;
       repaint();
