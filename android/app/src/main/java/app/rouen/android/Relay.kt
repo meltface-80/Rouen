@@ -90,10 +90,28 @@ class Relay(
             unreached()
             return
         }
-        near.tcpNoDelay = true
-        far.tcpNoDelay = true
-        pool.execute { pump(near.getInputStream(), far.getOutputStream(), near, far) }
-        pump(far.getInputStream(), near.getOutputStream(), near, far)
+        // Both directions' streams are had before either runs (2.0.9-t29): the first direction can end, and close both
+        // sockets, before this thread asks for the second's, and an exception thrown here, on a relay thread with nothing
+        // above it, ends the app (the owner's log, 2026-12-12: "Socket is closed" at Relay.join). A socket the page has
+        // already let go of throws here too, and is simply closed: the page has stopped waiting for it.
+        val nearIn: InputStream
+        val nearOut: OutputStream
+        val farIn: InputStream
+        val farOut: OutputStream
+        try {
+            near.tcpNoDelay = true
+            far.tcpNoDelay = true
+            nearIn = near.getInputStream()
+            nearOut = near.getOutputStream()
+            farIn = far.getInputStream()
+            farOut = far.getOutputStream()
+        } catch (e: IOException) {
+            far.close()
+            near.close()
+            return
+        }
+        pool.execute { pump(nearIn, farOut, near, far) }
+        pump(farIn, nearOut, near, far)
     }
 
     private fun waitForTarget(): InetSocketAddress? {
