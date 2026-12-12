@@ -79,6 +79,9 @@ So `Queue::MoveItems` and `Queue::RemoveItems` work as the playlist's do: items 
 After 2, relative to an item by reference, sent to the zone's `Queue` object. The three ways of finding where the
 tracks to come start agreed both times.
 
-One thing for §1: the tracks came back named only by id ("item 39334212"), so `GetItems` did not give their titles in
-the time the probe waited. §1 names the tracks from the official API's queue, which carries titles, and uses
-`GetItems` only for the items' references and order.
+One thing the runs did not show: the tracks came back named only by object id ("item 39334212"). That is the probe's
+own reach, not Roon's: it looks for a title two steps from the item, and a `TransportItem`'s title is four steps away
+(its `Tracks`, a `TransportTrack`, its `Track`, the `TrackLite`'s `Title`, §16.5 of `native-remote.md`). So whether
+`GetItems` brings the titles, and whether a `TransportItem`'s `TransportItemId` is the official API's `queue_item_id`,
+are still to be seen. §1 names Roon's items by the page's rows, which come from the official API, so one of the two is
+needed to tie a row to an item before §1 is built.
