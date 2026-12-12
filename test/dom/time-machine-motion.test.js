@@ -109,9 +109,13 @@ const DRIVER = `
     dots: dotsNow(), faces: faces, rolled: rolled,
   });
   // The motion's rules hold only where more motion is welcome: a tile marked moving by hand moves nothing otherwise.
-  tile("ago").classList.add("is-moving");
-  T("forced", tile("ago").querySelector(".tm-min").getAnimations().length);
-  tile("ago").classList.remove("is-moving");
+  // Its own end timer stopped, the class off and the style settled before it goes on again, so the hand's animation is
+  // a fresh one whatever the tap's motion left (a timer late on a busy runner left the class on, the motion over).
+  var ago = tile("ago"), hand = ago.querySelector(".tm-min");
+  clearTimeout(ago.__moved); ago.classList.remove("is-moving"); void getComputedStyle(hand).animationName;
+  ago.classList.add("is-moving");
+  T("forced", hand.getAnimations().length);
+  ago.classList.remove("is-moving");
 `;
 
 const REST = "8.5,8.5 12,12 15.5,15.5";
@@ -179,16 +183,21 @@ const PICK_STUB = STUB.replace('return window.__json({ album: null, said: "Nothi
 const PICK_DRIVER = `
   await window.__sleep(900);
   var box = document.querySelector("#home-today .tm-tiles");
-  box.scrollIntoView({ block: "start" });   // at the top of the screen, as on the owner's phone
+  // At the top of the screen, as on the owner's phone: room below Home first, so the page can scroll that far whatever
+  // its height on this runner (CI's fonts left the tiles under the sheet's box without it).
+  var room = document.createElement("div"); room.style.height = "2000px"; document.getElementById("home-today").appendChild(room);
+  box.scrollIntoView({ block: "start" });
   await window.__sleep(100);
   box.querySelector('[data-tile="turning"]').click();
   var ov = document.getElementById("random-pick-overlay");
   for (var i = 0; i < 30 && ov.classList.contains("hidden"); i++) await window.__sleep(50);
   var look = function (el) { var c = getComputedStyle(el); return { bg: c.backgroundColor, blur: c.backdropFilter || c.webkitBackdropFilter || "none" }; };
   var tile = box.querySelector('[data-tile="turning"]');
-  var r = tile.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+  // A point of the tile above the sheet's box, both read from this one layout.
+  var r = tile.getBoundingClientRect(), sheet = ov.querySelector(".random-pick-box").getBoundingClientRect();
+  var x = r.left + r.width / 2, y = (r.top + Math.min(r.bottom, sheet.top)) / 2;
   T("pick", { open: !ov.classList.contains("hidden"), backdrop: look(ov.querySelector(".confirm-backdrop")),
-    moving: tile.classList.contains("is-moving"),
+    moving: tile.classList.contains("is-moving"), clear: r.top < sheet.top,
     // What is drawn over the moving tile is the backdrop, and the backdrop draws nothing.
     over: (document.elementFromPoint(x, y) || {}).className });
   T("confirm", look(document.querySelector("#confirm-overlay .confirm-backdrop")));
@@ -200,6 +209,7 @@ test("Time Machine tiles: the sheet a tap opens neither darkens nor blurs Home, 
   harness.assertNoPageError(assert, r);
   assert.equal(r.pick.open, true, "the sheet opened");
   assert.equal(r.pick.moving, true, "the tile is still moving with the sheet open");
+  assert.equal(r.pick.clear, true, "part of the tile is above the sheet's box");
   assert.equal(r.pick.over, "confirm-backdrop", "only the backdrop is over the tile ");
   assert.deepEqual(r.pick.backdrop, { bg: "rgba(0, 0, 0, 0)", blur: "none" }, "nothing darkened or blurred behind the sheet");
   assert.notEqual(r.confirm.blur, "none", "a confirmation's backdrop is still blurred");
