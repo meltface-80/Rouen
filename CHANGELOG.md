@@ -45,6 +45,11 @@ scroll as rows. Everything since v2.0.8.
 
 ### Fixed
 
+- **Rouen for Android kept showing an older page after a test build** (a cache keyed on a name that did not change):
+  the app keeps one copy of the page per Rouen version and fetched nothing for a version it had, and every 2.0.9
+  test build kept the version 2.0.9, so changes such as the Shelf's grouped DSD tiles never reached the phone until
+  its data was cleared. Rouen now names its page by its version plus a mark of its files, so any change is a new copy
+  to the app; a unit test changes a file under the same version and checks the name changes.
 - **Native mode's connection filled within minutes, and reviews and playlists were refused until the night.**
   Your Roon server keeps everything it sends a connection until the connection says it's done with it, and Rouen
   never said so: 152,982 tag lists, read by nothing, piled up after each library read. Rouen now releases what it is

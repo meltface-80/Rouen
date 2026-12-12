@@ -54,13 +54,24 @@ test("THE ONE: every file of public/ with its size and SHA-256, and the version"
   const r = mounted(pub)();
   assert.equal(r.status, 200);
   const body = JSON.parse(String(r.body));
-  assert.equal(body.version, "2.0.9-t24");
+  assert.match(body.version, /^2\.0\.9-t24\+[0-9a-f]{12}$/, "Rouen's version and its files' own mark");
   assert.deepEqual(body.files, [
     { path: "app.js", bytes: 15, sha256: sha("console.log(1);") },
     { path: "display.html", bytes: 34, sha256: sha("<!doctype html><title>Wall</title>") },
     { path: "icons/small/a.png", bytes: 7, sha256: sha(Buffer.from([137, 80, 78, 71, 0, 1, 2])) },
     { path: "index.html", bytes: 35, sha256: sha("<!doctype html><title>Rouen</title>") },
   ]);
+});
+
+test("a file changed under the same Rouen version is a new version for the app (it keeps one folder per version)", () => {
+  const { pub } = fixture();
+  const before = listPageFiles(pub, "2.0.9");
+  assert.equal(listPageFiles(pub, "2.0.9").version, before.version, "the same files: the same version");
+  fs.writeFileSync(path.join(pub, "app.js"), "console.log(2);");
+  const after = listPageFiles(pub, "2.0.9");
+  assert.notEqual(after.version, before.version, "new files under 2.0.9 must not read as the copy the phone has");
+  assert.notEqual(after.etag, before.etag);
+  assert.match(after.version, /^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$/, "a name PageStore.kt takes for a folder");
 });
 
 test("nothing outside public/, no dotfiles, and plain paths the app can keep", () => {
