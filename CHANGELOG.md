@@ -55,6 +55,12 @@ scroll as rows. Everything since v2.0.8.
   the link under a review are gone from the album view, the share card, the Shelf and the wall display; Roon's own
   review follows, read through native mode. (The class of error: a third-party source shipped in place of the native
   one asked for; the gate added: a test that nothing those sites answer reaches an album as its review.)
+- **Native mode no longer fills up after each library read.** The read let go of each album but kept three lists
+  of its own (its discs, performers and tags): up to 58,847 objects on a library of 16,896 albums, read by nothing. The
+  connection reached its cap and reconnected several times a day, and while it was nearly full the playlists,
+  versions, track times and Roon's search were refused. (The class of error: a read letting go of an object but
+  not of what it alone names; the gate added: a test that a whole library whose albums each name three lists fits
+  a graph capped below them.)
 
 ## [2.0.8] — 2026-11-27
 

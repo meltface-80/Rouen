@@ -189,6 +189,22 @@ are kept for the connection. (v1.9.24's keepalives made later reads on
 one connection possible; before, every read was on a fresh one, and v1.9.27 failed every read
 after the first: "0 of 12968 albums arrived with their details".)
 
+**What a read lets go of (2.0.9).** The library read lets go of each album once read, with its row,
+its `AlbumFormat` and every list it names by reference: its genres' list (v1.9.70-t5) and, from 2.0.9,
+any other `DataList` (`album-facts.js` `ownRefs`). What a list holds (the GenreLites, the
+PerformerLites) and the album's `Image` are kept: they are shared between albums, sent once a
+connection, and the Image is read again by Listen Later, the search and playlists. Until 2.0.9 the
+other lists were kept: the owner's objects view (`/api/debug/roon-objects`, 2026-12-12, right after a
+reconnect) held 88,003 objects: 16,896 `DataList<Disc>` and 16,898 `DataList<PerformerLite>` (one of
+each per album, for 16,896 albums), 25,053 `DataList<TagLite>` (more than one per album: whether the rest
+are albums' too, and go with them now, the next objects view says), all read by nothing, and 24,552
+Images. A list the server pushes after its album, or updates after Rouen let it go, is not let go by
+this; neither has been seen. The connection
+reached its cap and was closed six times that day, and while under 25,000 objects of room was left
+(`find.js` `RESERVE`) every read and write that needs room was refused: the playlists, versions,
+track times and the search. What else filled it within minutes of a reconnect (189,204 held eight
+minutes after one) is not yet known; the objects view at that point says it, and is asked of the owner.
+
 Built in N1a (v1.9.21): a drop is retried after 30 s, doubling to 5 minutes; a call left
 unanswered, a message that could not be read or the graph's cap reached is checked every minute
 and closes it at once for a fresh one. Every new session is read afresh (each object id belongs to
