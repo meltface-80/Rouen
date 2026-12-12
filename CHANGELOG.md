@@ -29,6 +29,8 @@ scroll as rows. Everything since v2.0.8.
 
 ### Changed
 
+- **The Shelf's Formats put DSD under one family, by channel layout as Roon names it:** DSD 2.0, DSD 5.0 and DSD 5.1,
+  whatever the rate, in place of DSD64, DSD128 … split by rate with every multichannel album under one tile.
 - **Labels come from Roon first** (native mode), after your own edits and your files. The label scan asks the
   outside services far less: it skips what Roon has labelled, waits for Roon's labels, and leaves an album no service
   knows alone for 30 days (Force rescan asks again).
