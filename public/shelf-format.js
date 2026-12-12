@@ -5,12 +5,12 @@
  * "This is how I want Rouen format focus on the shelf to be like". Each album under one tile:
  *   - PCM by bits and rate, "16/44.1", "24/96" (the rate alone, "96 kHz", where the bits aren't known; the bits
  *     alone, "24-bit", where the rate isn't);
- *   - DSD by its rate as DSD64, DSD128 … (of 44.1 kHz, or of 48 kHz for its family), and its channels as SACD says
- *     them, where known: "DSD64 2CH", "DSD64 Multichannel";
+ *   - DSD, whatever its rate, by its channel layout as Roon names it in Focus: "DSD 2.0", "DSD 5.0", "DSD 5.1" (the
+ *     owner, 2026-12-12; plain "DSD" where the channels aren't known);
  *   - over two channels, Multichannel: "24/96 Multichannel";
  *   - a lossy album by its kind, "MP3", "AAC"; one nothing is known of but its format (or the service it streams
  *     from), by that: "FLAC", "TIDAL".
- * The tiles in their order: PCM, by bits then rate, stereo before multichannel; then DSD by rate; then the rest by
+ * The tiles in their order: PCM, by bits then rate, stereo before multichannel; then DSD by channels; then the rest by
  * name. An album nothing is known of is under none. Pure: the album's facts in, its tile out.
  * Copyright (c) 2026 Lewis Menzies (Music Duck / MusicD)
  * Released under the MIT License. See the LICENSE file for details.
@@ -28,11 +28,14 @@
     12: "TIDAL", 15: "Qobuz", 17: "KKBox" };   // DSF and DFF (13, 14): always DSD, named by tileOf
   /** By the file alone: Roon's LossyBitRate is any file's average bit rate, lossless too (v1.9.70-t5). */
   const LOSSY = new Set([2, 4, 6, 8]), DSD_FILES = new Set([13, 14]);
-  /** DSD64 is 64 times 44.1 kHz (2.8224 MHz), as Mandarin counts it; one of the 48 kHz family by 48 kHz (the review). */
-  const DSD_BASE = 44100, DSD_BASE_48 = 48000, DSD_MIN = 64 * DSD_BASE;
-
-  /** 2822400 → 64, 3072000 → 64; a rate below DSD64 (a DSF's rate given as PCM's), or none, → 0. @param {number | null} rate */
-  const dsdTimes = (rate) => (!rate || rate < DSD_MIN ? 0 : Math.round(rate / (rate % DSD_BASE && !(rate % DSD_BASE_48) ? DSD_BASE_48 : DSD_BASE)));
+  /** A rate of DSD64 (64 times 44.1 kHz, 2.8224 MHz) or more is DSD, whatever the file, as Mandarin counts it. */
+  const DSD_MIN = 64 * 44100;
+  /**
+   * The channel layouts Roon's Focus names (Format → Channel layout: "2.0", "5.0", "5.1", the owner's screenshot of a
+   * DSD library, 2026-12-12), by Roon's AlbumFormat Channels: SACD's stereo, five full channels, and five with the LFE.
+   * Another count is said as a count ("DSD 4 channels") rather than given a layout Roon was never seen to name.
+   */
+  const LAYOUTS = { 2: "2.0", 5: "5.0", 6: "5.1" };
 
   /** 44100 → "44.1", 96000 → "96". @param {number} hz */
   const short = (hz) => { const k = hz / 1000; return Number.isInteger(k) ? String(k) : String(Math.round(k * 10) / 10); };
@@ -48,9 +51,9 @@
     const [file, rate, bits, channels] = fx;
     const multi = !!channels && channels > 2;
     if ((file !== null && DSD_FILES.has(file)) || (!!rate && rate >= DSD_MIN)) {
-      const times = dsdTimes(rate);
-      // the channels as SACD says them; not known, not said (the review)
-      return { name: (times ? "DSD" + times : "DSD") + (multi ? " Multichannel" : channels ? " 2CH" : ""), family: 1, bits: 0, rate: times, multi };
+      // one DSD family, not split by rate (the owner, 2026-12-12), by its channels; not known: plain DSD, after the rest
+      const layout = channels ? /** @type {Record<number, string>} */ (LAYOUTS)[channels] || channels + (channels === 1 ? " channel" : " channels") : "";
+      return { name: layout ? "DSD " + layout : "DSD", family: 1, bits: 0, rate: channels || 99, multi };
     }
     const lossy = file !== null && LOSSY.has(file);
     if (!lossy && (bits || rate)) {
