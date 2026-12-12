@@ -6,6 +6,36 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.9-t28] — 2026-12-12
+
+### Changed
+
+- **An album no outside service knows is left alone for 30 days** (dev/design/labels.md §7; the owner, 2026-12-12).
+  The label scan asked every album without a label of iTunes, TheAudioDB, MusicBrainz and the rest every twelve hours,
+  though the same albums came back with nothing each time. An album every outside service the scan reached answered
+  with no label is now remembered (labels.db, `label_misses`; `lib/labels/misses.js`) and left out of the scan for 30
+  days; the scan log says how many were. Only a real answer counts: an album a service failed on, or never reached
+  because it stopped, was rate-limited or ran out of time, or one Discogs has not yet answered while a Discogs token is
+  set, is asked again at the next scan as before. **Force rescan** clears them and asks every album; a plain Rescan
+  keeps them, and a new Discogs token clears them as it clears Discogs' own memory. A label an album's files gain
+  meanwhile is still read. This matters most with native mode off: with it on, Roon's labels leave few albums to ask
+  about.
+
+### Fixed
+
+- **A failed request at iTunes, TheAudioDB or MusicBrainz was read as "no label".** Each lookup caught its own
+  network and HTTP errors and answered null, the same answer as a service that knows no label. Before t28 that cost
+  nothing beyond a quiet log; with misses remembered it would have left a library's unlabelled albums alone for 30 days
+  after one scan with the network down. The class of error: a failure folded into an empty answer. The lookups moved
+  out of index.js into `lib/labels/lookups.js` and throw a failed request instead (iTunes' 429/403 still stops its
+  pass), so the scan counts it as an error: never a miss, and ten in a row now stop TheAudioDB's or MusicBrainz's pass
+  as `serial-pass.js` always said they would. The gate: a test that runs the real lookups inside the real scan with
+  the network down and finds nothing remembered.
+
+### Moved
+
+- The filter sheet's genres and tags routes moved out of index.js into `lib/routes/browse-filters.js`, unchanged.
+
 ## [2.0.9-t27] — 2026-12-12
 
 ### Changed
