@@ -167,14 +167,18 @@ class MainActivity : ComponentActivity() {
         setUpWebView()
         PageRelay.start(this)
 
+        // Back goes back in Rouen (§4.25, 2.0.9-t21): the page closes what is on top; with nothing to close, or with
+        // "Can't reach Rouen" or "Connecting…" over it, the app goes to the back, as Mandarin's does on its home screen.
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (web.canGoBack()) {
-                    web.goBack()
-                } else {
-                    isEnabled = false
-                    onBackPressedDispatcher.onBackPressed()
-                    isEnabled = true
+                if (failure.visibility == View.VISIBLE) { moveTaskToBack(true); return }
+                web.evaluateJavascript(BackStep.ASK) { answer ->
+                    if (isDestroyed) return@evaluateJavascript
+                    when (BackStep.decide(answer, web.canGoBack())) {
+                        BackStep.Act.DONE -> Unit
+                        BackStep.Act.HISTORY -> web.goBack()
+                        BackStep.Act.AWAY -> moveTaskToBack(true)
+                    }
                 }
             }
         })

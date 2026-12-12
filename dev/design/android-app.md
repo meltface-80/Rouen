@@ -1573,6 +1573,51 @@ this." Asked, they chose:
 - **A sideloaded build** shows in Android Auto only with Android Auto's developer setting "Unknown sources" on
   (Android Auto → About → tap the version ten times → ⋮ → Developer settings).
 
+### 4.25 The back button goes back in Rouen (owner, 2026-12-12)
+
+The owner, 2026-12-12: "allow the Android app to use the Android back button to go back in the ui. Mandarin can". Until
+2.0.9-t21 the app's back button went back through the page's history (`WebView.goBack`), and only the Pitchfork reviews
+record any: everywhere else a press left the app. Mandarin's app asks its UI to close what is on top, and goes to the
+back on its home screen (`NativeShell.back`, then `moveTaskToBack`). Rouen does the same (2.0.9-t21, both apps: Rouen
+for Android and Rouen Lite).
+
+**One press closes one thing: the top one.** The page answers a press (`public/app-back.js`, `window.RouenBack.back()`,
+"closed" or "none") by closing exactly one layer, the topmost open, in this order:
+
+1. what sits over everything: the signal path card, the album's versions sheet;
+2. a dialog: a confirmation (answered No), the random pick, Why these picks, Tune, a Time Machine preset's name (each
+   cancelled), the profile picker;
+3. the side menu;
+4. a bottom sheet (sort, focus, add to playlist, group zones, a device's power, and the others), the newest first;
+   a label's unmerge sheet, a label's logo sheet;
+5. Settings, one level at a time: a Setup page to Setup, a page to the list, the list closed (as Escape does);
+6. the Pitchfork reviews, one level at a time (their own history);
+7. the filter sheet;
+8. a menu or a popover: the ⋯ menu, the selection's menu, the zone and volume lists of the mini bar and of Now playing;
+9. the share card;
+10. a selection in the album view, left: its tracks, the queue's or its history's in the Queue tab;
+11. the album view or Now playing, as its own back arrow does (Now playing back to the album it opened over, a
+    suggestion's album back to where it came from);
+12. on a screen: albums on a wall or labels being merged, the selection left; a search or a "starts with" filter,
+    closed and cleared; a playlist's Find; a playlist being edited; a level inside TIDAL or Qobuz;
+13. any screen but Home: the top bar's back arrow (an artist, or a label's albums opened from an album, back to where it
+    was opened; a playlist back to its list; the others to Home).
+
+On Home with nothing open the page answers "none", and the app goes to the back (`moveTaskToBack`), as Mandarin's does:
+it is not closed, so coming back to it finds the page as it was, with nothing to load. The login screen answers "none"
+too. Tabs are not steps: back from the Queue tab, or an album's Credits, closes the view, as its back arrow does.
+
+**The Shelf and the wall display** are pages of their own: back there is their "Remote" way out (back to the remote as it
+was left, or the remote loaded when there is none behind). A page without `RouenBack` (an older one, the app's offline
+copy from before) is gone back through as before, and on its first page the app goes to the back. While "Can't reach
+Rouen" or "Connecting…" covers the page, back sends the app to the back.
+
+The app asks the page and acts on its answer (`BackStep`, in `android/app` and, the same file, in `android/lite`); the
+decision is a function of the answer and of whether the page has history, with JVM tests (`BackStepTest`) and a static
+test that the two copies are the same. The page's side has DOM tests: the layers stacked (a confirmation over a sheet
+over the album view) closed one press at a time, and each layer that is in the page's markup opened alone and closed by
+one press; and a static test that every id, class and attribute the steps name is one the page has.
+
 ## 5. Against Roon ARC, said plainly
 
 - **Roon does not support software Squeezebox players** (way A, §4.1). A Roon update could change how Roon treats one.
