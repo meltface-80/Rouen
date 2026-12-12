@@ -1,0 +1,59 @@
+# Choosing several tracks in the queue
+
+Status: §2's probe built in 2.0.9-t10, to be run by the owner. §1 waits on it.
+
+The owner (2026-12-11), item 7 of the list before the next release to `main`:
+
+> Queue multi-select via the Roon reverse code
+
+Roon's public API can read a zone's queue and play from one of its tracks, and nothing more. Its private protocol has
+`Queue::RemoveItems` and `Queue::MoveItems`. Rouen has never run either: they are in the protocol's catalogue only.
+`dev/design/roon-native.md` allows a method only once it has run on the owner's Core, so a probe comes first, as it did
+for a playlist's items (`playlist-edit.md` §3, proven 2026-11-10).
+
+## 1. What it will be (after the probe)
+
+In the Queue tab, **Select** marks tracks still to come. The bar then offers **Remove**, **Play next** (moved to just
+after the one playing) and **Move to end**. Each change is believed only once the queue read back shows it, as a
+playlist's edits are (`playlist-edit.md` §4). The tracks already played (the history under the queue) keep their own
+multi-select. The look, and anything the probe finds, are settled before §1 is built.
+
+## 2. The probe (2.0.9-t10)
+
+`GET /api/debug/roon-queue-edit` says what a run does and touches nothing.
+`GET /api/debug/roon-queue-edit?run=1` runs it on a paused zone, else the one playing, or on `&zone=<zone id>`. A
+paused zone is best: its queue stands still while the probe works, which takes up to a minute or two. Roon Radio may
+stay on: the checks go by the two tracks' places relative to each other, so a track it adds at the end changes
+nothing.
+
+The zone needs at least three tracks still to come, so neither of the two is next even if one track ends during the
+run, and a queue of at most 1,000 items, history with it. `GetItems`
+answers the whole queue: 8,000 items took 10.5 s on the owner's server, past the shared connection's 10 s for a call.
+A call not answered in time leaves the connection uncertain. The queue's `Count` is held without a call, so it is
+looked at first, and a longer queue is refused with that said. The probe touches only the last two tracks:
+
+1. **Read** (`Queue::GetItems`, proven by the reads probe, §16.5 of `native-remote.md`): the queue's items in order,
+   each in its place (an item not sent by reference keeps its place, unnamed). Where the tracks to come start is the
+   zone's `NowPlaying` item found in that list; else the queue's `CurrentItemIndex`; else its `Count` less
+   `TrackCountRemaining` (which counts the one playing: 8000, 7980, 20 in §16.5). Each is used only when it falls
+   inside the queue read, since a value held from before the queue was cleared may linger; the answer shows all
+   three. Every read is the whole queue; only the first waits for the tracks' names.
+2. **MoveItems** (new): the last track to before the one ahead of it. Read back.
+3. **MoveItems** again (new): the same track to after that one, which puts the queue back as it was. Read back. It is
+   sent also when the first answered Success but could not be read back, since it leaves the queue as it was either
+   way; it is not sent if the zone has reached the two tracks, which the answer then names to check in Roon.
+4. **RemoveItems** (new), only with `&remove=1`, and only when step 3 read the queue back as it was with both tracks
+   still to come: the last track. No answer comes; the queue is read back until it has gone, at most three times. The
+   answer names the track removed, to add again in Roon if wanted.
+
+Each step says what was sent, what came back, and the last tracks' order read before and after. Each method gets a
+verdict: "moved as asked", "answered Success, but the order read back is not the one asked", or "refused"; "removed"
+or "not removed". Whenever the queue may have been left changed (the move back failed, or a read could not be made
+after a write answered Success), the answer names the two tracks to check or put back in Roon.
+
+The whole trial holds the native connection's turn, so no other native call lands between a read and the move that
+depends on it; other native calls wait the minute or two it takes. It is run once, by hand.
+
+The arguments are read as the playlist's proven `MoveItems` and `RemoveItems` read, without the playlist: the items by
+reference, framed as a collection; the insertion point as an enum (Before 3, After 2); the item it is relative to, by
+reference. The calls go to the zone's `Queue` object, which the zone sends by reference.
