@@ -291,6 +291,8 @@ as the native remote widens to writes: the login comes first (`dev/design/native
    and waits for their fields, which come after them. It also reads the Focus panel
    (`Library::GetAlbumQueryInfo`), whose `Locations` histogram gives every Location's album count in
    one call; not on the allowlist, and not needed while (b)'s per-Location count is one call each.
+   Since `labels.md` §6 (L3), its Labels histogram is read by a probe run by hand, and allowed for that
+   route only.
 
    **The owner's choice (2026-10-13): probe the album pages first.** v1.9.16 pages each source's
    Locations and answers both: whether the albums paged by Location ARE the albums of that source's

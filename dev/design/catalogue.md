@@ -121,7 +121,7 @@ source that contributed a fact. A tie within a source keeps the first writer; a 
   had none for. The library's object is `Sooloos.Broker.Api.Library`.
 
   **The owner's decisions on it (2026-10-26)**: several kinds per album, as Roon has them (not folded into one);
-  Roon's label taken where Rouen has none.
+  Roon's label taken where Rouen has none. Superseded on 2026-12-12 by the owner's "Roon first, replacing": `labels.md` §3–4.
 
 - **t4, as built (v1.9.67-t4, `lib/roon-direct/edit-facts.js`)**. With native mode on, after each whole library read
   on a connection (stage1), a walk of every album the connection was sent, forty a call
