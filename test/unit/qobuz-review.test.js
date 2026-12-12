@@ -6,6 +6,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { createQobuzReview, API } = require("../../lib/qobuz-review");
+const { lookupOnce } = require("../../lib/lookup-once");
 
 const normalize = (/** @type {string} */ s) => String(s || "").toLowerCase().normalize("NFKD")
   .replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
@@ -92,15 +93,53 @@ test("the API fails: the website, as before", async () => {
   assert.equal(r.year, "1977");
 });
 
-test("both fail: it throws, so the caller doesn't remember \"no review\" for a failure that may pass", async () => {
-  const { review } = rig({ api: { "album/search": new Error("HTTP 500") } });
-  await assert.rejects(() => review.lookup("Rumours", "Fleetwood Mac"));
+test("the API down (503) and the website refusing (403): the 503 is thrown, and \"no review\" is not remembered", async () => {
+  const { review } = rig({ api: { "album/search": new Error("HTTP 503") } });
+  await assert.rejects(() => review.lookup("Rumours", "Fleetwood Mac"), /HTTP 503/);
+  // Through the cache the album view and the labels scan use: asked again next time, and the scan sees the outage.
+  const store = new Map();
+  assert.equal(await lookupOnce(store, "k", () => review.lookup("Rumours", "Fleetwood Mac")), null);
+  assert.equal(store.has("k"), false, "a failure that may pass is not kept as \"no review\"");
+  await assert.rejects(() => lookupOnce(store, "k", () => review.lookup("Rumours", "Fleetwood Mac"), { throwPassing: true }), /HTTP 503/);
 });
 
-test("the API's album found, its details refused: the website is tried, and its failure thrown", async () => {
+test("the API's album found, its details down (500): the website is tried, and the failure that may pass thrown", async () => {
   const { review, asked } = rig({ api: { "album/search": { albums: { items: [RUMOURS] } }, "album/get": new Error("HTTP 500") } });
-  await assert.rejects(() => review.lookup("Rumours", "Fleetwood Mac"));
+  await assert.rejects(() => review.lookup("Rumours", "Fleetwood Mac"), /HTTP 500/);
   assert.ok(asked.some((a) => a.kind === "site"));
+});
+
+test("the API refusing for good (400) and the website too (403): a refusal, remembered as no review", async () => {
+  const { review } = rig({ api: { "album/search": new Error("HTTP 400") } });
+  const store = new Map();
+  assert.equal(await lookupOnce(store, "k", () => review.lookup("Rumours", "Fleetwood Mac")), null);
+  assert.equal(store.has("k"), true);
+});
+
+test("a signed-in user's token refused (401, expired): asked again without it, and the review still comes", async () => {
+  const { review, asked } = rig({ token: "stale", api: {
+    "album/search": () => (asked[asked.length - 1].headers["X-User-Auth-Token"] ? Promise.reject(new Error("HTTP 401")) : { albums: { items: [RUMOURS] } }),
+    "album/get": () => (asked[asked.length - 1].headers["X-User-Auth-Token"] ? Promise.reject(new Error("HTTP 401")) : RUMOURS_GET),
+  } });
+  const r = await review.lookup("Rumours", "Fleetwood Mac");
+  assert.ok(r && r.description);
+  assert.deepEqual(asked.map((a) => a.kind), ["api", "api", "api", "api"], "each read once with the token, once without; the website never");
+});
+
+test("titles whose words are the same (\"Led Zeppelin II\", \"Led Zeppelin\"): the one exactly as asked wins", async () => {
+  const one = { id: "1", title: "Led Zeppelin", artist: { name: "Led Zeppelin" } };
+  const four = { id: "4", title: "Led Zeppelin IV", artist: { name: "Led Zeppelin" } };
+  const two = { id: "2", title: "Led Zeppelin II", artist: { name: "Led Zeppelin" } };
+  const { review, asked } = rig({ api: { "album/search": { albums: { items: [one, four, two] } }, "album/get": { id: "2", description: null } } });
+  await review.lookup("Led Zeppelin II", "Led Zeppelin");
+  const get = asked.find((a) => a.url.includes("album/get"));
+  assert.ok(get && /album_id=2(&|$)/.test(get.url), get && get.url);
+});
+
+test("a year from the day the album went on Qobuz is read as a date (seconds since 1970), never as its digits", async () => {
+  const get = Object.assign({}, RUMOURS_GET, { release_date_original: null, released_at: 223862400 });
+  const { review } = rig({ api: { "album/search": { albums: { items: [RUMOURS] } }, "album/get": get } });
+  assert.equal((await review.lookup("Rumours", "Fleetwood Mac")).year, "1977");
 });
 
 test("the app_id always; the user's own token only when Rouen is signed in to Qobuz", async () => {
@@ -117,13 +156,27 @@ test("the app_id always; the user's own token only when Rouen is signed in to Qo
   for (const a of signed.asked) assert.equal(a.headers["X-User-Auth-Token"], "tok");
 });
 
-test("a review whose dateline names another act is not this album's: no review, the year and label kept", async () => {
-  const get = Object.assign({}, RUMOURS_GET, { description: "<p>The Guess Who - Rumours. A long paragraph about a different band entirely and their record.</p>" });
+test("the API's review opening with a dash in its prose is kept: its artist was checked on the record, not read from the text", async () => {
+  const text = "Released in 1977 \u2013 at the height of the band's troubles, it turned heartbreak into the decade's most polished pop.";
+  const get = Object.assign({}, RUMOURS_GET, { description: `<p>${text}</p>` });
   const { review } = rig({ api: { "album/search": { albums: { items: [RUMOURS] } }, "album/get": get } });
-  const r = await review.lookup("Rumours", "Fleetwood Mac");
-  assert.ok(r);
-  assert.equal(r.description, null);
-  assert.equal(r.label, "Warner Records");
+  assert.equal((await review.lookup("Rumours", "Fleetwood Mac")).description, text);
+});
+
+test("the API's review with this artist's dateline (\"Fleetwood Mac - Rumours\"): the dateline is taken off", async () => {
+  const get = Object.assign({}, RUMOURS_GET, { description: "<p>Fleetwood Mac - Rumours Recorded as the band came apart, it turned heartbreak into the most polished pop.</p>" });
+  const { review } = rig({ api: { "album/search": { albums: { items: [RUMOURS] } }, "album/get": get } });
+  assert.match(String((await review.lookup("Rumours", "Fleetwood Mac")).description), /^Recorded as the band came apart/);
+});
+
+test("the website's review whose heading names another act is not this album's: nothing from Qobuz", async () => {
+  const site = {
+    search: '<a href="/us-en/album/rumours-fleetwood-mac/0603497899">Rumours</a>',
+    album: "<h2>Album Review: The Guess Who - Rumours</h2><p>A long paragraph about a different band entirely and their record, "
+      + "at length.</p><h3>About the album</h3>",
+  };
+  const { review } = rig({ api: { "album/search": new Error("HTTP 400") }, site });
+  assert.equal(await review.lookup("Rumours", "Fleetwood Mac"), null);
 });
 
 test("an edition's title (\"Rumours (Super Deluxe)\") still finds the album by its words", async () => {
