@@ -75,7 +75,7 @@ function build(opts) {
     {
       // libFacetDefs publishes "Record label" only when Labels is on.
       labelsEnabled: true,
-      ...require("../../lib/album-quality"), releaseFacts: opts.release || createReleaseFacts(), naturalCompare, TYPE_NAMES, albumKeys: () => [],
+      ...require("../../lib/album-quality"), formatFacetDefs: require("../../lib/album-format-facets").formatFacetDefs, releaseFacts: opts.release || createReleaseFacts(), naturalCompare, TYPE_NAMES, albumKeys: () => [],
       albumYearCache,
       albumDateCache,
       albumSeenCache,

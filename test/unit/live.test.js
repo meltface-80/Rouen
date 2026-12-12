@@ -124,7 +124,7 @@ function viewAt(playsVersion, cache, stats, viewer = "*") {
      "libAddedWindows"],
     {
       labelsEnabled: true,
-      ...require("../../lib/album-quality"), releaseFacts: createReleaseFacts(), compareCatalogue, TYPE_NAMES, albumKeys: () => [],
+      ...require("../../lib/album-quality"), formatFacetDefs: require("../../lib/album-format-facets").formatFacetDefs, releaseFacts: createReleaseFacts(), compareCatalogue, TYPE_NAMES, albumKeys: () => [],
       albumYearCache: new Map([["alpha||a", "1990"], ["bravo||b", "2000"], ["charlie||c", "2010"]]),
       albumDateCache: new Map(), albumSeenCache: new Map(),
       albumGenreCache: new Map(), albumFileCache: new Map(),

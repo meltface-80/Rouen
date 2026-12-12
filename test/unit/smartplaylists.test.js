@@ -33,7 +33,8 @@ const { sanitizeLibView, smartPlaylistRecord, smartLimitDefault, smartLimitMax, 
   // facet missing from it is what makes a saved playlist silently drop a
   // filter.
   // The Album type facet (v1.9.67) names its kinds through lib/release-facts.js; its values aren't asked here.
-  { labelsEnabled: true, TYPE_NAMES: require("../../lib/release-facts").TYPE_NAMES, albumReleaseOf: () => null });
+  { labelsEnabled: true, TYPE_NAMES: require("../../lib/release-facts").TYPE_NAMES, albumReleaseOf: () => null,
+    formatFacetDefs: require("../../lib/album-format-facets").formatFacetDefs, albumFileFactsOf: () => null });
 
 // Built FROM the shipping facet table, so a facet added to libFacetDefs() has
 // to appear in every saved view — which is what stops a new facet from working
@@ -322,7 +323,7 @@ test("v1.9.54: with Labels off, a saved label filter survives loading and saving
     ["sanitizeLibView", "smartPlaylistRecord", "smartPlaylistUnavailable", "libSortIds", "libPlayedIds", "smartNameMax", "libSavedFacetIds",
      "smartLimitDefault", "smartLimitMax", "smartLimitOptions", "smartModes", "smartModeDefault", "smartOrders",
      "smartOrderDefault", "libFacetDefs", "libFacetChipMax"],
-    { labelsEnabled: false });
+    { labelsEnabled: false, formatFacetDefs: require("../../lib/album-format-facets").formatFacetDefs, albumFileFactsOf: () => null });
   const saved = { id: "sp1", name: "Blue Note", view: { genre: ["Jazz"], label: ["Blue Note"] } };
 
   await t.test("THE one: loaded as every route loads it, it is unavailable", () => {

@@ -118,3 +118,25 @@ mixed 1/0], or null. `public/shelf-format.js` names the one tile it sits under, 
 The tiles in order: PCM by bits, then by rate (the bits not known after those that are), stereo before
 multichannel; then DSD by rate; then the rest by name. A tile is shown only when an album is under it, with how
 many albums it would leave.
+
+### 3.1 The Library's Focus reads the same facts (2.0.9)
+
+The owner, 2026-12-12: "Focus from the library is behind that of the one on Shelf in regards to formats, channel
+layouts." The Library Focus's Format, Sample rate, Bit depth and Channels read Rouen's file scan alone, which knows
+only albums Rouen has a file or a Qobuz/TIDAL answer for (8,110 of the owner's 16,896): no DSD, no multichannel.
+Since 2.0.9 they read the Shelf's facts (`lib/album-format-facets.js`):
+
+- an album's **AlbumFormat as the server holds it** (§2), wherever it carries a file format, rate, bits or channels;
+  the file scan's facts only for an album it gives none (a streaming album it suggests, or native mode off). One
+  source an album, never a mix of the two.
+- **Format** values keep the file scan's names where it has one (FLAC, MPEG, WAVE, AIFF, OGG, DSF, DSDIFF), so a
+  saved selection still matches and `focus-map.js` still makes it, and take Roon's for the rest (AAC, ALAC, WMA,
+  TIDAL, Qobuz, KKBox; `focus-map.js` maps those too). Shown as Roon's Focus names them: MP3, WAV, DFF.
+- **Sample rate**: kHz; a DSD rate by its multiple, as §3 counts it: DSD64, DSD128, DSD256.
+- **Bit depth**: every DSD album (a DSF or DFF file, or a DSD rate) is under one value, 1, named "DSD", whatever
+  bits its file reports: Roon's own Focus does so (a DSD user's screenshot: Bit depth DSD 5,748, his DSF 5,744 and
+  DFF 4). Whether Roon's `RequireBitsPerSample` takes 1 for DSD is not read yet; a make's read-back (§12.15 of
+  `native-remote.md`) says so if not.
+- **Channels**: as Roon names layouts, as the Shelf's DSD tiles do: 2.0, 5.0, 5.1; any other count by number
+  ("1 channel", "4 channels"). Roon's Focus can't hold it yet (`focus-map.js` FACET_NOT): the criteria member is not
+  known.

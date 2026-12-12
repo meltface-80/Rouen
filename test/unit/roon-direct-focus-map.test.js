@@ -50,6 +50,8 @@ test("§12.15: Source and Format as Roon's file formats; the rest as Roon's own 
   assert.deepEqual(x({ source: ["!local", "!qobuz"] }).formats, { require: [12], exclude: [] });
   assert.deepEqual(x({ source: ["local", "qobuz", "tidal"] }).formats, { require: [], exclude: [17] });
   assert.deepEqual(x({ format: ["DSF", "DSDIFF", "WAVE", "AIFF", "OGG"] }).formats, { require: [13, 14, 5, 7, 6], exclude: [] });
+  // 2.0.9: the formats the Format facet takes from Roon itself (lib/album-format-facets.js), as Roon numbers them.
+  assert.deepEqual(x({ format: ["AAC", "ALAC", "WMA", "Qobuz", "TIDAL", "!KKBox"] }).formats, { require: [2, 3, 8, 15, 12], exclude: [17] });
   assert.deepEqual(x({ rate: ["96000", "!44100"], bits: ["24"] }).rates, { require: [96000], exclude: [44100] });
   assert.deepEqual(x({ bits: ["24", "!16"] }).bits, { require: [24], exclude: [16] });
   assert.deepEqual(x({ label: ["Stax", "!Motown"] }).labels, { require: ["Stax"], exclude: ["Motown"] });
