@@ -47,6 +47,7 @@ const { parseFilter } = require("./lib/filter-params");
 const { mountBrowseDebug } = require("./lib/debug-browse-routes");
 const { mountRoonDirectProbe, mountRoonDirect } = require("./lib/roon-direct/route");
 const { mountSearchExternal } = require("./lib/routes/search-external");
+const { mountIndexStatus } = require("./lib/routes/index-status");
 const { createChoices } = require("./lib/choices");
 const { updateNotice, updateLayout } = require("./lib/update-status");
 const { createStage1, fileCache } = require("./lib/roon-direct/stage1");
@@ -1524,6 +1525,7 @@ const roonDirect = createStage1({
   roonRelease: keepRoonReleases,   // a walk of Roon's edit info (v1.9.67-t4)
   // The official zone a smart playlist plays on (§12.3), by its id or an output's; all of them, for the zones probe (§14.1).
   zones: () => Object.values(zones), zone: (id) => zones[id] || Object.values(zones).find((z) => (z.outputs || []).some((o) => o.output_id === id)) || null,
+  officialCore: () => core,   // the paired Core itself, for the official API's reads (the queue probe's ids trial, queue-select.md §2.2)
 });
 choices.nativeWith({ optIn: () => { roonDirect.optIn(); }, optOut: () => { roonDirect.turnOff(); } });
 // core_paired, written above, tells it through this: the handler only ever
@@ -8101,15 +8103,8 @@ app.get("/api/filters/labels", (req, res) => {
 // GET /api/label-albums (lib/routes/label-albums.js, moved out in 2.0.6-t4): a label's albums.
 mountLabelAlbums(app, { enabled: () => labelsEnabled, index: labelsIndex, groupKey: labelGroupKey, withSource, logos: labelLogoCache });
 
-// Labels scan status — lets the UI poll while the background scan runs.
-app.get("/api/labels-scan-status", (req, res) => {
-  res.json({
-    scanning:  labelsIndex.building,
-    progress:  labelsIndex.progress,
-    count:     labelsIndex.count,
-    builtAt:   labelsIndex.builtAt
-  });
-});
+// The label scan's and the search index's progress, for the page to poll: lib/routes/index-status.js (moved out in 2.0.9-t13).
+mountIndexStatus(app, { labels: () => labelsIndex, albums: () => albumIndex });
 
 // Force a fresh labels scan — resets builtAt so the next /api/filters/labels
 // call triggers a full re-scan (useful if the initial scan found 0 labels).
@@ -12010,15 +12005,7 @@ mountArtists(app, { ready: isIndexBuilt, stamp: () => liveRevisions().library, a
 // Library search (instant, prefix-aware, typo-tolerant — see albumIndex above)
 // ---------------------------------------------------------------------------
 
-// Lightweight status so the UI can show "Building search index… NN%".
-app.get("/api/search-status", (req, res) => {
-  res.json({
-    indexed:  albumIndex.count,
-    building: !!albumIndex.building,
-    progress: albumIndex.progress,
-    builtAt:  albumIndex.builtAt
-  });
-});
+// GET /api/search-status ("Building search index… NN%"): lib/routes/index-status.js, mounted with the label scan's.
 
 // GET /api/search?q=...&limit=60
 app.get("/api/search", async (req, res) => {

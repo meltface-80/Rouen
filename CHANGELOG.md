@@ -25,6 +25,17 @@ for wider testing, marked as pre-releases on GitHub.
   the picks could arrive before it had run, leaving the row empty. The full DOM run caught this before it shipped. Both
   Smart Picks screens now wait for the file. A DOM test holds the file back and checks that every pick still shows.
 
+## [2.0.9-t13] — 2026-12-12
+
+### New
+
+- **A read-only check before choosing several queued tracks at once** (`dev/design/queue-select.md` §2.2). Roon moved
+  and removed queued tracks as asked in your two runs of `/api/debug/roon-queue-edit`. Before the Queue tab can act on
+  the tracks you pick, Rouen must tie each row on the page to Roon's own item, and those runs didn't show how. Opening
+  `/api/debug/roon-queue-edit?run=1&ids=1` changes nothing. It lays the first ten places of the queue, from the one
+  playing, side by side: the official ids and titles Rouen's page has, and Roon's own items' ids and titles. It says
+  whether the ids are the same and whether the titles are. Pause the zone first, so the queue stands still.
+
 ## [2.0.9-t12] — 2026-12-12
 
 ### New

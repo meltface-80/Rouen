@@ -18,9 +18,10 @@ test("index.js: a Roon-found pick's cover is the official search's image_key, on
   assert.match(block, /\n {2}roonCover: async \(title, artist\) => \{ const f = await findAlbumViaSearch\("smart-picks-cover", title, artist, null\); return \(f && f\.item && f\.item\.image_key\) \|\| null; \},/);
 });
 
-test("app.js: the card is drawn by smart-picks-card.js, which app.js loads", () => {
+test("app.js: the card is drawn by smart-picks-card.js, which app.js loads and waits for", () => {
   const app = read("public/app.js");
-  assert.ok(app.includes('{ src: "smart-picks-card.js", async: false }'), "app.js doesn't load smart-picks-card.js");
+  assert.ok(app.includes('{ src: "smart-picks-card.js", async: false, onload: done, onerror: done }'), "app.js doesn't load smart-picks-card.js");
+  assert.equal(app.split("await pickCardReady;").length - 1, 2, "Home and the Smart Picks screen don't both wait for it");
   assert.ok(app.includes("window.RouenPickCard.create("));
   assert.ok(fs.existsSync(path.join(root, "public", "smart-picks-card.js")));
 });
