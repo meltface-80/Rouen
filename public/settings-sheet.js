@@ -102,7 +102,7 @@
           </button>
           <h2>Setup</h2>
         </div>
-        <p class="settings-pane-desc">Smart Picks, record labels, the Home screen, the look, sharing, Discover, API keys</p>
+        <p class="settings-pane-desc">Smart Picks, Discover, record labels, the Home screen, the look, sharing, API keys</p>
         <nav class="settings-nav" aria-label="Setup pages">
           <button class="settings-nav-item" type="button" data-pane="smartpicks">
             <span class="settings-nav-ico" aria-hidden="true">
@@ -110,6 +110,15 @@
             </span>
             <span class="settings-nav-txt">
               <span class="settings-nav-title">Smart Picks</span>
+            </span>
+          </button>
+
+          <button class="settings-nav-item" type="button" data-pane="discover">
+            <span class="settings-nav-ico" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg>
+            </span>
+            <span class="settings-nav-txt">
+              <span class="settings-nav-title">Discover</span>
             </span>
           </button>
 
@@ -146,15 +155,6 @@
             </span>
             <span class="settings-nav-txt">
               <span class="settings-nav-title">Share Card</span>
-            </span>
-          </button>
-
-          <button class="settings-nav-item" type="button" data-pane="discover">
-            <span class="settings-nav-ico" aria-hidden="true">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg>
-            </span>
-            <span class="settings-nav-txt">
-              <span class="settings-nav-title">Discover</span>
             </span>
           </button>
 
