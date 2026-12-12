@@ -134,13 +134,13 @@
             "Anything Roon files under no genre won't appear here.",
     label:  "Labels are collected during the label scan, which runs in the background " +
             "and fills in over time.",
-    format: "Read from your own files, and — for albums you have no file for — from " +
-            "the Qobuz or TIDAL account you've connected. Anything from neither has none.",
+    format: "Your Roon server's own, wherever native mode has read them, as the Shelf's Formats; for albums it gives " +
+            "none, read from your own files and the Qobuz or TIDAL account you've connected. Anything from none has none.",
     added:  "With native mode on, this is Roon's own date added. Without it Roon's official API gives none, so this " +
             "is what Rouen could work out for itself — file timestamps, and albums appearing between scans."
   };
-  // Format, Sample rate, Bit depth and Channels all come from the same file
-  // scan and all carry the same caveat; saying it four times is noise.
+  // Format, Sample rate, Bit depth and Channels all come from the same facts
+  // (lib/album-format-facets.js) and carry the same caveat; saying it four times is noise.
   const COVERAGE_OF = { rate: "format", bits: "format", chan: "format" };
 
   /** @type {any} */ (window).RouenLibView = { LIB_SORT_OPTIONS, LIB_PLAYED_OPTIONS, libSortHasDir, libSortDefaultDir, LIB_FACET_IDS,
