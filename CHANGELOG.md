@@ -6,6 +6,17 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.9-t23] — 2026-12-12
+
+### Changed
+
+- **The Time Machine's tile motion can be seen.** On Wi-Fi the album came so quickly that the sheet's darkened, blurred
+  backdrop covered the tile before its motion had got going. The sheet a tile opens (Random Album's too) now stands over
+  Home as it is, neither darkened nor blurred, so the tile goes on moving in plain sight; tapping beside the sheet still
+  closes it. Other dialogs keep their backdrop.
+- **The motion is at half its speed:** the calendar's flip, the candles, the worm's squirm, the clock running backwards
+  and the die's roll each take twice as long (about three seconds at most).
+
 ## [2.0.9-t22] — 2026-12-12
 
 ### Changed

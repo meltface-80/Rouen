@@ -40,7 +40,9 @@ those switched on. Each tile is its icon and its name, and a count in the corner
 when it is above 0. A tap (with a zone chosen; "Select a zone first" otherwise) asks the server for the tile's album and
 opens it in **Random Album's sheet**: its cover, title and artist, **a line saying why** ("Released 11 December 1973",
 "Turns 40 tomorrow", "Time Drift · February 1965", "You played it on 11 December 2025", "1977"), and Play now, Play next
-and Queue. Nothing to choose: a toast with the server's words ("No album came out on 11 Dec in any year").
+and Queue. The sheet stands over Home as it is, neither darkened nor blurred (2.0.9-t23; the owner, 2026-12-12: on Wi-Fi
+the album comes so quickly that the blur hid the tile's motion: "Remove the blurred screen affects so the animations can
+be seen"); its backdrop still closes it when tapped. Nothing to choose: a toast with the server's words ("No album came out on 11 Dec in any year").
 
 **Today** is the day Album of the day keeps (`aotdDayKey`, turning at 00:01 on the server's clock).
 
@@ -84,8 +86,8 @@ an arrowhead (Time Drift), a clock arrow turning back (A Year Ago), a die (Spin 
 turning while it chooses.
 
 **A tap moves each drawing** (2.0.9-t19; the owner, 2026-12-12: "The random album icon is animated. Can we add
-animations to the others"), once, about a second and a half at most, and not at all where the phone asks for less
-motion:
+animations to the others"), once, about three seconds at most (half 2.0.9-t19's speed since 2.0.9-t23; the owner,
+2026-12-12: "Slow the animations down to half current speed"), and not at all where the phone asks for less motion:
 
 - **On This Day:** the calendar flips over twice, like a rolodex card.
 - **Turning:** the candles flicker and go out, one just after the other, and are lit again.
