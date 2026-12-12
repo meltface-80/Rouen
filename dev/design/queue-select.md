@@ -1,8 +1,9 @@
 # Choosing several tracks in the queue
 
 Status: §2's probe built in 2.0.9-t10; `MoveItems` and `RemoveItems` proven on the owner's Core (2026-12-12, §2.1).
-§2.2's ids trial built in 2.0.9-t13, to be run by the owner: it settles how a row is tied to Roon's item. §1 follows, in
-the look proposed to the owner on 2026-12-12 (the history's multi-select), which the owner left as it is.
+§2.2's ids trial built in 2.0.9-t13 and run by the owner (2026-12-12, §2.3): a `TransportItem`'s `TransportItemId` is
+the official API's `queue_item_id`, so a row is named to Roon by its id. §1 follows, in the look proposed to the owner on
+2026-12-12 (the history's multi-select), which the owner left as it is.
 
 The owner (2026-12-11), item 7 of the list before the next release to `main`:
 
@@ -114,3 +115,29 @@ shift by one place: a paused zone is best, as before.
 What §1 is built on follows from it. If the ids are the same, a row is named to the server by its `queue_item_id` and
 found by it, exactly. If only the titles agree, a row is named by its place from the one playing and its title, and a
 place whose title differs is refused as stale, as the playlist's rows are (`playlist-edit.md` §4.2).
+
+### 2.3 What the owner's ids run found (2026-12-12)
+
+On zone SR11 (found by id), queue 39041372, paused: 15 items on both sides, the one playing at 77 by `NowPlaying`. The
+first ten places from the one playing were held on the server's side, titles and all:
+
+| Place | Official `queue_item_id`, title | Server's item, `TransportItemId`, title |
+|---|---|---|
+| 0 | 216, Counterpart | 43979359, 216, Counterpart |
+| 1 | 217, Sapien | 43979360, 217, Sapien |
+| 2 | 218, Day by Day | 43979361, 218, Day by Day |
+| 3 | 287, Nine Acre Court | 46950900, 287, Nine Acre Court |
+| 4 | 288, Feeling Holy | 46950901, 288, Feeling Holy |
+| 5 | 289, Just Lookin' | 46950902, 289, Just Lookin' |
+| 6 | 290, Crashin' In | 46950903, 290, Crashin' In |
+| 7 | 291, Bullet Comes | 46950904, 291, Bullet Comes |
+| 8 | 292, Here Comes a Soul Saver | 46950905, 292, Here Comes a Soul Saver |
+| 9 | 293, Just When You're Thinkin' Things Over | 46950906, 293, Just When You're Thinkin' Things Over |
+
+Verdicts: the ids "the same: TransportItemId is the official queue_item_id"; the titles "the same". Every pair agreed,
+ids and titles, including where the queue jumps from one album to another (218, then 287).
+
+So §1 names a row by its `queue_item_id`: the server's item for it is the one in the queue read whose `TransportItemId`
+is that id, exactly. A row whose id is not in the queue read back is refused as gone, never matched by its place or its
+title. The titles are not needed to tie them; `GetItems` does bring them (four steps from the item, as §16.5 of
+`native-remote.md` says), in the items' pushes.
