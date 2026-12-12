@@ -21,7 +21,8 @@ const ID = 1000;
  * Items 200.. in order: three played, the one playing (203), then `toCome` to come.
  * @param {{ toCome?: number, size?: number, ignore?: boolean, refuseAt?: number, throwMove?: boolean, unread?: boolean,
  *   on?: boolean, session?: boolean, noNowPlaying?: boolean, stubs?: number, swapSession?: boolean, radio?: boolean,
- *   ignoreRemove?: string, noId?: string, idMs?: number }} [o]
+ *   ignoreRemove?: string, noId?: string, idMs?: number, nullOid?: string }} [o]
+ *   nullOid: an item the read names without a reference (its place kept)
  */
 function rig(o = {}) {
   const toCome = o.toCome ?? 5;
@@ -85,7 +86,8 @@ function rig(o = {}) {
   const read = async () => {
     reads++;
     if (o.unread && reads > 1) return { error: "the Core did not answer call 12 within 10000 ms" };
-    return { count: items.length, current: o.noNowPlaying ? null : items.indexOf("203"), remaining: null, oids: items.slice(), tail: [] };
+    return { count: items.length, current: o.noNowPlaying ? null : items.indexOf("203"), remaining: null,
+      oids: items.map((x) => (x === o.nullOid ? null : x)), tail: [] };
   };
   const zones = [{ zone_id: ZONE_ID, display_name: "Lounge", outputs: [{ output_id: "o1" }] }];
   const turns = { n: 0 };
@@ -133,6 +135,24 @@ test("Move to end when every track to come is chosen: after the one playing; tra
   const out = await r.edit.edit({ zoneId: ZONE_ID, action: "end", ids: [idOf("205"), idOf("204")] });
   assert.deepEqual(out, { ok: true, done: 2, gone: [] });
   assert.equal(r.sent.filter((x) => x.sig === SIG.queueMoveItems).length, 0, "already where asked: nothing sent");
+});
+
+test("the review: Move to end never anchors on a played track, nor stops short of an item not sent by reference", async () => {
+  // Every track to come picked, and the one playing not sent by reference: refused, not moved among the played.
+  const a = rig({ toCome: 2, nullOid: "203" });
+  const ra = await a.edit.edit({ zoneId: ZONE_ID, action: "end", ids: [idOf("204"), idOf("205")] });
+  assert.equal(ra.ok, false);
+  assert.match(ra.error, /wasn't sent by reference/);
+  assert.equal(a.sent.filter((x) => x.sig === SIG.queueMoveItems).length, 0);
+  // The last track to come not sent by reference: moving after the one before it would leave it after them.
+  const b = rig({ nullOid: "208" });
+  const rb = await b.edit.edit({ zoneId: ZONE_ID, action: "end", ids: [idOf("204")] });
+  assert.equal(rb.ok, false);
+  assert.equal(b.sent.filter((x) => x.sig === SIG.queueMoveItems).length, 0);
+  // One not sent by reference before the last not picked doesn't matter.
+  const c = rig({ nullOid: "205" });
+  assert.equal((await c.edit.edit({ zoneId: ZONE_ID, action: "end", ids: [idOf("204")] })).ok, true);
+  assert.equal(c.items()[c.items().length - 1], "204");
 });
 
 test("a row is named by its id: one not among the tracks to come is gone, never matched by place; the rest are done", async () => {

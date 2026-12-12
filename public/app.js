@@ -6734,7 +6734,7 @@
   }
   function qSel() {
     if (!queueSelect && window.RouenQueueSelect) {
-      queueSelect = window.RouenQueueSelect.create({ zoneId: queueZoneId, isOpen: queueTabOpen, reload: () => loadQueue() });
+      queueSelect = window.RouenQueueSelect.create({ zoneId: queueZoneId, isOpen: queueTabOpen, reload: () => loadQueue({ silent: true }) });
     }
     return queueSelect;
   }

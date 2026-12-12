@@ -28,7 +28,8 @@
 
   /**
    * @param {{ zoneId: () => string | null, isOpen: () => boolean, reload: () => void }} host
-   *   zoneId: the zone the tab shows (read at each send); isOpen: whether the Queue tab is on screen; reload: read it again
+   *   zoneId: the zone the tab shows (read at each send); isOpen: whether the Queue tab is on screen; reload: read it
+ *   again where it is, keeping the scroll (app.js's silent re-read)
    */
   function create(host) {
     let on = false;
@@ -43,18 +44,23 @@
     /** @type {null | { head: HTMLElement, sel: HTMLButtonElement, actions: HTMLElement, count: HTMLElement, acts: HTMLButtonElement[] }} */
     let bar = null;
 
-    /** Whether the server offers to change this zone's queue; asked once a zone until forgotten. @param {string} zone */
+    /**
+     * Whether the server offers to change this zone's queue. A yes is kept for the zone until forgotten; a no is asked
+     * again at the next read of the queue (the review): native mode connecting, or a queue grown shorter, changes it.
+     * @param {string} zone
+     */
     async function offer(zone) {
       if (known && known.zone === zone) return known;
       try {
         const r = await fetch(`/api/roon-queue/edit?zone=${encodeURIComponent(zone)}`);
         const j = await r.json();
-        known = { zone, offered: !!(j && j.offered), why: j && j.why, tooLong: !!(j && j.tooLong) };
+        const k = { zone, offered: !!(j && j.offered), why: j && j.why, tooLong: !!(j && j.tooLong) };
+        if (k.offered) known = k;
+        return k;
       } catch (e) {
         // Rouen not reached: nothing is offered this time, and the next read of the queue asks again.
         return { zone, offered: false };
       }
-      return known;
     }
 
     function paint() {
@@ -69,7 +75,8 @@
       for (const r of rows) {
         r.li.classList.toggle("q-live-selecting", on);
         r.li.classList.toggle("q-live-picked", on && picked.has(r.id));
-        r.li.setAttribute("aria-selected", String(on && picked.has(r.id)));
+        // Said only while choosing (the review): outside a selection a row is not "not selected", it is a row.
+        if (on) r.li.setAttribute("aria-selected", String(picked.has(r.id))); else r.li.removeAttribute("aria-selected");
       }
     }
 
@@ -91,6 +98,7 @@
       try {
         const r = await fetch("/api/roon-queue/edit", { method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ zone_or_output_id: zone, action, ids: chosen.map((c) => c.id) }) });
+        // An answer that isn't JSON (a proxy's error page) says nothing more: the HTTP status is said instead.
         const j = await r.json().catch(() => ({}));
         const left = Array.isArray(j.gone) && j.gone.length ? `; ${tracks(String(j.gone.length))} had left the queue` : "";
         if (!r.ok || !j.ok) {
@@ -104,7 +112,11 @@
         toast("Couldn't reach Rouen.", "error");
       } finally {
         busy = false;
-        // Whatever the answer, the queue on screen may no longer be Roon's: read it again.
+        on = false;
+        picked = new Set();
+        paint();
+        // Whatever the answer, the queue on screen may no longer be Roon's: read it again, quietly, where it is (the
+        // review: a fresh read emptied the list and went back to the top).
         host.reload();
       }
     }

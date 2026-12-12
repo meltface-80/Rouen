@@ -38,6 +38,8 @@ window.__installFetch(function (url, opts) {
       return new Promise(function (done) { setTimeout(function () { done(sent); }, window.__slowEdit); });
     }
     window.__offerAsks++;
+    // __offers: answers given in turn before the usual one.
+    if (window.__offers && window.__offers.length) return window.__json(window.__offers.shift());
     return window.__json(${JSON.stringify(o.offered || { offered: true })});
   }
   if (url.indexOf("/api/play-from-here") > -1) { window.__plays++; return window.__json({ ok: true }); }
@@ -141,8 +143,11 @@ test("Select marks tracks to come, and Play next sends their ids", async (t) => 
       await window.__sleep(100);
       T("count_after_now", head().querySelector(".q-hist-count").textContent);
       var reads = window.__queueReads;
+      var headBefore = head();
       act("next").click();
       await window.__sleep(900);
+      T("kept_in_place", [head() === headBefore, document.getElementById("queue-summary").textContent.indexOf("Loading") === -1,
+        live().some(function (li) { return li.hasAttribute("aria-selected"); })]);
       T("edits", JSON.parse(JSON.stringify(window.__edits)));
       T("toast", toastText());
       T("sel_text_after", sel() ? sel().textContent : null);
@@ -229,10 +234,12 @@ test("Select marks tracks to come, and Play next sends their ids", async (t) => 
     assert.equal(r.toast, "2 tracks will play next");
     assert.equal(r.sel_text_after, "Select");
     assert.equal(r.reread, 1);
-    assert.equal(r.asks_after, 2, "a fresh read asks again what is offered");
+    assert.equal(r.asks_after, 1, "a yes is kept for the zone");
+    assert.deepEqual(r.kept_in_place, [true, true, false],
+      "read again quietly where it is (the review: a fresh read emptied the list and went back to the top); no row says selected outside a selection");
   });
   await t.test("a silent re-read rebuilds the rows and the bar without asking again", () => {
-    assert.deepEqual(r.silent, [true, 2, true]);
+    assert.deepEqual(r.silent, [true, 1, true]);
   });
   await t.test("a silent re-read waits while a selection is open, as the history's does, and runs once it ends", () => {
     assert.deepEqual(r.waits, [0, "1 selected", true]);
@@ -319,6 +326,26 @@ test("not offered: no bar, and a tap plays from the row as before; too long: Sel
     assert.equal(off.head, false);
     assert.equal(off.ticks, 0);
     assert.equal(off.confirm, 'Play from "Sapien"?');
+  });
+
+  const later = harness.renderPage({
+    name: "queue-select-later", windowSize: "390x844", stub: stub(),
+    driver: `
+      ${HELPERS}
+      window.__offers = [{ offered: false, why: "Native mode isn't connected to your server right now." }];
+      await window.__sleep(400);
+      await openQueue();
+      T("first", !!head());
+      window.__extra = true;
+      window.__queueMoved();
+      await window.__sleep(600);
+      T("then", [!!head(), window.__offerAsks]);
+    `,
+  });
+  harness.assertNoPageError(assert, later);
+  await t.test("a no is asked again at the next read: native mode connecting brings Select (the review)", () => {
+    assert.equal(later.first, false);
+    assert.deepEqual(later.then, [true, 2]);
   });
 
   const long = harness.renderPage({

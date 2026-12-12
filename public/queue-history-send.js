@@ -42,6 +42,7 @@
             tracks: picks.map((h) => ({ track: h.track, artist: h.artist, album: h.album })),
           }),
         });
+        // An answer that isn't JSON says nothing more: the HTTP status is said instead.
         const j = await r.json().catch(() => ({}));
         if (!r.ok) {
           host.toast(j.error || `Couldn't add those: HTTP ${r.status}`, "error", host.reportMs);
@@ -90,6 +91,7 @@
             track: h.track, artist: h.artist, album: h.album,
           }),
         });
+        // An answer that isn't JSON says nothing more: the HTTP status is said instead.
         const j = await r.json().catch(() => ({}));
         if (!r.ok) {
           // "Not in your library" is an outcome, not a fault — a stream, or an
