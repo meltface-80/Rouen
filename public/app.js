@@ -5901,6 +5901,7 @@
   async function loadZones() {
     try {
       const r = await fetch("/api/zones");
+      if (!r.ok) return false;   // the list as it was, rather than none (2.0.9-t20)
       const j = await r.json();
       zones = j.zones || [];
       const prev = localStorage.getItem("rra-zone");
@@ -5919,9 +5920,13 @@
       }
       selectedZoneId = (prev && zones.some(z => z.zone_id === prev)) ? prev : zones[0].zone_id;
       zoneSel.value = selectedZoneId;
-    } catch (e) { /* status banner handles */ }
+    } catch (e) { return false; /* status banner handles */ }
+    return true;
   }
-  zoneSel.addEventListener("change", async () => {
+  window.__rouenLoadZones = loadZones;   // phone-local.js reads the zones again in place (2.0.9-t20)
+  zoneSel.addEventListener("change", async (e) => {
+    // phone-local.js's re-read, a change marked quiet: not a choice; loadZones has set selectedZoneId already.
+    if (e instanceof CustomEvent && e.detail && e.detail.quiet) return;
     const newZoneId  = zoneSel.value;
     const prevZoneId = selectedZoneId;
 
@@ -5936,97 +5941,9 @@
       done: loadZones });
   });
 
-  // ----- Device picker (now-playing screen) -----
-  // Replaces the old share button. Lists available zones and switches the
-  // active zone by driving the existing topbar selector, so playback, the
-  // mini-transport, and the now-playing screen all stay in sync.
-  const npDeviceBtn     = document.getElementById("np-device");
-  const npDevicePopover = document.getElementById("np-device-popover");
-  const npDeviceList    = document.getElementById("np-device-list");
-
-  async function renderDeviceList() {
-    if (!npDeviceList) return;
-    let list = zones;
-    try {
-      const r = await fetch("/api/zones", { cache: "no-store" });
-      if (r.ok) { const j = await r.json(); if (Array.isArray(j.zones)) { zones = j.zones; list = j.zones; } }
-    } catch (e) { /* fall back to cached zones */ }
-
-    npDeviceList.innerHTML = "";
-    if (!list.length) {
-      const empty = document.createElement("div");
-      empty.className = "np-device-empty";
-      empty.textContent = "No zones available";
-      npDeviceList.appendChild(empty);
-      return;
-    }
-    for (const z of list) {
-      const item = document.createElement("button");
-      item.type = "button";
-      item.className = "np-device-item" + (z.zone_id === selectedZoneId ? " is-current" : "");
-      item.dataset.zone = z.zone_id;
-      fillZoneRow(item, z);
-      item.addEventListener("click", (e) => {
-        e.stopPropagation();
-        npDevicePopover.classList.add("hidden");
-        npDeviceBtn.setAttribute("aria-expanded", "false");
-        if (z.zone_id === selectedZoneId) return;
-        zoneSel.value = z.zone_id;
-        zoneSel.dispatchEvent(new Event("change"));   // reuse the existing switch flow
-        if (typeof window.__refreshTransport === "function") window.__refreshTransport();
-      });
-      npDeviceList.appendChild(item);
-    }
-  }
-
-  if (npDeviceBtn && npDevicePopover) {
-    npDeviceBtn.addEventListener("click", async (e) => {
-      e.stopPropagation();
-      const vp = document.getElementById("np-vol-popover");
-      const vb = document.getElementById("np-volbtn");
-      if (vp) vp.classList.add("hidden");
-      if (vb) vb.setAttribute("aria-expanded", "false");
-      const willShow = npDevicePopover.classList.contains("hidden");
-      if (willShow) await renderDeviceList();
-      npDevicePopover.classList.toggle("hidden", !willShow);
-      npDeviceBtn.setAttribute("aria-expanded", String(willShow));
-    });
-  }
-
-  const npGroupOpen = document.getElementById("np-group-open");
-  if (npGroupOpen) {
-    npGroupOpen.addEventListener("click", (e) => {
-      e.stopPropagation();
-      if (npDevicePopover) npDevicePopover.classList.add("hidden");
-      if (npDeviceBtn) npDeviceBtn.setAttribute("aria-expanded", "false");
-      openGroupSheet();
-    });
-  }
-
-  const npPowerOpen = document.getElementById("np-power-open");
-  if (npPowerOpen) {
-    npPowerOpen.addEventListener("click", (e) => {
-      e.stopPropagation();
-      if (npDevicePopover) npDevicePopover.classList.add("hidden");
-      if (npDeviceBtn) npDeviceBtn.setAttribute("aria-expanded", "false");
-      openDevicePowerSheet();
-    });
-  }
-
-  // Roon's all-zone actions, in the sheet that is already about which zones.
-  // Looked up at click time rather than at wiring time: the side menu's
-  // closure defines __allZoneActions, and the two run in either order.
-  for (const act of ["pause-all", "mute-all", "unmute-all"]) {
-    const btn = document.getElementById("np-" + act);
-    if (!btn) continue;
-    btn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      if (npDevicePopover) npDevicePopover.classList.add("hidden");
-      if (npDeviceBtn) npDeviceBtn.setAttribute("aria-expanded", "false");
-      const fn = window.__allZoneActions && window.__allZoneActions[act];
-      if (fn) fn();
-    });
-  }
+  // ----- Device picker (now-playing screen): public/np-device.js (moved out of here unchanged, 2.0.9-t20) -----
+  window.RouenNpDevice.create({ zones: () => zones, setZones: (z) => { zones = z; }, selected: () => selectedZoneId,
+    select: zoneSel, fillRow: fillZoneRow, openGroup: openGroupSheet, openPower: openDevicePowerSheet });
 
   // ----- Modal -----
   let currentSource = "random";
