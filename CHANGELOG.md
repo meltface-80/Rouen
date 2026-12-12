@@ -6,6 +6,20 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.9-t12] — 2026-12-12
+
+### New
+
+- **The queue follows your phone, home and away, as in Mandarin.** Leaving home, Rouen for Android moves the queue of
+  the zone that played last onto your phone's Roon zone and waits, paused, for you to press Play. Coming home, it moves
+  your phone's queue back to a home zone, again paused. If that zone is playing something else, nothing moves and the
+  app says "Lounge is playing, so your queue stayed on the phone." The settings are under Settings → Audio Devices,
+  below the devices: **Transfer Queue (last playing zone)** and **Away from Home Transfer Queue**, both on to begin
+  with, and **Default Home Zone** (the last zone that played, or one you choose). Rouen's server keeps them, so every
+  device shares them, and backups carry them. It needs the new Rouen for Android build. It moves the queue only when
+  your phone was on the home network in the last 10 minutes, so a phone left asleep at home overnight and woken on
+  mobile data moves nothing. If you're already listening on the phone as you leave, it keeps playing what it plays.
+
 ## [2.0.9-t11] — 2026-12-12
 
 ### Fixed

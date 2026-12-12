@@ -72,6 +72,7 @@ const { createPitchfork } = require("./lib/routes/pitchfork");
 const { mountQobuzOAuth } = require("./lib/routes/qobuz-oauth");
 const { mountShortcuts } = require("./lib/routes/shortcuts");
 const { mountTransferZone } = require("./lib/routes/transfer-zone");
+const { mountGroupOutputs } = require("./lib/routes/group-outputs");
 const { createExactIndex } = require("./lib/library-exact");
 const { createLaterStore } = require("./lib/listen-later/store"), { createLaterOwners } = require("./lib/listen-later/owners");
 const { mountLastfmSimilar } = require("./lib/routes/lastfm-similar");
@@ -13385,6 +13386,7 @@ mountTransport(app, { core: () => core, zones: () => zones, outputs: () => outpu
 // dev/design/android-app.md §4.7, §4.9, §4.10, §4.23; v1.9.72-t7; back as a Roon zone in v1.9.72-t67).
 const away = mountAway(app, { root: __dirname, port: PORT, version: pkg.version, ffmpeg: WFD.ffmpegPath, host: roonCoreHost,
   zones: () => zones, control: (zoneId, op, done) => nativeFirst.control(zoneId, op, (err) => done(err || null)),
+  transfer: (from, to, done) => (core ? core.services.RoonApiTransport.transfer_zone(from, to, done) : done("Not paired with Roon Core")),
   settings: { load: loadPersistedSettings, save: savePersistedSettings },
   downloads: { dirOf: albumDirOf, readdir: filesIn, parseFile: wfParseFile, size: (f) => fs.statSync(f).size } });
 phoneFormats.of = away.devices.formatFor;
@@ -13393,33 +13395,8 @@ mountZoneSettings(app, { core: () => core, zones: () => zones, outputs: () => ou
   radio: { toTurnOff: radioToTurnOff, isOn: (id) => radioZones.has(id), report: radioReport,
     stop: (id) => { radioZones.delete(id); forgetRadioZone(id); persistRadio(); } } });
 
-// Group outputs into one synchronised zone.  body: { output_ids: [...] }
-// Roon preserves the FIRST output's zone's queue, so the client sends the zone
-// it wants to keep playing first.
-app.post("/api/group-outputs", (req, res) => {
-  if (!core) return res.status(503).json({ error: "Not paired with Roon Core" });
-  const ids = req.body && req.body.output_ids;
-  if (!Array.isArray(ids) || ids.length < 2) {
-    return res.status(400).json({ error: "output_ids must be an array of at least 2 output ids" });
-  }
-  if (!ids.every(id => typeof id === "string" && id)) {
-    return res.status(400).json({ error: "output_ids must be non-empty strings" });
-  }
-  if (new Set(ids).size !== ids.length) {
-    return res.status(400).json({ error: "output_ids must not repeat" });
-  }
-  const names = ids.map(id => (outputs[id] && outputs[id].display_name) || id);
-  console.log(`[group-outputs] ${names.join(" + ")}`);
-  core.services.RoonApiTransport.group_outputs(ids, (err) => {
-    if (err) {
-      const msg = typeof err === "string" ? err : JSON.stringify(err);
-      console.warn(`[group-outputs] failed: ${msg}`);
-      return res.status(500).json({ error: msg });
-    }
-    console.log(`[group-outputs] ok`);
-    res.json({ ok: true });
-  });
-});
+// Group outputs into one synchronised zone: lib/routes/group-outputs.js (moved out in 2.0.9-t12, unchanged).
+mountGroupOutputs(app, { core: () => core, outputs: () => outputs });
 
 // Roon's transport errors arrive as bare names ("SourceControlNotFound"). Those
 // are useful in a log and useless in a toast, so the ones a user can actually
