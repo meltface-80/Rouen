@@ -149,14 +149,20 @@ the real page (a phone and a tablet, light and dark) before it is built.
   behind in the Core.
 - Both methods are added to the allowlist **for this route only**. The test in
   `test/unit/roon-direct-locations.test.js` that refuses `GetAlbumQueryInfo` changes to refuse it from anywhere else.
+  Built (2.0.9-t26) as `FOCUS_SIG` in `lib/roon-direct/methods.js`, outside the general allowlist: the three calls
+  (`GetAlbumQueryInfo`, `GetLabels`, `Dispose`) go only through the guarded client's `focusProbe()`, which takes
+  nothing else, and a test holds `lib/roon-direct/label-focus.js` to be its only caller.
 
-It answers, beside each other: Roon's album count and its labels with their album counts; Rouen's labels with
-theirs (from the labels index); the labels in both with differing counts; those only in Roon's; those only in
-Rouen's; and how many albums each has a label for. Roon's histogram counts albums per label, not which album has
-which, so the probe compares totals; the per-album labels are the edit-facts walk's (L1). Never run upstream nor
-captured, so the argument's and the answer's forms are this design's reading, and what the run shows is said in the
-answer: whether an empty string gives every label or a capped list, and whether an album with two labels counts in
-both.
+It answers, beside each other: Roon's album count and its labels with their album counts; Rouen's labels with theirs
+(from the labels index); the labels in both with differing counts; those only in Roon's; those only in Rouen's; and
+how many albums each has a label for. Labels are matched by Rouen's group key with the user's label merges followed,
+as the Labels screen groups them, so "Warp" and "Warp Records" are one label; Roon's names under one key are summed
+and listed. The answer also names the members the query info object arrived with, so a run shows what else it carries.
+Roon's histogram counts albums per label, not which album has which, so the probe compares totals; the per-album
+labels are the edit-facts walk's (L1). Never run upstream nor captured, so the argument's and the answer's forms are
+this design's reading, and what the run shows is said in the answer: whether an empty string gives every label or a
+capped list, and whether an album with two labels counts in both. It also says when Rouen's side is short: Labels off,
+its scan running, or its scan waiting for Roon's labels.
 
 ## 7. Open question, for the owner before it is built
 

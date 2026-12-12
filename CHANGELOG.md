@@ -6,6 +6,27 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.9-t26] — 2026-12-12
+
+### Added
+
+- **The Focus probe** (dev/design/labels.md §6, L3), read only and run by hand: `GET
+  /api/debug/roon-label-focus?run=1` asks your server, over native mode, for Roon's own Focus → Labels on the whole
+  library and sets it beside Rouen's Labels: Roon's album count and its labels with their album counts, Rouen's,
+  the labels in both whose counts differ, those only Roon has and those only Rouen has, matched as the Labels screen
+  groups them. It also says what the run showed of the forms this design could only read from the catalogue: whether
+  the list looks cut short, and whether an album counts under each of its labels. It calls
+  `Library::GetAlbumQueryInfo`, `AlbumQueryInfo::GetLabels` and `AlbumQueryInfo::Dispose`, allowed for this probe
+  alone (a guarded client's `focusProbe()`, outside the general allowlist). Once the server has answered with the
+  query info, it is let go whether the read succeeds or fails, and the answer says whether that was sent; its Changed
+  event is never subscribed to. Labels are matched with your label merges followed, and the answer says when Rouen's
+  side is short (Labels off, its scan running or waiting for Roon). Nothing is changed in Roon or in Rouen.
+
+### Changed
+
+- The Labels list's route (`GET /api/filters/labels`, the lazy trigger of the label scan) moved out of index.js into
+  `lib/routes/labels-list.js`, unchanged.
+
 ## [2.0.9-t25] — 2026-12-12
 
 ### Changed

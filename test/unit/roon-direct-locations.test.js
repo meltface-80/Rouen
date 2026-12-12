@@ -33,6 +33,8 @@ test("AlbumQueryCriteria: the upstream's 118 members, the lists Rouen sends decl
     "the only changes from the upstream's generated schema");
 });
 
+// GetAlbumQueryInfo is allowed for Labels' Focus probe alone (labels.md §6, 2.0.9-t26), through focusProbe(): refused
+// here, from anywhere else (test/unit/labels-focus.test.js pins the probe's side).
 test("the allowlist: the album query, its pages and its Dispose, and nothing that selects it", () => {
   assert.ok(ALLOWED.has(SIG.albumQuery));
   assert.ok(ALLOWED.has(SIG.albumDispose));
