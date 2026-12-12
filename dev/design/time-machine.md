@@ -83,6 +83,22 @@ The icons are Mandarin's drawings: a calendar with a tick (On This Day), a cake 
 an arrowhead (Time Drift), a clock arrow turning back (A Year Ago), a die (Spin a Year); Random Album's disc as now,
 turning while it chooses.
 
+**A tap moves each drawing** (2.0.9-t19; the owner, 2026-12-12: "The random album icon is animated. Can we add
+animations to the others"), once, about a second and a half at most, and not at all where the phone asks for less
+motion:
+
+- **On This Day:** the calendar flips over twice, like a rolodex card.
+- **Turning:** the candles flicker and go out, one just after the other, and are lit again.
+- **Time Drift:** the wave squirms like a worm, its humps rising and falling while its ends stay put.
+- **A Year Ago:** the arrow goes back round the clock while the hands turn backwards like a real clock's, the minute hand
+  twelve turns to the hour hand's one (twelve times as fast), whole turns so each ends where it rests.
+- **Spin a Year:** the die shakes while its face changes at random, never the same twice running, as a die rolls, and
+  it comes to rest on its own face (three).
+
+The drawings at rest are as before; their moving parts are drawn apart (`public/time-machine.js` ICONS), and the motion
+is `time-machine.css`'s (the wave's own SVG `<animate>`, since CSS can't move a path's shape on every browser; the die's
+faces from `time-machine.js`).
+
 The tiles are asked for on every Home visit and when the page comes back into view, and after a change in Settings;
 their last answer is drawn at once from the device's own copy of it (`rra-time-machine` in its storage) while the next
 is fetched.
