@@ -1,6 +1,7 @@
 # Choosing several tracks in the queue
 
-Status: §2's probe built in 2.0.9-t10, to be run by the owner. §1 waits on it.
+Status: §2's probe built in 2.0.9-t10; `MoveItems` and `RemoveItems` proven on the owner's Core (2026-12-12, §2.1). §1
+is next, in the look proposed to the owner on 2026-12-12 (the history's multi-select), which the owner left as it is.
 
 The owner (2026-12-11), item 7 of the list before the next release to `main`:
 
@@ -57,3 +58,30 @@ depends on it; other native calls wait the minute or two it takes. It is run onc
 The arguments are read as the playlist's proven `MoveItems` and `RemoveItems` read, without the playlist: the items by
 reference, framed as a collection; the insertion point as an enum (Before 3, After 2); the item it is relative to, by
 reference. The calls go to the zone's `Queue` object, which the zone sends by reference.
+
+### 2.1 What the owner's runs found (2026-12-12)
+
+On zone SR11 (found by id), queue 5443018: 336 items, the one playing at 325, found by `NowPlaying` and agreeing with
+`CurrentItemIndex` 325 and `TrackCountRemaining` 11; 10 tracks to come. The last four read 28100552, 28100553,
+28100554, 28100555.
+
+- **MoveItems**, the last before the one ahead of it: answered Success; read back 28100552, 28100553, 28100555,
+  28100554, as asked.
+- **MoveItems** back, after it: answered Success; read back 28100552, 28100553, 28100554, 28100555, as it was.
+- **RemoveItems**: not asked.
+
+A second run, with `&remove=1`, on the same zone, queue 39041372: 69 items, the one playing at 61 (`NowPlaying`,
+`CurrentItemIndex` 61, `TrackCountRemaining` 8), 7 to come. Both moves as asked and back as before; then
+**RemoveItems** of the last, 39334212: no answer, as expected, and the queue read back with 68 items, ending 39334208,
+39334209, 39334210, 39334211.
+
+So `Queue::MoveItems` and `Queue::RemoveItems` work as the playlist's do: items by reference as a collection, Before 3 /
+After 2, relative to an item by reference, sent to the zone's `Queue` object. The three ways of finding where the
+tracks to come start agreed both times.
+
+One thing the runs did not show: the tracks came back named only by object id ("item 39334212"). That is the probe's
+own reach, not Roon's: it looks for a title two steps from the item, and a `TransportItem`'s title is four steps away
+(its `Tracks`, a `TransportTrack`, its `Track`, the `TrackLite`'s `Title`, §16.5 of `native-remote.md`). So whether
+`GetItems` brings the titles, and whether a `TransportItem`'s `TransportItemId` is the official API's `queue_item_id`,
+are still to be seen. §1 names Roon's items by the page's rows, which come from the official API, so one of the two is
+needed to tie a row to an item before §1 is built.
