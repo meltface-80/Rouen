@@ -6,6 +6,26 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.9-t29] — 2026-12-12
+
+### Fixed
+
+- **Rouen for Android could close itself when the page dropped a connection** (the owner's log, 2026-12-12 17:25:
+  "crash on relay: java.net.SocketException: Socket is closed", at `Relay.join`). The relay on 127.0.0.1 joins each
+  of the page's connections to Rouen in two directions. It started the first on its own thread, then asked for the
+  second's streams. A connection the page gave up at once ends the first direction in an instant, and that direction
+  closes both sockets; asking a closed socket for its stream throws, and on a relay thread nothing caught it, so Android
+  ended the app. The class of error: work handed to another thread before what the caller needs from the shared state
+  was taken. Both directions' streams are now taken, in one try, before either runs; a connection already gone is
+  simply closed. The gate: a test that opens 450 connections the page closes at once and fails on any exception that
+  escapes onto a relay thread. It reproduced the owner's exception (28 in one run) before the fix.
+- **"HTTP 500 for /api/album/now-playing" when switching zones after the music stopped** (the owner's log, 13:23 and
+  16:19). The zone switch asks whether the zone it leaves has something playing, to offer moving it; a stopped zone
+  was answered as a server fault, which the phone's log flags as Rouen failing. Nothing playing, or no such zone, is
+  now a 404, which the page already read as nothing playing. The class of error: an ordinary answer given a fault's
+  status. The route moved out of index.js into `lib/routes/now-playing-album.js`, otherwise unchanged; its test checks
+  the 404s, the album found through Roon's search, and the fallback when the search finds nothing or fails.
+
 ## [2.0.9-t28] — 2026-12-12
 
 ### Changed
