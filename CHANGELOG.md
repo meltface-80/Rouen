@@ -17,6 +17,18 @@ for wider testing, marked as pre-releases on GitHub.
   painting the old one until the new one arrives, so anything that changes a picture in place can show stale content.
   The album view's test now checks what is painted straight after the next album opens.
 
+## [2.0.9-t10] — 2026-12-12
+
+### New
+
+- **A trial of editing Roon's queue directly**, for selecting several queued tracks at once later
+  (`dev/design/queue-select.md`). Opening `/api/debug/roon-queue-edit?run=1` on Rouen's server moves the last track of
+  a paused (else the playing) zone's queue before the one ahead of it and back again, reading the queue after each
+  step, and says whether Roon did as asked. Add `&remove=1` to also remove that last track, once the queue reads back
+  as it was. Nothing changes on screen yet; the multi-select is built only once this has worked on your Core. A zone
+  whose queue holds more than 1,000 items with its history is refused, because reading it whole could take longer than
+  Roon's answer is waited for.
+
 ## [2.0.9-t9] — 2026-12-12
 
 ### Changed
