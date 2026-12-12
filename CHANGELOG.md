@@ -24,6 +24,8 @@ scroll as rows. Everything since v2.0.8.
 - **Genres and the review on the share card**, each with its own switch.
 - **Show greeting and Show album of the day** switches for Home.
 - **The Android back button goes back in Rouen.**
+- **A read of where Roon keeps an album's review** (`/api/debug/roon-review?run=1&title=…&artist=…`, run by hand; nothing
+  is changed), so the album view can show Roon's own review next.
 
 ### Changed
 
