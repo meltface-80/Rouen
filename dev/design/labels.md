@@ -63,6 +63,7 @@ no label for** (the owner, 2026-10-26: "never over a label known").
 2. **The probe.** A read-only trial of `Library::GetAlbumQueryInfo` (Roon's Focus panel), run once by hand, comparing
    Roon's Focus → Labels with Rouen's.
 3. **The order.** Labels right after S1 of `phone-page.md`; then S2 and S3 of it.
+4. **A miss remembered** for 30 days (asked the same day): §7.
 
 ## 4. L1: Roon's labels in a layer of their own
 
@@ -169,12 +170,36 @@ this design's reading, and what the run shows is said in the answer: whether an 
 capped list, and whether an album with two labels counts in both. It also says when Rouen's side is short: Labels off,
 its scan running, or its scan waiting for Roon's labels.
 
-## 7. Open question, for the owner before it is built
+## 7. A miss remembered for 30 days (the owner, 2026-12-12: yes)
 
-- **Remembering a miss.** An album every outside service was asked about, with nothing found, could be left alone for
-  a while (say 30 days) rather than asked again every twelve hours; a Force rescan would still ask every album. With
-  Roon's labels first, few albums should reach the outside services at all, so this matters most with native mode
-  off. Not in L1 to L3 until the owner says.
+An album every outside service was asked about, with nothing found, is left alone for 30 days rather than asked
+again every twelve hours. With Roon's labels first few albums reach the outside services at all, so this matters most
+with native mode off, where the same few hundred albums with no label anywhere were asked of every service twice a day.
+
+- **What counts as a miss.** An album the scan asked of every outside service it reached that run, each answering
+  with no label: iTunes, Bandcamp when its files carry a Bandcamp link, Qobuz on a streaming-only library,
+  TheAudioDB, MusicBrainz, and Discogs when a Discogs token is set (Discogs' own memory of an album it answered with
+  nothing, `release_lookup`, counts as its answer, as the scan already treats it). An album a service failed on (an
+  error, or never asked because the service stopped, was rate-limited or ran out of time) is not a miss: it is asked
+  again at the next scan, as today. An error is a request that failed (no network, a timeout, an HTTP error, an answer
+  that is not JSON); the lookups throw it rather than answer null (`lib/labels/lookups.js`), so a scan with the network
+  down remembers nothing. TheAudioDB with no artist cannot be asked at all, which counts as its answer.
+- **Kept** in labels.db, `label_misses (key, at)`, the album's label key and when it was found to be a miss
+  (`lib/labels/misses.js`). Rows older than 30 days are dropped when the database opens.
+- **Used** when the scan picks the albums to ask: one with a miss younger than 30 days is left out, and the scan log
+  says how many were (with the albums already labelled when nothing else is left to ask, else once the outside
+  services start). A label found for it in the meantime (Roon's, the files', an edit) is unaffected: the scan does not
+  ask about an album with a label in any case, and a label its files gained since is still read from them.
+- **A Force rescan** (Settings) clears every miss and asks every album, as it already clears the outside services'
+  labels. A plain Rescan keeps them: it is the way to look at once for new albums. **A new Discogs token** clears
+  them too, as it already clears Discogs' memory: a miss found with no token, or another, never had its answer. A miss
+  the database refuses to keep (locked, full) is held in memory until a restart and said in the scan log.
+- **Not shown** on the Labels screen beyond the "None yet" count, which includes them.
+
+**Tests.** The store (kept, read back after a reopen, 30 days to the millisecond, dropped when old, cleared); the scan
+marking an album only when every service it reached answered with nothing (an error, an abort, a time limit, a Discogs
+token with Discogs not yet answered: no mark); a marked album left out of the next scan and asked again 30 days on;
+the Force rescan clearing them. Each broken on purpose once.
 
 ## 8. Not done, and why
 
