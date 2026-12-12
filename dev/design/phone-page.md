@@ -51,8 +51,9 @@ and that is what costs:
   - The same version as the store: nothing to do.
   - A new version (Rouen updated): the files whose hash differs are fetched into a new folder, beside the old, which
     stays in use until the new one is whole and checked; then the new one is used from the next page load, and the old
-    is removed. The page is told (`window.__rouenPageUpdated`) and reloads itself at the next quiet moment: when the app
-    comes back on screen, or at once if the page was about to reload anyway (Rouen's own update offer reloads it).
+    is removed. The app reloads the page itself at the next quiet moment: when the app comes back on screen after being
+    away. A reload the page makes on its own (Rouen's update offer makes one) takes the new folder if it is whole, and
+    Rouen's own files if not (below). Nothing in the page has to know.
 - **When the store can't be used:** Rouen's version is known to differ and the new folder isn't whole yet, or there is
   no store at all and Rouen's version is unknown: the page loads from Rouen, as today. Rouen out of reach and no store
   of its version: the copy the APK carries (§4.19), as today.
@@ -102,7 +103,8 @@ and that is what costs:
 Each is a build of its own, tried on the owner's phone before the next.
 
 1. **S1, the page store:** `GET /api/page/files` (a new module under `lib/`), the app's page store and its
-   `shouldInterceptRequest` for the page's files, the swap on a new version, `__rouenPageUpdated` in the page.
+   `shouldInterceptRequest` for the page's files, the swap on a new version, the reload when the app comes back on
+   screen.
 2. **S2, no reload on a drop:** `offline.js` always first in the app's page and switched at each request; the app's
    offline and back again told, not loaded; the screens on show asking their data again.
 3. **S3, the cover cache:** the app's image cache, honouring the server's cache headers; the Cover cache setting.
@@ -117,7 +119,7 @@ Each is a build of its own, tried on the owner's phone before the next.
   within the limit) and its following of `immutable` and `max-age`. `BackStep`'s standalone Kotlin check is the way
   these are tried locally; CI's APK job runs them.
 - **The page (DOM):** `offline.js` switching at each request with a fake bridge, a screen staying open across offline
-  and back with its data asked again; `__rouenPageUpdated` reloading only at a quiet moment.
+  and back with its data asked again.
 - **Not testable here:** the WebView's own interception and the drop itself on a real phone; the owner's trial is the
   evidence for those.
 
