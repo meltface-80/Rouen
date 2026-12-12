@@ -1708,6 +1708,7 @@ const _smartPicksEnabledSet = _persisted.smartPicksEnabled !== undefined;
 // We persist the username, the md5 of the password (for silent re-login), the
 // user_auth_token, and the display name. Never the plaintext password.
 const qobuz = require("./lib/qobuz");
+const { createQobuzReview } = require("./lib/qobuz-review");
 let qobuzUsername    = _persisted.qobuzUsername    || "";
 let qobuzPasswordMd5 = _persisted.qobuzPasswordMd5 || "";
 let qobuzToken       = _persisted.qobuzToken       || "";
@@ -4449,7 +4450,6 @@ function normalize(s) {
 // "greatest-hits-the-guess-who"). These helpers verify that the text we got
 // back actually belongs to the requested artist. Failing safe = drop the bio.
 
-function escapeReg(s) { return String(s || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&"); }
 
 // First significant token, skipping a leading article ("the who" -> "who").
 function firstSignificantToken(s) {
@@ -4943,7 +4943,9 @@ function notePageYear(key, year) {
 // lookup carries on and the day is there on the next open.
 const ALBUM_PAGE_DAY_WAIT_MS = 1500;
 
-// Qobuz: search the public site, scrape the editorial review off the album page.
+// Qobuz: an album's review, year and label, from Qobuz's API, else its website (lib/qobuz-review.js, moved out in 2.0.9).
+const qobuzReview = createQobuzReview({ httpJson, httpText, wait: qobuzWait, appId: () => qobuz.currentAppId(),
+  token: qobuzReviewToken, normalize, stripHtml, browserUa: BROWSER_UA, debug: DEBUG });
 // One lookup per album at a time; a failure that may pass is not remembered (lib/lookup-once.js, v2.0.3-t12).
 async function fetchQobuz(title, artist, o) {
   if (!title) return null;
@@ -4954,136 +4956,8 @@ async function fetchQobuz(title, artist, o) {
 // (lib/labels/index-scan.js) instead of asking a site that is down for every album of a long library, each scan.
 const fetchQobuzForScan = (title, artist) => fetchQobuz(title, artist, { throwPassing: true });
 async function fetchQobuzOnce(title, artist, key) {
-  let out = null;
-  try {
-    // 1) Search
-    const q = `${title} ${artist || ""}`.trim();
-    await qobuzWait();
-    const searchHtml = await httpText(
-      `https://www.qobuz.com/us-en/search?q=${encodeURIComponent(q)}`,
-      { "User-Agent": BROWSER_UA, "Accept-Language": "en-US,en;q=0.9" }
-    );
-
-    // 2) Find first album link whose URL slug contains both the album title
-    //    word AND the artist word. Slug shape: /us-en/album/{slug}/{id}
-    const linkRe = /\/(?:us-en\/)?album\/([^"'\/\s]+)\/([a-z0-9]+)/g;
-    const seen = new Map();
-    let m;
-    while ((m = linkRe.exec(searchHtml)) !== null) {
-      if (!seen.has(m[2])) seen.set(m[2], m[1]);
-    }
-    if (seen.size === 0) return null;
-
-    const artistFirst = firstSignificantToken(artist || "");
-    // Score each candidate by how many title words (> 3 chars) appear in its slug.
-    // Taking only the first token was too loose: "songs" matched both
-    // "songs-about-new-york-…" and "songs-of-peace-praise-…" for Various Artists.
-    // Scoring all tokens picks the best match; short-title fallback uses firstSignificantToken.
-    const titleTokens = normalize(title).split(" ").filter(w => w.length > 3);
-    const titleCheck  = titleTokens.length > 0 ? titleTokens : [firstSignificantToken(title)].filter(Boolean);
-    let bestScore = -1, chosenSlug = null, chosenId = null;
-    for (const [id, slug] of seen) {
-      const sn = slug.toLowerCase();
-      if (artistFirst && !sn.includes(artistFirst)) continue;
-      const score = titleCheck.filter(tok => sn.includes(tok)).length;
-      if (score > bestScore) { bestScore = score; chosenSlug = slug; chosenId = id; }
-    }
-    // Require all tokens to match for short titles (1-2 tokens); at least 2 for longer titles.
-    // Math.max(1,...) ensures the floor is 1 even when titleCheck is empty (all words ≤3 chars),
-    // so a zero-score slug is never accepted regardless of title length.
-    const minScore = Math.max(1, Math.min(titleCheck.length, 2));
-    if (!chosenSlug || bestScore < minScore) return null;
-
-    // 3) Fetch the album page
-    await qobuzWait();
-    const albumUrl = `https://www.qobuz.com/us-en/album/${chosenSlug}/${chosenId}`;
-    const albumHtml = await httpText(albumUrl, {
-      "User-Agent": BROWSER_UA, "Accept-Language": "en-US,en;q=0.9"
-    });
-
-    // 4) Editorial review.  Page has "Album Review: ..." heading, then the
-    //    body, ending around "About the album" or "Improve album information".
-    let review = null;
-    const startMatch = /Album Review[:\s]/i.exec(albumHtml);
-    if (startMatch) {
-      const start = startMatch.index;
-      const ends = [
-        albumHtml.indexOf("About the album",          start),
-        albumHtml.indexOf("Improve album information", start),
-        albumHtml.indexOf("Why buy on Qobuz",          start),
-        start + 8000
-      ].filter(n => n > start);
-      const end = Math.min(...ends);
-      let text = stripHtml(albumHtml.substring(start, end));
-
-      // Qobuz's heading reads "Album Review: <Artist> - <Album>". Capture it
-      // for an artist sanity-check before stripping it off.
-      const headingMatch = text.match(/^Album Review[:\s]+([^\n]+)/i);
-      const headingLine  = headingMatch ? headingMatch[1].trim() : "";
-      text = text.replace(/^Album Review[^\n]*\n?/i, "").trim();
-
-      // Drop a trailing attribution line: "© Author /TiVo", "… /AllMusic",
-      // "… /Qobuz", or "Review by Author". Entities are already decoded, so a
-      // raw "&copy" is now "©". The old code only matched "/Qobuz", which is
-      // why "&copy … /TiVo" survived onto the card.
-      text = text.replace(/\s*©\s*[^\n]*\/(?:tivo|rovi|allmusic|qobuz)\s*$/i, "").trim();
-      text = text.replace(/\s*Review by\s+[^\n]+$/i, "").trim();
-
-      // VERIFY THE ARTIST. The search/scrape can land on the wrong act — e.g.
-      // "Greatest Hits / The Who" matching The Guess Who. Trust Qobuz's own
-      // heading artist, falling back to the "Artist - Album" dateline the
-      // review body opens with. On a mismatch, discard the whole Qobuz result
-      // so the caller cleanly falls back to Wikipedia (or to no bio).
-      const leadArtist = leadArtistOf(headingLine) || leadArtistOf(text);
-      if (artist && leadArtist && !namesOverlap(leadArtist, artist)) {
-        if (DEBUG) console.error(`[qobuz] artist mismatch: wanted "${artist}", got "${leadArtist}" — discarding`);
-        return null;
-      }
-
-      // Tidy: AllMusic reviews open with an "<Artist> - <Album>" dateline. Now
-      // that the artist is confirmed, strip that exact prefix so the card opens
-      // with the prose rather than a repeated title line.
-      if (leadArtist) {
-        const dateline = new RegExp(
-          "^\\s*" + escapeReg(leadArtist) + "\\s*[-\\u2013\\u2014]\\s*" + escapeReg(title) + "\\s*",
-          "i"
-        );
-        text = text.replace(dateline, "").trim();
-      }
-
-      if (text.length > 60) review = text;
-    }
-
-    // 5) Year + label
-    let year = null, label = null;
-    const rel = albumHtml.match(/Released\s+on\s+([\d\/]+)\s*by\s*<[^>]*>([^<]+)</i);
-    if (rel) {
-      const parts = rel[1].split("/");
-      const yp = parts[parts.length - 1];
-      if (yp.length === 2) {
-        // Qobuz sometimes renders a 2-digit year. Pivot on the current year so
-        // "80" -> 1980 (not 2080) while recent reissues like "08" -> 2008.
-        const n = parseInt(yp, 10);
-        const cur2 = new Date().getFullYear() % 100;
-        year = String(n <= cur2 ? 2000 + n : 1900 + n);
-      } else {
-        year = yp;
-      }
-      label = rel[2].trim();
-    }
-
-    if (review || year || label) {
-      out = {
-        description: review,
-        year, label,
-        url: albumUrl,
-        source: "Qobuz"
-      };
-    }
-  } catch (e) {
-    if (DEBUG) console.error("[qobuz]", e.message);
-    throw e;
-  }
+  // Qobuz's API first, its website when the API fails (lib/qobuz-review.js, 2.0.9): the website began refusing (403).
+  const out = await qobuzReview.lookup(title, artist);
 
   // Keep the disk label cache in sync — persists across restarts so the
   // background scan can skip this album next time.
@@ -9937,6 +9811,8 @@ const { qobuzSigningToken, qobuzSyncAppId, normalizeQobuzAlbums, normalizeTidalA
   serviceErrorStatus } = streamServices;
 async function qobuzWithToken(fn) { return streamServices.qobuzWithToken(fn); }
 async function tidalWithToken(fn) { return streamServices.tidalWithToken(fn); }
+// The Qobuz review's token: the one paired with currentAppId (lib/services/qobuz-session.js); none, not signed in.
+function qobuzReviewToken() { return streamServices.qobuzActiveToken() || null; }
 
 // lib/qobuz's default app_id in step with whichever token is in play: here at startup, and after every
 // connect/disconnect.

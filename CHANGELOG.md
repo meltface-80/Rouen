@@ -48,6 +48,10 @@ scroll as rows. Everything since v2.0.8.
 - **Now playing's cover changed size with the track's title.**
 - **A failed label lookup no longer counts as "no label"**, and a stopped zone is no longer reported as a server
   error when switching zones.
+- **Album reviews are back** on the album view and the share card. Qobuz's website began refusing Rouen's requests,
+  and the albums whose review came from it showed none, in every version. Rouen now asks Qobuz's API for the
+  review, and its website only if that fails. (The class of error: an outside site changing under a page read; the
+  gate added: a test that the review still comes when the website refuses.)
 
 ## [2.0.8] — 2026-11-27
 
