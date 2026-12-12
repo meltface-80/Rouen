@@ -1,6 +1,6 @@
 # Rouen's screens on the phone, and the phone's cache (Rouen for Android)
 
-**Status: designed (2026-12-12); builds S1 to S3 below, in order.** It changes `android-app.md` §4.16 (the page's one
+**Status: designed (2026-12-12); builds S1 to S3 below, in order. S1 built in 2.0.9-t24.** It changes `android-app.md` §4.16 (the page's one
 address) and §4.19 (the page carried in the app), which point here.
 
 ## 1. The owner's words (2026-12-12)
@@ -46,17 +46,23 @@ and that is what costs:
   trip to Rouen. Everything under `/api/` goes to Rouen as now, through the relay, with the login as now. A page load is
   served wholly from one version's folder: never some files of one version and some of another.
 - **Kept Rouen's own:** a new route, `GET /api/page/files`, answers Rouen's version and its page files, each with its
-  size and SHA-256, worked out once as the server starts (with an ETag, so asking again costs one short answer). The app
-  asks it as it starts, whenever the way to Rouen changes, and when the page is loaded.
+  size and SHA-256, worked out once as the server starts (with an ETag, so asking again costs one short answer). It
+  also names the page's own paths and the file each is (`pages`: "/" is `index.html`, "/display" is `display.html`);
+  "/shelf" is left to Rouen, which sends it to "/" when the Shelf is switched off. It is behind Rouen's login like every
+  `/api` route, and the app asks it with the WebView's own login, as the player does (`Api.kt`). The app asks it as it
+  starts, whenever the way to Rouen changes, when the app comes back on screen, and when the page is loaded: a load
+  waits for that one short answer (1.5 seconds to connect and 1.5 to answer, at most) and uses the store only when the
+  answer says it is Rouen's version, so a load after Rouen was updated never takes the old folder.
   - The same version as the store: nothing to do.
   - A new version (Rouen updated): the files whose hash differs are fetched into a new folder, beside the old, which
     stays in use until the new one is whole and checked; then the new one is used from the next page load, and the old
     is removed. The app reloads the page itself at the next quiet moment: when the app comes back on screen after being
     away. A reload the page makes on its own (Rouen's update offer makes one) takes the new folder if it is whole, and
     Rouen's own files if not (below). Nothing in the page has to know.
-- **When the store can't be used:** Rouen's version is known to differ and the new folder isn't whole yet, or there is
-  no store at all and Rouen's version is unknown: the page loads from Rouen, as today. Rouen out of reach and no store
-  of its version: the copy the APK carries (§4.19), as today.
+- **When the store can't be used:** Rouen's answer for the load says another version (the new folder isn't whole yet),
+  there is no store, or the answer didn't come (Rouen not reached yet, slow, or not logged in): the page loads from
+  Rouen, as today. Rouen out of reach: the copy the APK carries (§4.19), as today, so the page's `offline.js` is always
+  the app's own, made with the bridge it talks to (S2 reworks offline).
 - **The APK's copy** seeds the store on the first start when its version is Rouen's (the usual case after an update of
   both), so the first start needs no fetching.
 - **What the user sees:** the app opens on its screens at once; only the data (Home's rows, the album, the queue) comes

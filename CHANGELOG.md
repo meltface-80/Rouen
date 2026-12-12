@@ -6,6 +6,23 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.9-t24] — 2026-12-12
+
+### Changed
+
+- **Rouen for Android keeps Rouen's screens on the phone** (dev/design/phone-page.md, S1). The app keeps a copy of
+  Rouen's page files (its screens, scripts and styles) in its own storage, one folder per Rouen version, and loads the
+  page from it: only the data (Home's rows, the album, the queue) and the covers come over the network. Before, every
+  start asked Rouen for each of its hundred-odd files again, each a round trip, through Tailscale on mobile data when
+  away. When Rouen is updated, the app fetches only the files that changed, beside the copy in use, and moves to the new
+  copy once it is whole and checked, the next time the app comes back on screen; a page never mixes two versions. On
+  first start the APK's own copy supplies the files, so nothing needs fetching when the two are the same version. A
+  load uses the phone's copy only when Rouen's answer for that load confirms its version; otherwise, and offline, the
+  page comes as before.
+- New route `GET /api/page/files` (`lib/page-files.js`): Rouen's version and its page files, each with its size and
+  SHA-256, with an ETag. Behind the login like every `/api` route. Rouen in a browser and Rouen Lite are unchanged.
+- The wall display's artist photo route moved out of `index.js` into `lib/routes/display-photo.js`, unchanged.
+
 ## [2.0.9-t23] — 2026-12-12
 
 ### Changed
