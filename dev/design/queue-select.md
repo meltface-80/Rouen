@@ -1,7 +1,7 @@
 # Choosing several tracks in the queue
 
-Status: §2's probe built in 2.0.9-t10. `MoveItems` proven on the owner's Core (2026-12-12, §2.1); `RemoveItems` still
-to run (`&remove=1`). §1 waits on it and on its look being settled.
+Status: §2's probe built in 2.0.9-t10; `MoveItems` and `RemoveItems` proven on the owner's Core (2026-12-12, §2.1). §1
+is next, in the look proposed to the owner on 2026-12-12 (the history's multi-select), which the owner left as it is.
 
 The owner (2026-12-11), item 7 of the list before the next release to `main`:
 
@@ -59,7 +59,7 @@ The arguments are read as the playlist's proven `MoveItems` and `RemoveItems` re
 reference, framed as a collection; the insertion point as an enum (Before 3, After 2); the item it is relative to, by
 reference. The calls go to the zone's `Queue` object, which the zone sends by reference.
 
-### 2.1 What the owner's run found (2026-12-12)
+### 2.1 What the owner's runs found (2026-12-12)
 
 On zone SR11 (found by id), queue 5443018: 336 items, the one playing at 325, found by `NowPlaying` and agreeing with
 `CurrentItemIndex` 325 and `TrackCountRemaining` 11; 10 tracks to come. The last four read 28100552, 28100553,
@@ -70,6 +70,15 @@ On zone SR11 (found by id), queue 5443018: 336 items, the one playing at 325, fo
 - **MoveItems** back, after it: answered Success; read back 28100552, 28100553, 28100554, 28100555, as it was.
 - **RemoveItems**: not asked.
 
-So `Queue::MoveItems` works as the playlist's does: items by reference as a collection, Before 3 / After 2, relative to
-an item by reference, sent to the zone's `Queue` object. The three ways of finding where the tracks to come start agreed.
-`RemoveItems` is to be run before §1's **Remove** is built.
+A second run, with `&remove=1`, on the same zone, queue 39041372: 69 items, the one playing at 61 (`NowPlaying`,
+`CurrentItemIndex` 61, `TrackCountRemaining` 8), 7 to come. Both moves as asked and back as before; then
+**RemoveItems** of the last, 39334212: no answer, as expected, and the queue read back with 68 items, ending 39334208,
+39334209, 39334210, 39334211.
+
+So `Queue::MoveItems` and `Queue::RemoveItems` work as the playlist's do: items by reference as a collection, Before 3 /
+After 2, relative to an item by reference, sent to the zone's `Queue` object. The three ways of finding where the
+tracks to come start agreed both times.
+
+One thing for §1: the tracks came back named only by id ("item 39334212"), so `GetItems` did not give their titles in
+the time the probe waited. §1 names the tracks from the official API's queue, which carries titles, and uses
+`GetItems` only for the items' references and order.
