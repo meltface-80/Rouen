@@ -6,6 +6,21 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.9-t17] — 2026-12-12
+
+### Changed
+
+- **Away from home, Now playing's signal path button says "High quality", as Roon's own remote does.** On mobile data,
+  Rouen's server turns the music into Opus 256 for your phone. The button under the album name said the source's
+  format ("FLAC 44.1kHz 16-bit"), which isn't what your phone hears, so it now says the path's quality. The source is
+  still the first step in its card and in what a screen reader says. Lossless passed through (on Wi-Fi, say) changes
+  nothing, so the button still says the source's format.
+- **The Opus line above it is gone.** While the button shows with Rouen's step in its path, the format badge it repeated
+  folds away, since the button and its card say the same; a screen reader hears Rouen's step in the button's label.
+  Where there is no button (no signal path, or one of a quality Rouen doesn't know), the badge shows as before.
+- **A signal path read that fails on a weak connection keeps the last one.** Before, the button hid until the next read
+  answered; now that the badge folds, the two would have swapped places every few seconds on patchy mobile data.
+
 ## [2.0.9-t16] — 2026-12-12
 
 ### Added
