@@ -18,6 +18,20 @@ for wider testing, marked as pre-releases on GitHub.
   whose queue holds more than 1,000 items with its history is refused, because reading it whole could take longer than
   Roon's answer is waited for.
 
+## [2.0.9-t9] — 2026-12-12
+
+### Changed
+
+- **Moving the music to another zone says where it went**, as Mandarin does. When you choose another zone while the
+  one you left is playing and answer Yes to "Move what's playing…?", Rouen says "Moved to Kitchen", or why not: the
+  server's reason, "Couldn't move the music", or "Couldn't reach the server to move the music".
+
+### Fixed
+
+- A refused move was silent: it went only to the browser's console, and a reason about an empty queue was not even
+  written there. The class of error is a failure with nowhere to show. The zone move's browser test now covers each
+  answer.
+
 ## [2.0.9-t8] — 2026-12-12
 
 ### Changed
