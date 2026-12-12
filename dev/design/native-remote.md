@@ -1437,7 +1437,7 @@ labels), not Rouen's. So:
 | Genre | `Require/ExcludeGenreObjects`, `GenresMode` Or | as §12.7 |
 | Decade | `MinDate`, `MaxDate` (NullDate, §12.12) | decades side by side, included: one range, `MinDate` (D<<16), `MaxDate` ((D+9)<<16 \| 12<<8 \| 31). An excluded decade, or a gap: not made |
 | Source | `Require/ExcludeFileFormats`: Qobuz 15, TIDAL 12 | the sources allowed (those included, or all; less those excluded), as one list: without Local, the services allowed required; with Local, the services not allowed excluded, and KKBox 17 too when sources were picked (Rouen has none of its albums). None left: not made |
-| Format | `Require/ExcludeFileFormats` | FLAC 1, MPEG 4 (MP3), WAVE 5, OGG 6, AIFF 7, DSF 13, DSDIFF 14; any other (MP4, AAC, Hi-Res, Lossless…): not made, as Rouen doesn't know which of Roon's it is. Formats required together with services required: not made (one list, any-of) |
+| Format | `Require/ExcludeFileFormats` | FLAC 1, MPEG 4 (MP3), WAVE 5, OGG 6, AIFF 7, DSF 13, DSDIFF 14; since 2.0.9, the Format facet taking Roon's own (`shelf-focus.md` §3.1), AAC 2, ALAC 3, WMA 8, TIDAL 12, Qobuz 15, KKBox 17; any other (MP4, Hi-Res, Lossless…): not made, as Rouen doesn't know which of Roon's it is. Formats required together with services required: not made (one list, any-of) |
 | Sample rate | `Require/ExcludeSampleRates` (Hz) | as is |
 | Bit depth | `Require/ExcludeBitsPerSample` | as is |
 | Record label | `Require/ExcludeLabels`, `LabelsMode` Or | by name |

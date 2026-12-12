@@ -45,6 +45,12 @@ scroll as rows. Everything since v2.0.8.
 
 ### Fixed
 
+- **The Library's Focus lagged the Shelf on formats.** Its Format, Sample rate, Bit depth and Channels read Rouen's
+  own file scan alone, which knows only albums it has a file or a Qobuz/TIDAL answer for (8,110 of a 16,896-album
+  library), so no DSD or multichannel showed. They now read your Roon server's own facts, as the Shelf's Formats do,
+  named as Roon's Focus names them: MP3, WAV, DFF; DSD64, DSD128; a DSD bit depth; 2.0, 5.0, 5.1. Class of error: two
+  screens counting the same thing from different sources. The gate: tests that run Roon's facts through the four
+  facets.
 - **Opening the Shelf froze Rouen for minutes** on a large library.
 - **Rouen for Android could close itself** when the page dropped a connection.
 - **Away from home, the app no longer reloads itself to change zone.**

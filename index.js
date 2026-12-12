@@ -21,7 +21,8 @@ const { createUpdater } = require("./lib/updater");
 const { updaterOptions, mountUpdateRoutes, startUpdateChecks } = require("./lib/update-routes");
 const shareLinks = require("./lib/share-links");
 const { mountShelf } = require("./lib/shelf-routes");
-const { albumQualityLabel, albumIsHiRes, albumFormatLabel, rateLabel, channelLabel } = require("./lib/album-quality");
+const { albumQualityLabel, albumIsHiRes, albumFormatLabel } = require("./lib/album-quality");
+const { formatFacetDefs } = require("./lib/album-format-facets");
 const { createReleaseFacts, naturalCompare, TYPE_NAMES } = require("./lib/release-facts");
 const { mountLabelsSettings } = require("./lib/routes/labels-settings");
 const { mountHomeRows } = require("./lib/routes/home-rows");
@@ -6685,7 +6686,6 @@ function albumFileFacts(title, subtitle, rec) {
   return null;
 }
 function albumFileFactsOf(al) { return albumFileFacts(al.title, al.subtitle, al); }
-// rateLabel, channelLabel: lib/album-quality.js (v1.9.68-t3).
 // "Added in the last" windows, in days. Roon has this bucket too; its values
 // come from Roon's own import date, and ours from the dates this extension
 // could work out, so the numbers will not agree — which is why the sheet says
@@ -6725,20 +6725,8 @@ function libFacetDefs() {
       order: Object.keys(TYPE_NAMES),
       labels: TYPE_NAMES,
       values: (al) => { const r = albumReleaseOf(al); return r ? r.types : []; } },
-    { id: "format", label: "Format",
-      values: (al) => { const f = albumFileFactsOf(al); return f && f.container ? [f.container] : []; } },
-    { id: "rate",   label: "Sample rate",
-      sort: "numeric-asc",
-      labels: (v) => rateLabel(parseInt(v, 10)) || v,
-      values: (al) => { const f = albumFileFactsOf(al); return f && f.rate ? [String(f.rate)] : []; } },
-    { id: "bits",   label: "Bit depth",
-      sort: "numeric-asc",
-      labels: (v) => v + "-bit",
-      values: (al) => { const f = albumFileFactsOf(al); return f && f.bits ? [String(f.bits)] : []; } },
-    { id: "chan",   label: "Channels",
-      sort: "numeric-asc",
-      labels: (v) => channelLabel(parseInt(v, 10)) || v,
-      values: (al) => { const f = albumFileFactsOf(al); return f && f.chan ? [String(f.chan)] : []; } },
+    // Format, Sample rate, Bit depth and Channels: Roon's own facts, as the Shelf's (lib/album-format-facets.js, 2.0.9).
+    ...formatFacetDefs(albumFileFactsOf),
     { id: "letter", label: "Starts with",
       // Sorted-title first character, so "The Wall" files under W exactly as it
       // does in the A-Z wall. Everything non-alphabetic shares one bucket.
