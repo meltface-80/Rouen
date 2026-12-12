@@ -19,7 +19,7 @@ const ZONE_ID = "1601aa";
  * @param {{ ignoreMove?: boolean, refuseMove?: boolean, ignoreBack?: boolean, ignoreRemove?: boolean, toCome?: number,
  *   size?: number | null, noQueueRef?: boolean, noCurrent?: boolean, throwMove?: boolean, nowPlaying?: string,
  *   current?: number | null, remaining?: number | null, unreadMove?: boolean, advance?: boolean, radio?: boolean,
- *   lastNotRef?: boolean, zones?: any[] }} [o]
+ *   lastNotRef?: boolean, zones?: any[], idOffset?: number, noTitle?: boolean, stubs?: boolean, official?: () => Promise<any> }} [o]
  */
 function rig(o = {}) {
   const history = 3, toCome = o.toCome ?? 3;
@@ -71,9 +71,20 @@ function rig(o = {}) {
       tail: oids.slice(-4).map((oid) => ({ oid, title: oid && "T" + (Number(oid) - 200) })) };
   };
   const zones = o.zones || [{ zone_id: ZONE_ID, display_name: "Lounge", state: "playing" }, { zone_id: "2bb2", display_name: "Kitchen", state: "stopped" }];
+  // The ids trial's two sides (§2.2): the official queue from the one playing, as the official API names it, and each
+  // item as the server holds it — the same id unless idOffset says otherwise.
+  const officialAsked = [];
+  const official = o.official || (async (zoneId) => {
+    officialAsked.push(zoneId);
+    return { items: items.slice(current).map((x) => ({ queue_item_id: Number(x), title: "T" + (Number(x) - 200) })) };
+  });
+  // noTitle: held whole without a title (not waited for); stubs: an object on the way still a stub (waited for).
+  const looks = { first: 0 };
+  const itemsOf = (_g, oid) => (oid === "203" && looks.first++, { oid, itemId: oid === null ? null : Number(oid) + (o.idOffset || 0),
+    title: o.noTitle || o.stubs || oid === null ? null : "t" + (Number(oid) - 200), waiting: !!o.stubs && oid !== null });
   const probe = createQueueEditProbe({ link: { session: () => s }, inTurn: (fn) => fn(), off: () => null, zones: () => zones,
-    log: (l) => log.push(l), settleMs: 0, sleep: async () => {}, read });
-  return { probe, sent, log, reads, items: () => items };
+    log: (l) => log.push(l), settleMs: 0, sleep: async () => {}, read, official, items: itemsOf, nameMs: 30 });
+  return { probe, sent, log, reads, items: () => items, officialAsked, looks };
 }
 
 test("THE trial: the last moved before the one ahead of it, then back; the queue as it was; nothing removed unasked", async () => {
@@ -197,6 +208,43 @@ test("a track's name: the first Title in the item or what it names, two steps de
   assert.equal(titleIn(graph, { $ref: 9n }), null);
 });
 
+test("THE ids trial (§2.2): nothing written; the official queue and the server's side by side from the one playing", async () => {
+  const r = rig();
+  const out = await r.probe.run({ ids: true });
+  assert.deepEqual(r.sent, [], "no call to the server at all: GetItems is the read, stood in for here");
+  assert.deepEqual(r.officialAsked, [ZONE_ID]);
+  assert.equal(out.writes, "none");
+  assert.equal(out.ids, "the same: TransportItemId is the official queue_item_id");
+  assert.equal(out.titles, "the same");
+  assert.deepEqual(out.counts, { official: 4, native: 4, current: { at: 3, by: "CurrentItemIndex" } });
+  assert.deepEqual(out.rows[0], { place: 0, official: { id: 203, title: "T3" }, native: { item: "203", id: 203, title: "t3" }, sameId: true, sameTitle: true });
+  assert.equal(out.rows.length, 4);
+  assert.match(r.log.at(-1), /^queue ids probe: ids the same/);
+});
+
+test("the ids trial says what differs, what didn't come, and why it couldn't compare", async () => {
+  const differ = await rig({ idOffset: 1000 }).probe.run({ ids: true });
+  assert.deepEqual([differ.ids, differ.titles], ["different", "the same"]);
+  const whole = rig({ noTitle: true });
+  const untitled = await whole.probe.run({ ids: true });
+  assert.equal(untitled.titles, "not come: an item's title wasn't held in time");
+  assert.equal(whole.looks.first, 2, "items held whole without a title don't hold the turn: looked at once, then compared");
+  const stubbed = rig({ stubs: true });
+  assert.equal((await stubbed.probe.run({ ids: true })).titles, "not come: an item's title wasn't held in time", "waited for, then said");
+  assert.ok(stubbed.looks.first > 2, "an item still a stub is waited for: looked at again");
+  const refused = await rig({ official: async () => ({ error: "The official queue refused: NetworkError" }) }).probe.run({ ids: true });
+  assert.deepEqual([refused.error, refused.ids], ["The official queue refused: NetworkError", undefined]);
+  const lost = await rig({ noCurrent: true }).probe.run({ ids: true });
+  assert.match(lost.error, /Where the tracks to come start couldn't be told/);
+  const thrown = await rig({ official: async () => { throw new Error("socket closed"); } }).probe.run({ ids: true });
+  assert.equal(thrown.error, "socket closed");
+  const big = await rig({ size: MAX_QUEUE + 1 }).probe.run({ ids: true });
+  assert.match(big.error, /more than 1000/);
+  const r = rig();
+  await r.probe.run({ ids: true, remove: true });
+  assert.ok(!r.sent.length, "remove is never sent by the ids trial");
+});
+
 test("the two methods are on the allowlist, as the catalogue spells them", () => {
   assert.ok(ALLOWED.has(SIG.queueMoveItems) && ALLOWED.has(SIG.queueRemoveItems));
   assert.equal(SIG.queueMoveItems, "Sooloos.Broker.Api.Queue::MoveItems(System.Collections.Generic.IEnumerable<Sooloos.Broker.Api.TransportItem>, Sooloos.Broker.Api.InsertionPoint, Sooloos.Broker.Api.TransportItem, Base.ResultCallback)");
@@ -220,7 +268,10 @@ test("the route: says what a run does without run=1; passes zone and remove=1 on
   await call({ run: "1", zone: "abc", remove: "0" }, probe);
   await call({ run: "1", remove: "1" }, probe);
   await call({ run: "1", zone: "x".repeat(201), remove: "true" }, probe);
-  assert.deepEqual(calls, [{ zoneId: "abc", remove: false }, { zoneId: null, remove: true }, { zoneId: null, remove: false }]);
+  await call({ run: "1", ids: "1", remove: "1", zone: "abc" }, probe);
+  assert.deepEqual(calls, [{ zoneId: "abc", remove: false }, { zoneId: null, remove: true }, { zoneId: null, remove: false },
+    { zoneId: "abc", ids: true }], "ids=1 runs the read-only trial, never remove");
+  assert.match(idle.body.how, /&ids=1 instead: nothing is written/);
   assert.equal((await call({ run: "1" }, null)).code, 503);
   const refused = await call({ run: "1" }, { run: async () => ({ error: "Native mode is off.", status: 409 }) });
   assert.deepEqual([refused.code, refused.body], [409, { error: "Native mode is off." }]);
