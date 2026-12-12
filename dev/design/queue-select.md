@@ -2,8 +2,8 @@
 
 Status: §2's probe built in 2.0.9-t10; `MoveItems` and `RemoveItems` proven on the owner's Core (2026-12-12, §2.1).
 §2.2's ids trial built in 2.0.9-t13 and run by the owner (2026-12-12, §2.3): a `TransportItem`'s `TransportItemId` is
-the official API's `queue_item_id`, so a row is named to Roon by its id. §1 follows, in the look proposed to the owner on
-2026-12-12 (the history's multi-select), which the owner left as it is.
+the official API's `queue_item_id`, so a row is named to Roon by its id. §1 built in 2.0.9-t16, in the look proposed to
+the owner on 2026-12-12 (the history's multi-select), which the owner left as it is; how it works is §1.1 to §1.4.
 
 The owner (2026-12-11), item 7 of the list before the next release to `main`:
 
@@ -20,6 +20,66 @@ In the Queue tab, **Select** marks tracks still to come. The bar then offers **R
 after the one playing) and **Move to end**. Each change is believed only once the queue read back shows it, as a
 playlist's edits are (`playlist-edit.md` §4). The tracks already played (the history under the queue) keep their own
 multi-select. The look, and anything the probe finds, are settled before §1 is built.
+
+### 1.1 The Queue tab (2.0.9-t16)
+
+Between the one playing and the tracks to come, a bar: "Up next" and **Select**, in the history's look (its bar and
+buttons). Select turns to **Done**; each track to come takes a tick, and a tap picks it or lets it go instead of asking
+to play from it. The bar then says how many are picked and offers **Play next**, **Move to end**, **Remove** and
+**Clear**. Remove asks first ("Remove … from the queue?", Cancel · Remove); the moves do not, as the history's sends do
+not ask twice. The one playing takes no tick. While the bar is choosing it stays pinned at the top of the tab.
+
+Each action sends the picked rows' ids, waits for the server's answer, says it (how many were done, and how many had
+left the queue meanwhile), and reads the queue again. Picked tracks keep their queue order whatever order they were
+tapped in: Play next puts them straight after the one playing, Move to end after the last track not picked.
+
+While a selection is open the tab's silent re-reads wait for it to end, as the history's do (also one already on its
+way when Select is tapped); a fresh read (the tab opened, the zone changed) ends it.
+
+The bar is shown only where the server offers it (§1.2). Where it doesn't, the rows are exactly as before. A queue
+too long to read (§1.3) shows Select dimmed, and a tap on it says why.
+
+### 1.2 The server (2.0.9-t16)
+
+`GET /api/roon-queue/edit?zone=<zone id>` answers `{ offered: true }`, or `{ offered: false, why }` (with
+`tooLong: true` for a queue past the cap), from what native mode already holds: native mode on and connected, the zone
+matched, its `Queue` sent by reference, its `Count` held and within the cap. No call is made.
+
+`POST /api/roon-queue/edit` takes `{ zone_or_output_id, action: "remove" | "next" | "end", ids: [queue_item_id, …] }`,
+1 to 100 ids (the official queue the page shows is read 100 at a time). One change at a time across the server, each
+in the native connection's turn:
+
+1. The zone's queue under the cap, and **GetItems** (proven), as the probe reads it; where the tracks to come start, as
+   §2 step 1 finds it. Nothing is sent when it can't be told.
+2. Each id is found among the tracks to come only: the item whose `TransportItemId` is that id, exactly (§2.3). The
+   items' ids come in their own pushes a moment after the answer, so they are waited for, up to 3 seconds, while an
+   item to come is still a stub. An id not found (gone, playing now, or already played) is left alone and reported as
+   gone; when none is found, nothing is sent (409).
+3. **Remove**: `Queue::RemoveItems`, one track a call (the shape proven), no answer awaited. **Play next** and **Move to
+   end**: `Queue::MoveItems`, one track a call, each `After` the one before it, the first after the one playing (Play
+   next) or after the last track not picked (Move to end; after the one playing when every track to come is picked).
+   A move refused stops there, and the answer says how many were moved. Tracks already where asked are not moved.
+4. Read back, a read a turn, up to three times a second apart, until the queue shows it: the tracks gone (Remove), or
+   each straight after the one before it from the anchor (the moves), judged by places relative to each other so a
+   track Roon Radio adds, or the one playing moving on, changes nothing. Read and not there: "Roon didn't take that
+   change". Never read: said as not known. The connection changing between: said too.
+
+The answer is `{ ok: true, done, gone }`, or `{ ok: false, error, gone? }` with 400, 404, 409, 503 or 502, as
+`lib/routes/queue-edit.js` lists.
+
+### 1.3 The cap (2.0.9-t16)
+
+The same 1,000 items, history with it, as the probe (§2): `GetItems` answers the whole queue, and 8,000 items took
+10.5 s on the owner's server, past the connection's 10 s for a call. A longer queue is not read, and the tab says so.
+The owner was asked whether that was the right limit; their answer (2026-12-12) was to proceed with the work as lined
+up, which named 1,000 as the recommended choice. So it is 1,000 for now, to be revisited if the owner wants longer
+queues edited (a paged read of the queue would be a new method, needing its own probe first).
+
+### 1.4 Why one track a call
+
+The probe proved each method with one item in its collection (§2.1), as the playlist's edits use them. A call naming
+several items has the same shape, but whether Roon keeps their order in it has not been seen, so §1 sends one track a
+call and gets the order from the anchors. A hundred moves is a hundred short calls in one turn.
 
 ## 2. The probe (2.0.9-t10)
 

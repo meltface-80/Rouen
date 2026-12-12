@@ -6,6 +6,33 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.9-t16] — 2026-12-12
+
+### Added
+
+- **Choose several tracks in the queue, and remove them, play them next or move them to the end.** In the Queue tab, a
+  bar now sits between the track playing and the tracks to come: "Up next" and **Select**. Tap Select, tap the tracks
+  you want (each takes a tick), then:
+  - **Play next** puts them straight after the track playing;
+  - **Move to end** puts them after the last track you didn't pick;
+  - **Remove** takes them out of the queue, after asking;
+  - **Clear** lets go of the picks.
+
+  They keep their queue order, whatever order you tapped them in. Rouen sends the change to your server through native
+  mode and says it is done only once it has read the queue back and seen it; then the queue on screen is read again.
+  A track that has played or left the queue in the meantime is left alone, and the message says how many did.
+
+  This uses two of Roon's own calls that your runs of the queue probe proved (moving a queue track, and removing one),
+  and names each track by the id the ids trial showed is the same on both sides. It works on queues of up to 1,000
+  tracks, counting what already played: a longer one takes too long to read in one go, so Select shows dimmed there,
+  and tapping it says why. Without native mode the Queue tab is as it was. The tracks already played, under the queue,
+  keep their own Select.
+
+### Changed
+
+- The "played earlier" sends (Play next and Add to queue on several played tracks, and a tap on one) moved out of
+  `app.js` into their own file, unchanged.
+
 ## [2.0.9-t15] — 2026-12-12
 
 ### Fixed

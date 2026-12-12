@@ -240,6 +240,7 @@ test("the ids trial says what differs, what didn't come, and why it couldn't com
   assert.equal(thrown.error, "socket closed");
   const big = await rig({ size: MAX_QUEUE + 1 }).probe.run({ ids: true });
   assert.match(big.error, /more than 1000/);
+  assert.equal(big.zone && big.zone.official, "Lounge", "the zone is named also when its queue isn't read (the review)");
   const r = rig();
   await r.probe.run({ ids: true, remove: true });
   assert.ok(!r.sent.length, "remove is never sent by the ids trial");
