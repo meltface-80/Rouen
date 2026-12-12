@@ -6,6 +6,20 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.9-t21] — 2026-12-12
+
+### Added
+
+- **The Android back button goes back in Rouen** (Rouen for Android and Rouen Lite). It used to leave the app. Now each
+  press closes one thing, the top one first: a card or dialog, the side menu, a sheet, a Settings page (a level at a
+  time), Pitchfork, the filters, a menu or popover, the share card, a selection, the album view, then a search or a
+  selection on the screen, then the screen itself back towards Home, as the ‹ at the top does. On Home, or at the
+  sign-in, back sends Rouen to the background as before. On the Shelf and the wall display, back returns to the remote.
+  Tabs are not steps: back from Albums goes to Home, not to the tab you were on before.
+
+  The page decides what back closes (`public/app-back.js`); the app only asks it, so the same order holds in both apps,
+  which share the deciding code. Design: `dev/design/android-app.md` §4.25.
+
 ## [2.0.9-t20] — 2026-12-12
 
 ### Fixed
