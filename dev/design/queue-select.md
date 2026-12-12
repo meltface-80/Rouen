@@ -1,7 +1,8 @@
 # Choosing several tracks in the queue
 
-Status: §2's probe built in 2.0.9-t10; `MoveItems` and `RemoveItems` proven on the owner's Core (2026-12-12, §2.1). §1
-is next, in the look proposed to the owner on 2026-12-12 (the history's multi-select), which the owner left as it is.
+Status: §2's probe built in 2.0.9-t10; `MoveItems` and `RemoveItems` proven on the owner's Core (2026-12-12, §2.1).
+§2.2's ids trial built in 2.0.9-t13, to be run by the owner: it settles how a row is tied to Roon's item. §1 follows, in
+the look proposed to the owner on 2026-12-12 (the history's multi-select), which the owner left as it is.
 
 The owner (2026-12-11), item 7 of the list before the next release to `main`:
 
@@ -85,3 +86,31 @@ own reach, not Roon's: it looks for a title two steps from the item, and a `Tran
 `GetItems` brings the titles, and whether a `TransportItem`'s `TransportItemId` is the official API's `queue_item_id`,
 are still to be seen. §1 names Roon's items by the page's rows, which come from the official API, so one of the two is
 needed to tie a row to an item before §1 is built.
+
+### 2.2 Tying a row to Roon's item: the ids trial (2.0.9-t13)
+
+`GET /api/debug/roon-queue-edit?run=1&ids=1` (with `&zone=<zone id>` as before) writes nothing. On a paused zone, else
+the one playing:
+
+1. **The official queue**, read once as `GET /api/queue` reads it (subscribed, answered on the first "Subscribed",
+   unsubscribed at once; `lib/roon-direct/official-queue.js`): each row's `queue_item_id` and title, the one playing
+   first.
+2. **The server's queue** (`Queue::GetItems`, proven), in the connection's turn, under the same 1,000-item cap. Where
+   the tracks to come start is found as in §2 step 1.
+3. **Each of the first ten places from the one playing**, as the server holds it (`lib/roon-direct/queue-items.js`):
+   the item's `TransportItemId`, and its first track's title, found where §16.5 of `native-remote.md` puts it (the
+   item's `Tracks` list, its first `TransportTrack`, that one's `Track`, the `TrackLite`'s `Title`). Titles come in the
+   items' own pushes a moment after the answer, so they are waited for, up to 3 seconds, while an object on the way to
+   one is still a stub; an item held whole without a title is not waited for.
+4. **Side by side**, place by place: the official id and title, the server's id and title, and whether each pair
+   agrees. Titles are compared as the playlist's are (`playlist-artists.js`'s `norm`: case, accents and spacing aside).
+   The answer gives a verdict for each: the ids "the same: TransportItemId is the official queue_item_id", "different"
+   or "not held"; the titles "the same", "different" or "not come". One pair held on both sides that disagrees makes
+   the verdict "different", whatever else is missing; a row whose official title is empty is left out of the titles'.
+
+The official read is made just before the server's, outside its turn, so a queue that moves between the two shows as a
+shift by one place: a paused zone is best, as before.
+
+What §1 is built on follows from it. If the ids are the same, a row is named to the server by its `queue_item_id` and
+found by it, exactly. If only the titles agree, a row is named by its place from the one playing and its title, and a
+place whose title differs is refused as stale, as the playlist's rows are (`playlist-edit.md` §4.2).

@@ -6,6 +6,17 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.9-t13] — 2026-12-12
+
+### New
+
+- **A read-only check before choosing several queued tracks at once** (`dev/design/queue-select.md` §2.2). Roon moved
+  and removed queued tracks as asked in your two runs of `/api/debug/roon-queue-edit`. Before the Queue tab can act on
+  the tracks you pick, Rouen must tie each row on the page to Roon's own item, and those runs didn't show how. Opening
+  `/api/debug/roon-queue-edit?run=1&ids=1` changes nothing. It lays the first ten places of the queue, from the one
+  playing, side by side: the official ids and titles Rouen's page has, and Roon's own items' ids and titles. It says
+  whether the ids are the same and whether the titles are. Pause the zone first, so the queue stands still.
+
 ## [2.0.9-t12] — 2026-12-12
 
 ### New
