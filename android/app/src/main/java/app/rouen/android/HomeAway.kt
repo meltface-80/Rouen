@@ -1,6 +1,10 @@
 package app.rouen.android
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.webkit.CookieManager
@@ -39,15 +43,31 @@ object HomeAway {
         Away.listen { a -> heard(a) }
         Away.active(c)?.let { heard(it) }
         main.postDelayed(tick, TICK_MS)
+        // The screen coming on is the phone picked up: still at home then counts, though the minute's tick slept with it.
+        val f = IntentFilter(Intent.ACTION_SCREEN_ON)
+        val a = c.applicationContext
+        if (Build.VERSION.SDK_INT >= 33) a.registerReceiver(screenOn, f, Context.RECEIVER_NOT_EXPORTED) else a.registerReceiver(screenOn, f)
     }
 
-    /** Still at home: noted every minute, so a phone left asleep at home overnight and woken away takes nothing. */
+    /**
+     * Still at home, noted from a way that has settled ([Away.settled]): a phone left asleep at home overnight and woken
+     * away takes nothing, and one woken away still showing home until its new look settles is not counted at home.
+     */
+    private fun stillHome() {
+        val c = app ?: return
+        Away.settled(c)?.let { if (Handover.homeOf(it.kind, it.reach, it.onLan) == true) homeAt = System.currentTimeMillis() }
+    }
+
+    /** Every minute while the phone is awake. */
     private val tick = object : Runnable {
         override fun run() {
-            val c = app ?: return
-            Away.active(c)?.let { if (Handover.homeOf(it.kind, it.reach, it.onLan) == true) homeAt = System.currentTimeMillis() }
+            stillHome()
             main.postDelayed(this, TICK_MS)
         }
+    }
+
+    private val screenOn = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = stillHome()
     }
 
     /** A way decided (main thread). */

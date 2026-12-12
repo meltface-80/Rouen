@@ -57,7 +57,8 @@ to the last playing zone, and the list still shows it, by its id, so it can be c
 ### 2.2 The last zone that played
 
 The server looks at Roon's zones every 5 seconds (`lib/phone/handover.js`). The last zone is the one that most recently
-began playing, among zones that are not a phone's (a zone whose name is a known phone's Roon name). It is kept while it
+began playing, among zones that are not a phone's (a zone whose name, or one of whose outputs' names, is a known phone's
+Roon name, as the phone's own zone is found; a home zone grouped with a phone is the phone's). It is kept while it
 pauses or stops, and forgotten if it leaves Roon. It lives in memory: after a restart, until a zone plays, it is any
 zone that is paused with something on it.
 
@@ -68,8 +69,9 @@ Answered `{ moved: true, name }`, `{ none: true, why }`, or an error:
 1. Transfer Queue off: `{ none, why }`.
 2. The phone's zone not in Roon yet: **503**. It joins Roon a few seconds after the phone's way in comes up through
    Tailscale, so the app asks again.
-3. No last zone, or nothing on it: `{ none, why }`.
-4. Otherwise the last zone is paused if it plays, its queue moved to the phone's zone with `transfer_zone`, and the
+3. The phone's zone playing (listening on the phone already): `{ none, why }`. What it plays is not replaced.
+4. No last zone, or nothing on it: `{ none, why }`.
+5. Otherwise the last zone is paused if it plays, its queue moved to the phone's zone with `transfer_zone`, and the
    phone's zone paused, at once and again 1.5 s later (Roon may start it as the move lands). Held there, paused.
 
 ### 2.4 Coming home: `POST /api/phone/give { device_id }`
@@ -83,19 +85,23 @@ Answered `{ moved: true, name }`, `{ none: true, why }`, or an error:
 5. Otherwise the phone's zone is paused, its queue moved to the home zone, and the home zone paused, at once and again
    1.5 s later. Held there, paused.
 
-Both routes need Rouen's login, as every route does, and a phone that has said hello (409 "Say hello first.").
+Both routes need Rouen's login, as every route does, and a phone that has said hello: one Rouen does not know yet (it
+has just restarted, the phone's hello still to come) is answered **503**, so the app asks again. A failure inside
+either is answered 500 with its reason. A setting that could not be saved is left as it was, in the store's memory too.
 
 ### 2.5 The app
 
 Rouen for Android starts it (`HomeAway.kt`, the rules in `Handover.kt`), so it works with the screen off, as Mandarin's
-does. The player service and the main screen start it; it follows `Away`'s way to Rouen.
+does. The player service starts it; it follows `Away`'s way to Rouen.
 
 - **Home or away** is `Way.homeNetwork`, as the page's quality and the zone list use it, and only a way that reaches
   Rouen counts: one still connecting, or not reaching it, decides nothing.
 - **A crossing** is a change from the way last decided. The first way decided in a run is only noted: an app opened
   already away takes nothing.
 - **Leaving** takes the queue only when the phone was seen at home in the last 10 minutes. While at home, the app notes
-  the time every minute, so a phone left asleep at home overnight and woken on mobile data takes nothing.
+  the time every minute the phone is awake and when its screen comes on (picked up), so a phone left asleep at home
+  overnight and woken on mobile data takes nothing. It notes it only from a way that has settled (`Away.settled`): a
+  phone woken away still shows home until the look its network change asked for has settled, and that is not home.
 - **Asking again:** leaving, every 5 seconds for 2 minutes; coming home, every 5 seconds for 30 seconds. Only an
   unanswered request or a 5xx is asked again; a 4xx is the answer. A crossing back cancels the asking.
 - **Said:** each outcome goes to the app's log. A 409 coming home is shown as a toast.

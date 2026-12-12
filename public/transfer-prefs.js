@@ -91,20 +91,27 @@
     draw();
   }
 
+  /** Moves on at each save, so a read begun before one is not drawn over it. */
+  let saves = 0;
+
   async function load() {
+    const at = saves;
     try {
       const r = await fetch("/api/settings/transfer", { cache: "no-store" });
-      if (r.ok) take(await r.json());
+      const j = r.ok ? await r.json() : null;
+      if (j && at === saves) take(j);
     } catch (e) { /* unreachable: the switches keep what they showed, and the next time the page opens asks again */ }
   }
 
   /** @param {Record<string, boolean | string>} patch */
   async function save(patch) {
+    saves++;
     const was = Object.assign({}, p);
     Object.assign(p, patch);
     draw();
     try {
       const r = await fetch("/api/settings/transfer", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(patch) });
+      // A body that isn't JSON says nothing more: the status below decides, and a refusal is shown either way.
       const j = await r.json().catch(() => ({}));
       if (!r.ok || j.error) throw new Error(j.error || "Couldn't save it");
       take(j);

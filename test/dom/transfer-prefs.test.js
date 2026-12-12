@@ -19,7 +19,12 @@ window.__installFetch(function (u, o) {
       if (window.__refuse) return window.__json({ error: "Couldn't save it." }, 500);
       Object.assign(window.__kept, b);
     }
-    return window.__json(Object.assign({}, window.__kept, { zones: [{ id: "k1", name: "Kitchen" }, { id: "l1", name: "<b>Lounge</b>" }] }));
+    var snap = Object.assign({}, window.__kept, { zones: [{ id: "k1", name: "Kitchen" }, { id: "l1", name: "<b>Lounge</b>" }] });
+    if (window.__hold) {   // a slow read: answered, with what was kept when it was asked, only on __release()
+      window.__hold = false;
+      return new Promise(function (res) { window.__release = function () { res(window.__json(snap)); }; });
+    }
+    return window.__json(snap);
   }
   if (u.indexOf("/api/zones") > -1) return window.__json({ zones: [] });
   if (u.indexOf("/api/") > -1) return window.__json({});
@@ -58,6 +63,14 @@ const DRIVER = `
   outBox.click();
   await sleep(150);
   T("refused", [window.__posts.at(-1), outBox.checked, notes()[0]]);
+  // A slow read begun as the page comes on screen, then a change saved before it answers: the change stays on screen.
+  window.__refuse = false;
+  window.__hold = true;
+  pane.classList.add("hidden"); await sleep(50);
+  pane.classList.remove("hidden"); await sleep(50);
+  outBox.click(); await sleep(150);
+  window.__release(); await sleep(150);
+  T("raced", [outBox.checked, window.__kept.out]);
 `;
 
 test("Audio Devices: the queue's handover switches under the devices, saved at once, put back if refused (2.0.9-t12)",
@@ -75,4 +88,5 @@ test("Audio Devices: the queue's handover switches under the devices, saved at o
     assert.deepEqual(r.in_off, [[{ in: false }], false, "Off: home again, this phone stops and keeps its queue.", true, "0.45"]);
     assert.deepEqual(r.home_saved, { homeZone: "k1" });
     assert.deepEqual(r.refused, [{ out: false }, true, "Leaving home, its queue waits on this phone for Play."], "put back as kept");
+    assert.deepEqual(r.raced, [false, false], "a read begun before a save does not draw over it");
   });

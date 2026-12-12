@@ -26,4 +26,11 @@ test("Rouen for Android starts the handover with the way to Rouen", () => {
   const homeAway = read("android/app/src/main/java/app/rouen/android/HomeAway.kt");
   assert.match(homeAway, /"\/api\/phone\/take"|Handover\.TAKE/, "the app does not ask for the queue leaving home");
   assert.match(homeAway, /"\/api\/phone\/give"|Handover\.GIVE/, "the app does not give the queue back coming home");
+  assert.match(homeAway, /private fun stillHome\(\) \{\n\s+val c = app \?: return\n\s+Away\.settled\(c\)/,
+    "still at home is noted from a way that may be stale (Away.active), not one that has settled");
+  assert.match(homeAway, /Intent\.ACTION_SCREEN_ON/, "the phone picked up is not noted at home");
+  const away = read("android/app/src/main/java/app/rouen/android/Away.kt");
+  assert.match(away, /private fun look\(c: Context, soon: Boolean = false\) \{\n\s+val a = c\.applicationContext\n\s+asked\.incrementAndGet\(\)/,
+    "a look asked for is not counted, so a way about to change reads as settled");
+  assert.match(away, /current = a\n\s+settledAt = looking/, "a settled look is not counted");
 });

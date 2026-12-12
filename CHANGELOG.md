@@ -18,7 +18,7 @@ for wider testing, marked as pre-releases on GitHub.
   with, and **Default Home Zone** (the last zone that played, or one you choose). Rouen's server keeps them, so every
   device shares them, and backups carry them. It needs the new Rouen for Android build. It moves the queue only when
   your phone was on the home network in the last 10 minutes, so a phone left asleep at home overnight and woken on
-  mobile data moves nothing.
+  mobile data moves nothing. If you're already listening on the phone as you leave, it keeps playing what it plays.
 
 ## [2.0.9-t11] — 2026-12-12
 

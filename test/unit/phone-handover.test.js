@@ -12,7 +12,7 @@ const { createHandover, mountHandover } = require("../../lib/phone/handover");
 const DEV = "a".repeat(32), OTHER = "b".repeat(32);
 const NP = (t) => ({ three_line: { line1: t } });
 
-/** @param {{ prefs?: any, refuse?: any, startOnMove?: boolean, hello?: boolean }} [o] */
+/** @param {{ prefs?: any, refuse?: any, startOnMove?: boolean, hello?: boolean, failSave?: boolean, throws?: boolean }} [o] */
 function rig(o = {}) {
   const zones = {
     lounge: { zone_id: "lounge", display_name: "Lounge", state: "stopped", now_playing: null },
@@ -24,7 +24,7 @@ function rig(o = {}) {
   const stored = o.prefs === undefined ? {} : { transferQueue: o.prefs };
   let tick = null;
   const h = createHandover({
-    zones: () => zones,
+    zones: () => { if (o.throws) throw new Error("Roon went away"); return zones; },
     devices: { zoneName: (id) => (id === DEV && o.hello !== false ? "Rouen Pixel" : id === OTHER ? "Rouen Tablet" : null),
       list: () => [{ device_id: DEV }, { device_id: OTHER }] },
     control: (id, op, done) => { asked.push([op, id]); if (op === "pause" && zones[id].state === "playing") zones[id].state = "paused"; done(null); },
@@ -36,7 +36,8 @@ function rig(o = {}) {
       zones[from].now_playing = null; zones[from].state = "stopped";
       done(null);
     },
-    settings: { load: () => stored, save: (p) => { Object.assign(stored, p); return true; } },
+    // As settings.js does: the cache is assigned before the write, which can then fail.
+    settings: { load: () => stored, save: (p) => { Object.assign(stored, p); return !o.failSave; } },
     log: (l) => logs.push(l), sleep: async () => { if (o.startOnMove) for (const z of Object.values(zones)) if (z.now_playing && z.zone_id !== "other") z.state = "playing"; },
     every: (fn) => { tick = fn; },
   });
@@ -134,13 +135,14 @@ test("after a restart, until a zone plays, the last zone is one paused with some
   assert.equal((await r.h.take(DEV)).body.name, "Kitchen");
 });
 
-test("the phone's zone not in Roon yet: 503, so the app asks again; no hello: 409; a bad id: 400; Roon refusing: 502", async () => {
+test("the phone's zone not in Roon yet, or the phone not known yet: 503, so the app asks again; a bad id: 400; Roon refusing: 502", async () => {
   const r = rig();
   r.play("lounge", "Blue Train");
   const phone = r.zones.phone; delete r.zones.phone;
   assert.equal((await r.h.take(DEV)).status, 503);
   r.zones.phone = phone;
-  assert.equal((await rig({ hello: false }).h.take(DEV)).status, 409);
+  assert.deepEqual(await rig({ hello: false }).h.give(DEV), { status: 503, body: { error: "Rouen doesn't know this phone yet." } },
+    "after a restart, before the phone's hello: asked again, not taken as the home zone playing");
   assert.equal((await r.h.take("nope")).status, 400);
   const refused = rig({ refuse: "ZoneNotFound" });
   refused.play("lounge", "Blue Train");
@@ -168,4 +170,43 @@ test("the settings: defaults, a change kept whole, a bad one refused with nothin
   assert.equal((await call("POST /api/settings/transfer", { in: 1 })).code, 400);
   assert.deepEqual(await call("POST /api/phone/take", { device_id: DEV }), { code: 200, body: { none: true, why: "no zone has played since Rouen started" } });
   assert.equal((await call("POST /api/phone/give", {})).code, 400);
+});
+
+test("leaving while the phone itself plays: what it plays is kept, no zone's queue replaces it", async () => {
+  const r = rig();
+  r.play("lounge", "Blue Train");
+  r.zones.lounge.state = "paused"; r.tick();
+  r.zones.phone.state = "playing"; r.zones.phone.now_playing = NP("on headphones");
+  assert.deepEqual((await r.h.take(DEV)).body, { none: true, why: "Rouen Pixel is playing" });
+  assert.ok(!r.asked.length, "nothing paused, nothing moved");
+  assert.equal(r.zones.phone.now_playing.three_line.line1, "on headphones");
+});
+
+test("a home zone grouped with the phone counts as the phone's: never the last zone, nor a choice", async () => {
+  const r = rig();
+  r.zones.lounge.display_name = "Lounge + Rouen Pixel";
+  r.zones.lounge.outputs = [{ display_name: "Lounge" }, { display_name: "Rouen Pixel" }];
+  r.play("lounge", "Blue Train");
+  assert.equal(r.h.lastZone(), null, "the grouped zone is not moved onto the phone it holds");
+  assert.deepEqual(r.h.choices(), [{ id: "kitchen", name: "Kitchen" }]);
+});
+
+test("a save that fails leaves the kept setting as it was, so the moves go by what the page is told", () => {
+  const r = rig({ failSave: true, prefs: { out: true, in: true, homeZone: "" } });
+  assert.deepEqual(r.h.setPrefs({ out: false }), { error: "Couldn't save it." });
+  assert.equal(r.h.prefs().out, true);
+  const fresh = rig({ failSave: true });
+  fresh.h.setPrefs({ in: false });
+  assert.ok(!("transferQueue" in fresh.stored), "never kept: still never kept");
+});
+
+test("a route whose move throws answers 500 with the reason, not an unanswered request", async () => {
+  const r = rig({ throws: true });
+  const routes = {};
+  mountHandover({ get() {}, post: (p, f) => { routes[p] = f; } }, r.h);
+  const got = await new Promise((resolve) => {
+    const res = { code: 200, status(c) { this.code = c; return this; }, json(b) { resolve({ code: this.code, body: b }); } };
+    routes["/api/phone/take"]({ body: { device_id: DEV } }, res);
+  });
+  assert.deepEqual(got, { code: 500, body: { error: "Roon went away" } });
 });
