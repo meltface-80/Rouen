@@ -57,6 +57,17 @@ test("the share card: Roon's review while its switch is on, none when off; the a
   assert.equal((await off.call({ title: "Kind of Blue", artist: "Miles Davis", day: "1" })).album.description, "A landmark.");
 });
 
+test("a share card whose review switch is off neither asks for Roon's review nor waits for it", async () => {
+  const asked = [];
+  const slow = rig(async (t) => { asked.push(t); await new Promise((r) => { setTimeout(r, 400); }); return tivo; }, { shareCardReview: false });
+  const t0 = Date.now();
+  await slow.call({ title: "Kind of Blue", artist: "Miles Davis", for: "card" });
+  assert.deepEqual(asked, [], "asked for a review the card throws away");
+  assert.ok(Date.now() - t0 < 300);
+  await slow.call({ title: "Kind of Blue", artist: "Miles Davis", day: "1" });
+  assert.deepEqual(asked, ["Kind of Blue"], "the album view still asks");
+});
+
 test("wired: index.js hands the extras route native mode's review, which stage 1 and its services make", () => {
   const fs = require("node:fs"), path = require("node:path");
   const src = (f) => fs.readFileSync(path.join(__dirname, "..", "..", f), "utf8");

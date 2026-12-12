@@ -116,16 +116,21 @@ function rig(o = {}) {
     { [`long ${A}AlbumBase::AlbumId`]: 2270255n }, o.legacy ? { [`${A}Review ${A}Album::Review`]: { $type: A + "Review",
       [`string ${A}Review::Text`]: "The legacy one.", [`string ${A}Review::Author`]: null } } : {});
   const calls = [];
+  /** The session the link names: the rig's own, or (swap) another made once the Album has come. @type {any} */
+  let current = null;
   const s = { graph, root: { library: { oid: 3n } },
     g: { uncertain: () => "",
-      call: async (oid, sig, args) => {
-        calls.push({ oid: String(oid), sig, args });
+      call: async (oid, sig, args, opts) => {
+        calls.push({ oid: String(oid), sig, args, opts });
         if (sig === SIG.getAlbum) {
           if (o.swap) current = Object.assign({}, s);
           if (!o.albumLate) graph.objects.set("400", { oid: 400n, typeId: 9, typeName: A + "Album", loaded: true, fields: albumFields });
           return { success: true, status: "Success", payload: new BinaryWriter().long(400n).toBuffer() };
         }
+        if (o.hold) await o.hold;
         if (o.throws) throw new Error("call timed out");
+        if (o.garbled) return { success: true, status: "Success", payload: Buffer.from([0x01]) };
+        if (o.listNever) return { success: true, status: "Success", payload: containerBytes(7000n) };
         if (o.status) return { success: false, status: o.status, payload: Buffer.alloc(0) };
         setTimeout(() => graph.pushObj(listPush(7000n, o.blobs || [["Rovi-albums", "en", "A [[0a|Miles Davis]] landmark.", "Thom Jurek", "https://www.allmusic.com/x"],
           ["Wikipedia", "en", "Kind of Blue is an album.", null, null]]), true, 3), 5);
@@ -134,11 +139,13 @@ function rig(o = {}) {
   const known = new Map([["226343", { oid: "226343", title: "Kind of Blue", artist: "Miles Davis" }]]);
   let turns = 0;
   // swap: the connection is made anew once the Album has come (another session object, as a reconnect gives).
-  let current = s;
-  const review = createReview({ link: o.noLink ? null : { session: () => current }, inTurn: (fn) => { turns++; return fn(); }, known: () => known,
-    off: () => o.off || null, on: () => !o.off, keyOf: (t, a) => `${t}||${a}`.toLowerCase(), log: () => {},
-    albumMs: 60, idMs: 60, answerMs: 300 });
-  return { review, calls, graph, ext, turns: () => turns };
+  current = s;
+  const lines = [];
+  const turn = o.inTurn || ((fn) => fn());
+  const review = createReview({ link: o.noLink ? null : { session: () => current }, inTurn: (fn) => { turns++; return turn(fn); }, known: () => known,
+    off: () => o.off || null, on: () => !o.off, keyOf: (t, a) => `${t}||${a}`.toLowerCase(), log: (l) => lines.push(l),
+    albumMs: 60, answerMs: o.answerMs ?? 300, idMs: 5000 });
+  return { review, calls, graph, ext, turns: () => turns, lines };
 }
 
 test("read: the Album, then the review asked as Roon's page asks it; TiVo's words, whose they are; the list released", async () => {
@@ -208,4 +215,46 @@ test("the album view's credit: the author and the source, as Roon has them", () 
   assert.equal(reviewCredit({ author: "Thom Jurek", source: "TiVo" }), "Thom Jurek · TiVo");
   assert.equal(reviewCredit({ author: null, source: "Wikipedia" }), "Wikipedia");
   assert.equal(reviewCredit({ author: null, source: null }), "Roon", "the legacy review, whose words Roon doesn't say");
+});
+
+test("the review goes out as a quiet call with its own limit, in the turn, its answer waited for after the turn is let go", async () => {
+  const { createTurns } = require("../../lib/roon-direct/turns");
+  const inTurn = createTurns();
+  let open;
+  const hold = new Promise((r) => { open = r; });
+  const r = rig({ inTurn, hold });
+  const reading = r.review.read("Kind of Blue", "Miles Davis");
+  await new Promise((res) => { setTimeout(res, 20); });
+  assert.deepEqual(r.calls.map((c) => c.opts), [undefined, { timeoutMs: 30000, quiet: true }], "GetAlbum as every call; the review quiet, 30 s");
+  let other = false;
+  await inTurn(async () => { other = true; });
+  assert.equal(other, true, "another read took its turn while the review's answer was awaited");
+  open();
+  assert.equal((await reading).review.source, "TiVo");
+});
+
+test("an album Roon hasn't identified is answered at once: its id comes with the Album, never later", async () => {
+  const t0 = Date.now();
+  const got = await rig({ noExt: true }).review.read("Kind of Blue", "Miles Davis");
+  assert.deepEqual(got, { read: true, review: null });
+  assert.ok(Date.now() - t0 < 1000, "waited for an id the Album didn't carry");
+});
+
+test("an answer that doesn't read is logged and no review for now, never a rejection; a list that never comes is let go", async () => {
+  const g = rig({ garbled: true });
+  const got = await g.review.read("Kind of Blue", "Miles Davis");
+  assert.deepEqual(got, { read: false, why: "Your server's answer couldn't be read." });
+  assert.match(g.lines.join("\n"), /couldn't be read: /);
+  const never = rig({ listNever: true, answerMs: 30 });
+  const released = [];
+  const rel = never.graph.release.bind(never.graph);
+  never.graph.release = (ref) => { released.push(String(ref)); return rel(ref); };
+  assert.deepEqual(await never.review.read("Kind of Blue", "Miles Davis"), { read: false, wait: true, why: "Your server's review hadn't arrived." });
+  assert.deepEqual(released, ["7000"], "the list let go though it never came");
+});
+
+test("plainText: addresses with brackets, a bare [[id]], an opening bracket Roon left unclosed", () => {
+  assert.equal(plainText("See [Kind of Blue](https://en.wikipedia.org/wiki/Kind_of_Blue_(album)) and ![c](https://x/File:X_(1959).jpg) end."),
+    "See Kind of Blue and end.");
+  assert.equal(plainText("at [Columbia with [John Coltrane](4567) on tenor. [[12]] and [[3|Miles]]."), "at Columbia with John Coltrane on tenor. and Miles.");
 });

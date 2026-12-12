@@ -2748,14 +2748,24 @@ proxy writes them: the optional Sooid (its length and bytes, or -1), the id as a
 list length-prefixed (its byte length, the count, each string), byte for byte as `RemotingUtils` does.
 
 **Built (2.0.9, `lib/roon-direct/review.js`).** When an album's page asks for its extras, `GetAlbum` (proven) for the
-album's `ExternalAlbumId` and `AlbumId`, then `GetLocalizedEntityText` with those, both in the connection's turn and
-waited for outside it. The review is TiVo's text, else the English Wikipedia's, else the legacy `Album.Review`; none
-when Roon has none (NotFound) or the album has no `ExternalAlbumId` (Roon hasn't identified it). Roon's link marks
-(`[[id|words]]`, `[words](id)`) keep their words and pictures are left out: Rouen opens none of them. Its credit is the
-author and the source as Roon's settings name it ("Thom Jurek · TiVo"); there is no link under it. A review read (or
-none) is kept per connection; a refusal or a call unanswered is not, so the next open asks again. The extras answer
-waits up to 6 seconds for it; a slower one is kept for the next open. The `DataList` the answer named is released
-once read (roon-native.md §12). Read only, as `GetAlbum`.
+album's `ExternalAlbumId` and `AlbumId`, sent and answered in the connection's turn; then `GetLocalizedEntityText` with
+those, sent in the turn and its answer waited for outside it. The server answers it only once Roon's cloud metadata
+service has (`LibraryApi.GetLocalizedEntityText` awaits `MetadataTextProxy.GetEntityTextBlobs`), so it is the one
+**quiet** call (`methods.js` `QUIET`, `remoting.js`): its own limit of 30 seconds, and left unanswered it marks nothing
+uncertain, so a slow cloud never resets native mode's connection or holds another read up; its late answer is dropped.
+Any other call keeps the connection's 10 seconds and its rule. The `ExternalAlbumId` is read from the Album as it
+arrives, once: the server writes it whenever the album has one and sends the Album fully loaded (`Album_Adapter`,
+`_CompleteGetAlbumOnMutator`), so none there is Roon not having identified the album, answered at once.
+
+The review is TiVo's text, else the English Wikipedia's, else the legacy `Album.Review`; none when Roon has none
+(NotFound) or the album has no `ExternalAlbumId`. Roon's link marks (`[[id|words]]`, `[words](id)`, an address with
+brackets in it) keep their words, `[[id]]` and pictures are left out, and an opening bracket Roon left unclosed (an
+address it couldn't resolve) is dropped: Rouen opens none of them. Its credit is the author and the source as Roon's
+settings name it ("Thom Jurek · TiVo"); there is no link under it. A review read (or none) is kept per connection; a
+refusal, a call unanswered, or an answer that doesn't read (logged) is not, so the next open asks again. The extras
+answer waits up to 6 seconds for it; a slower one is kept for the next open. A share card whose review switch is off
+neither asks nor waits. The `DataList` the answer named is released once waited for, come or not (roon-native.md §12).
+Read only, as `GetAlbum`. The wall display's album card does not ask for it (it reads the album's other facts alone).
 
 **What is proven and what is not.** Proven here: the method's string and argument bytes against Roon's own client
 code, and the answer read by objects.js's own reader from bytes laid out as Roon's type directory declares them
