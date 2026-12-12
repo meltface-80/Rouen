@@ -2701,9 +2701,13 @@ review member came in what was read. That read took the Album as it first came. 
 members the server *declares* for `Album` (a type declaration names every member, pushed or not, `objects.js`), and the
 pushes of the Album that follow while it loads.
 
-**The probe** (`lib/roon-direct/review-probe.js`, `GET /api/debug/roon-review?run=1&title=…&artist=…`; without
-`run=1` it says what a run does and asks nothing). The album is named, by title and artist (by title alone when only
-one album of the library has it). It calls nothing new: `GetAlbum`, proven (§16.6) and in use (`versions.js`), once.
+**The probe** (`lib/roon-direct/review-probe.js`, `GET /api/debug/roon-review?run=1&title=…&artist=…`). The album is
+named, by title and artist (by title alone when only one album of the library has it). **Its album list** (the owner,
+2026-12-12: there was no way to know how Roon lays a title and artist out): without `run=1`, the albums of the
+library as the server named them, each with the link that runs the probe on it — forty spread evenly through the
+library in title order, or with `&find=…` those whose title and artist hold every word (accents and case aside),
+the first forty in title order. A page for a browser (a search box, each album a link), JSON with `&format=json`.
+The list asks the server nothing: it is the connection's library read. It calls nothing new: `GetAlbum`, proven (§16.6) and in use (`versions.js`), once.
 1. The types the connection has declared, before the call: `Album`'s, `AlbumLite`'s, `Performer`'s and `AlbumEditInfo`'s
    every member by name and property type; and any type or member whose name speaks of a review, a description, notes, a
    biography, a summary or a rating.
