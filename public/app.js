@@ -6089,39 +6089,9 @@
     selectedZoneId = newZoneId;
     localStorage.setItem("rra-zone", selectedZoneId);
 
-    if (!prevZoneId || !newZoneId || prevZoneId === newZoneId) return;
-
-    let playing = false;
-    try {
-      const r = await fetch(`/api/album/now-playing?zone=${encodeURIComponent(prevZoneId)}`, { cache: "no-store" });
-      if (r.ok) {
-        const j = await r.json();
-        playing = !!(j && j.album && j.album.title);
-      }
-    } catch (e) { /* treat as nothing playing */ }
-    if (!playing) return;
-
-    const nameOf = (id, fb) => (zones.find(z => z.zone_id === id) || {}).display_name || fb;
-    const move = await confirmDialog(
-      `Move what's playing in ${nameOf(prevZoneId, "the other zone")} to ${nameOf(newZoneId, "this zone")}?`
-    );
-    if (!move) return;
-
-    try {
-      const r = await fetch("/api/transfer-zone", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ from_zone: prevZoneId, to_zone: newZoneId })
-      });
-      if (!r.ok) {
-        const j = await r.json().catch(() => ({}));
-        const msg = (j.error || "").toString();
-        if (msg && !/no.*(queue|playing|track)/i.test(msg)) console.warn("[zone transfer]", msg);
-      }
-      loadZones();
-    } catch (e) {
-      console.warn("[zone transfer] network error", e);
-    }
+    // Bringing the music along, if the zone left is playing: zone-move.js (dev/design/queue-transfer.md §1).
+    window.RouenZoneMove.offer({ from: prevZoneId, to: newZoneId, zones, confirm: confirmDialog, toast: showToast,
+      done: loadZones });
   });
 
   // ----- Device picker (now-playing screen) -----

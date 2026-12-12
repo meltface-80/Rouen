@@ -6,6 +6,20 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.9-t9] — 2026-12-12
+
+### Changed
+
+- **Moving the music to another zone says where it went**, as Mandarin does. When you choose another zone while the
+  one you left is playing and answer Yes to "Move what's playing…?", Rouen says "Moved to Kitchen", or why not: the
+  server's reason, "Couldn't move the music", or "Couldn't reach the server to move the music".
+
+### Fixed
+
+- A refused move was silent: it went only to the browser's console, and a reason about an empty queue was not even
+  written there. The class of error is a failure with nowhere to show. The zone move's browser test now covers each
+  answer.
+
 ## [2.0.9-t8] — 2026-12-12
 
 ### Changed
