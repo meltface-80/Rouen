@@ -6,6 +6,25 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.9-t14] — 2026-12-12
+
+### Fixed
+
+- **Smart Picks showed blank covers for albums whose album view had one** (`dev/design/smart-picks.md` §11). Your
+  screenshot showed two kinds:
+  - **The Charlatans, in your library.** The card drew only the pick's outside picture and never the library's own
+    cover. Now the library's cover comes first, as Listen later's tiles already did.
+  - **Biosphere's Dropsonde, found through Roon.** Its cover was asked only of Deezer, which had none it was sure of.
+    Now Rouen asks Roon's search first, the same search the album view opens with, so the card shows the cover the
+    album view shows; Deezer is asked only when Roon has none. Picks already made today get it at the next build.
+
+  The class of error: a screen given two ways to a picture, and drawing only one. The gate added: a DOM test of the
+  card's cover for each kind of pick, and a static test that index.js and app.js are wired to it.
+
+  The card and Home's row of picks now live in `public/smart-picks-card.js`. That file loads as the page starts, and
+  the picks could arrive before it had run, leaving the row empty. The full DOM run caught this before it shipped. Both
+  Smart Picks screens now wait for the file. A DOM test holds the file back and checks that every pick still shows.
+
 ## [2.0.9-t13] — 2026-12-12
 
 ### New

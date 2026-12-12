@@ -46,6 +46,7 @@ const { mountAway } = require("./lib/tailscale/mount");
 const { parseFilter } = require("./lib/filter-params");
 const { mountBrowseDebug } = require("./lib/debug-browse-routes");
 const { mountRoonDirectProbe, mountRoonDirect } = require("./lib/roon-direct/route");
+const { mountSearchExternal } = require("./lib/routes/search-external");
 const { mountIndexStatus } = require("./lib/routes/index-status");
 const { createChoices } = require("./lib/choices");
 const { updateNotice, updateLayout } = require("./lib/update-status");
@@ -10444,6 +10445,9 @@ const pickAlbums = createPickAlbums({
   tidal: { ready: tidalReady, artists: (name) => tidalWithToken((t, cc) => tidal.searchArtists(t, cc, name, 5)),
     albums: async (id) => { const page = await tidalWithToken((t, cc) => tidal.getArtistAlbums(t, cc, id, 20, 0)); return normalizeTidalAlbums((page && page.items) || [], new Set()); } },
   deezer: (path) => deezerJson(path),
+  // The cover a pick Roon found is given: the official search's, the one its album view opens with (2.0.9-t14), on a
+  // browse session of its own so a build never moves the screens' own.
+  roonCover: async (title, artist) => { const f = await findAlbumViaSearch("smart-picks-cover", title, artist, null); return (f && f.item && f.item.image_key) || null; },
   libraryAdd: () => libraryAdd, asRoonOf: (p, fn) => profiles.asRoonOf(p, fn),
   signedIn: (service) => (service === "qobuz" ? qobuzReady() : tidalReady()), favourite: (service, id) => serviceFavourites.set(service, id, true),
   rateLimited: smartRateLimited, log: (line) => console.log(line), error: (line) => console.error(line),
@@ -12028,31 +12032,8 @@ app.get("/api/search", async (req, res) => {
   }
 });
 
-// Global search, external source — Pitchfork's cached review lists (Rouen's own
-// Qobuz and TIDAL catalogue sections went in v1.9.72-t77). Fired by the Home
-// search box AFTER the instant library results, on its own longer debounce
-// (the scrape is rate-limit-sensitive; the library one is a local index scan).
-// Blocked / failed → [], never an error for the route. Deliberately NO `core`
-// gate — Pitchfork does not need Roon.
-// Deadline: the HTTP calls carry their own timeouts, but a multi-page scrape at
-// 1 req/s can stack — it must not hold the search response. The underlying
-// work keeps running and lands in its cache.
-function withDeadline(promise, ms) {
-  return Promise.race([
-    promise,
-    new Promise((_, reject) => setTimeout(() => reject(new Error("source deadline")), ms))
-  ]);
-}
-
-app.get("/api/search/external", async (req, res) => {
-  const q = String(req.query.q || "").trim();
-  const LIM = 6;
-  const DEADLINE_MS = 10000;
-  if (!q) return res.json({ query: q, pitchfork: [] });
-  const pf = await withDeadline(pitchforkListing.searchPitchforkReviews(q, LIM), DEADLINE_MS)
-    .catch(() => [] /* blocked / slow — section simply absent; retries next search */);
-  res.json({ query: q, pitchfork: pf });
-});
+// Global search's external source, Pitchfork's review lists: lib/routes/search-external.js (moved out in 2.0.9-t14).
+mountSearchExternal(app, { pitchfork: () => pitchforkListing });
 
 // Force a rebuild (e.g. after importing music). Returns when done.
 app.post("/api/reindex", async (req, res) => {

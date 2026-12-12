@@ -45,7 +45,9 @@ test("the server: no file registers or names Rouen's own Qobuz/TIDAL catalogue r
 });
 
 test("the server: global search's external route answers Pitchfork only", () => {
-  const src = read("index.js");
+  // In lib/routes/search-external.js since 2.0.9-t14 (moved out of index.js unchanged), mounted by index.js.
+  assert.match(read("index.js"), /\nmountSearchExternal\(app, \{ pitchfork: \(\) => pitchforkListing \}\);/, "index.js doesn't mount the external search");
+  const src = read("lib/routes/search-external.js");
   const at = src.indexOf('app.get("/api/search/external"');
   assert.ok(at > 0, "the external search route is gone (Pitchfork's part of it stays)");
   const body = src.slice(at, src.indexOf("\n});", at));

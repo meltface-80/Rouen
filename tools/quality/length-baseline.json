@@ -1,10 +1,10 @@
 {
-  "index.js": 13651,
+  "index.js": 13632,
   "lib/hqp/dacs.js": 711,
   "lib/hqp/fake.js": 519,
   "lib/hqp/instance.js": 823,
   "lib/hqp/service.js": 691,
-  "public/app.js": 13375,
+  "public/app.js": 13215,
   "public/display.js": 750,
   "public/index.html": 672,
   "public/sharecard.js": 619,
