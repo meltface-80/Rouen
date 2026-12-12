@@ -99,6 +99,7 @@ const { mountReleaseDebug } = require("./lib/routes/release-debug");
 const { mountDatesDebug } = require("./lib/routes/debug-dates");
 const { withholdDebug } = require("./lib/roon-direct/withhold");
 const { httpJson, httpText, setHttpObserver } = require("./lib/http");
+const { createBandcampLabel } = require("./lib/labels/bandcamp");
 // What each album extras answer waited on (v2.0.3-t5): every outside request is told to it, and kept only when it
 // was made for an extras answer.
 const shareTrace = require("./lib/share-trace").createShareTrace({ log: (line) => console.log(line) });
@@ -2953,6 +2954,8 @@ function canonicalLabelGroupKey(labelName) {
 
 // The scan's iTunes, TheAudioDB and MusicBrainz lookups (lib/labels/lookups.js, 2.0.9-t28): a failed request is
 // thrown, not null, so it is never remembered as a miss (dev/design/labels.md §7).
+// Bandcamp's label and year for the label scan (lib/labels/bandcamp.js, moved out in 2.0.9).
+const fetchLabelFromBandcamp = createBandcampLabel({ httpText, userAgent: BROWSER_UA, normalize });
 const { itunesBatchWait, fetchLabelFromiTunes, fetchLabelFromMusicBrainz, fetchLabelFromTheAudioDB } = createLabelLookups({
   http: httpJson, userAgent: MB_USER_AGENT, normalize, isLikelyNotALabel, rememberScanYear, mbWait, mbQuote, debug: DEBUG });
 
@@ -4406,27 +4409,6 @@ function slugifyForPitchfork(s) {
     .replace(/^-+|-+$/g, "");       // trim hyphens
 }
 
-// Fetch label and release year from a Bandcamp album page URL.
-// Parses all JSON-LD blocks embedded in the page and picks the MusicAlbum entry.
-// Returns { label, year } or null on any failure.
-async function fetchLabelFromBandcamp(url, albumArtist) {
-  const html = await httpText(url, { "User-Agent": BROWSER_UA, "Accept-Language": "en-US,en;q=0.9" }, 10000);
-  const re = /<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
-  let m, albumData = null;
-  while ((m = re.exec(html)) !== null) {
-    try {
-      const obj = JSON.parse(m[1]);
-      if (obj["@type"] === "MusicAlbum") { albumData = obj; break; }
-    } catch (e) { /* JSON.parse failure on one block is safe — the while loop continues to the next block */ }
-  }
-  if (!albumData) return null;
-  const publisher = albumData.publisher && albumData.publisher.name ? albumData.publisher.name.trim() : null;
-  // Discard self-released: publisher matches the album artist
-  const label = publisher && normalize(publisher) !== normalize(albumArtist || "") ? publisher : null;
-  const yearMatch = String(albumData.datePublished || "").match(/\b(19|20)\d{2}\b/);
-  const year = yearMatch ? yearMatch[0] : null;
-  return { label, year };
-}
 async function qobuzWait() {
   const elapsed = Date.now() - qobuzLastReq;
   if (elapsed < 700) await new Promise(r => setTimeout(r, 700 - elapsed));
@@ -12128,7 +12110,9 @@ mountAlbumExtras(app, { normalize, lookUpAlbumDay, fetchAlbumYear, fetchAlbumBio
   albumReleaseOf, labelOf: labelRule.labelOf, TYPE_NAMES, ALBUM_PAGE_DAY_WAIT_MS, loadPersistedSettings, enabledServices,
   enabledReviews, shareLinks, trace: shareTrace,
   // the share card's chips (2.0.9-t7, dev/design/share-card-genres.md): only an album findSharedAlbum is sure of
-  cardGenresOf: (t, a) => { const al = findSharedAlbum(t, a); return al ? albumGenresBest(al) : []; } });
+  cardGenresOf: (t, a) => { const al = findSharedAlbum(t, a); return al ? albumGenresBest(al) : []; },
+  // Roon's own review (native-remote.md §16.8, lib/roon-direct/review.js): none while native mode is off.
+  roonReview: (t, a) => (roonDirect.active() ? roonDirect.review.read(t, a) : null) });
 
 // ---------------------------------------------------------------------------
 // Wall display (/display) — a Roon-style always-on screen that rotates

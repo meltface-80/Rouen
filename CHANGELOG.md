@@ -24,9 +24,12 @@ scroll as rows. Everything since v2.0.8.
 - **Genres and the review on the share card**, each with its own switch.
 - **Show greeting and Show album of the day** switches for Home.
 - **The Android back button goes back in Rouen.**
-- **A read of where Roon keeps an album's review**, run by hand (nothing is changed), so the album view can show Roon's
-  own review next. `/api/debug/roon-review` lists your albums exactly as Roon names them, with a search box; tap one
-  to run the read on it.
+- **Roon's own album review on the album view**, the share card and the Shelf (native mode): TiVo's review where Roon
+  has one, else the English Wikipedia's article, credited to its author and source as Roon has them. Rouen asks your
+  Roon server for it exactly as Roon's own app does (`GetLocalizedEntityText`, found in Roon Server 2.75's own code).
+  An album Roon has no review for shows none.
+- **A read of where Roon keeps an album's review**, run by hand (nothing is changed). `/api/debug/roon-review` lists
+  your albums exactly as Roon names them, with a search box; tap one to run the read on it.
 
 ### Changed
 

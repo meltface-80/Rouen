@@ -2689,7 +2689,7 @@ signal path on Now playing is designed from it in `signal-path.md` (v2.0.3-t15).
 versions of The Dark Side of the Moon (two the read before) while Roon still had the album `IsLoading`: the Versions tab
 takes streaming copies as they come, never as all there are.
 
-### 16.8 Roon's album review: the review probe (2.0.9), read only, run by hand
+### 16.8 Roon's album review: the probe, then Roon's own read (2.0.9), read only
 
 **Why.** The owner, 2026-12-12, before 2.0.9 is marked Latest: album reviews had gone from the album view on the web page
 and in the app. The cause was outside Rouen: Qobuz's website began refusing Rouen's page read (HTTP 403). A first
@@ -2726,12 +2726,43 @@ The list asks the server nothing: it is the connection's library read. It calls 
 Nothing is sent while the graph has too little room (`find.js` `noRoom`) or after a call went unanswered. Its watch on
 the graph is let go when the run ends, however it ends.
 
-**What follows** depends on the owner's run, and is designed here from it before it is built. If the review is a member
-of the Album (or of an object it names): it is read from the Album that `versions.js` already asks for when an album's
-page opens, and `/api/album/extras` gives it, in full and credited as Roon credits it — Roon's review and nothing
-else, none when Roon has none. If the probe shows no review in the Album at all, the
-next step is a new method (Roon's own app reads it somewhere): a spec change, found and proven read-only on the owner's
-server first (`roon-native.md`), never guessed.
+**What follows: Roon's own read, found in Roon's code** (the owner, 2026-12-12: "No more probes", then "Look at reverse
+code work and find a way that works. Test it your end. Not with more builds"). The probe never returned a review: its
+run waited behind other reads, and the Album carries none (an UPDATEOBJ sends only the members that are not at their
+default, so a member a later push leaves out is back at it; `IsLoading` read as still true was that). Roon Server 2.75
+(build 1727), downloaded from Roon's own site and decompiled here, shows where Roon's own app reads it. Its mobile album
+page (`Roon.Broker.Mobile/AlbumPage.cs`) asks:
+
+    Library::GetLocalizedEntityText(Sooid? album.ExternalAlbumId, long album.AlbumId, "review", IList<string> sources)
+
+and shows, for each source in the order asked, the first text whose `Source` and `Language` match it; and, beside it,
+the Album's own `Review { Text, Author }` when the server sends one (the legacy review). The server
+(`Roon.Broker.Music/LibraryApi.cs`) answers InvalidArgument for no Sooid, asks Roon's metadata service for the texts of
+that id, and answers NotFound when there are none; an id of -1 is taken from the Sooid. Its answer is a
+`LocalizedDescriptionContainer` (a value: `Blobs`, a `DataList<LocalizedDescriptionText>` by reference;
+`Images`, length-prefixed; `SelectedBlob`), each text `{ Source, Language, Text, Author, SourceUrl }`. The sources are
+"source:language" from the server's `contentsources.json`: `Rovi-albums:en` ("TiVo album reviews"), then
+`Wikipedia:en`. The method's string is the one `Roon.Broker.Api.Remote.dll` names it by (the same file names
+`GetAlbum(AlbumBase)` exactly as Rouen has run it since §16.6), and its arguments are written as Roon's own client
+proxy writes them: the optional Sooid (its length and bytes, or -1), the id as a long, the type as a string, then the
+list length-prefixed (its byte length, the count, each string), byte for byte as `RemotingUtils` does.
+
+**Built (2.0.9, `lib/roon-direct/review.js`).** When an album's page asks for its extras, `GetAlbum` (proven) for the
+album's `ExternalAlbumId` and `AlbumId`, then `GetLocalizedEntityText` with those, both in the connection's turn and
+waited for outside it. The review is TiVo's text, else the English Wikipedia's, else the legacy `Album.Review`; none
+when Roon has none (NotFound) or the album has no `ExternalAlbumId` (Roon hasn't identified it). Roon's link marks
+(`[[id|words]]`, `[words](id)`) keep their words and pictures are left out: Rouen opens none of them. Its credit is the
+author and the source as Roon's settings name it ("Thom Jurek · TiVo"); there is no link under it. A review read (or
+none) is kept per connection; a refusal or a call unanswered is not, so the next open asks again. The extras answer
+waits up to 6 seconds for it; a slower one is kept for the next open. The `DataList` the answer named is released
+once read (roon-native.md §12). Read only, as `GetAlbum`.
+
+**What is proven and what is not.** Proven here: the method's string and argument bytes against Roon's own client
+code, and the answer read by objects.js's own reader from bytes laid out as Roon's type directory declares them
+(`test/unit/roon-direct-review.test.js`). Not proven until the owner opens an album: that the owner's server answers
+it as its code says, which only a real server signed in to Roon's metadata service can. It cannot write anything, and
+an answer it cannot read is a review not shown, as before. This replaces the plan above to prove a new method on the
+owner's server with a probe first: the owner asked for no more probes, and the method is Roon's own app's.
 
 ## 17. Native only — the official API gone, and no switch (the owner, 2026-10-28)
 
