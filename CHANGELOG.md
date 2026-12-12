@@ -6,6 +6,18 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.9-t7] — 2026-12-11
+
+### New
+
+- **Genres on the share card**: up to three of the album's genres, as chips under the artist beside the cover, as
+  MusicD-LMS-Remote's card has them. Roon's own genres are used where Rouen reads them from your Core, otherwise the
+  ones gathered through Roon's extension API. An album Rouen cannot be sure of gets none. The card grows only when the
+  title, artist and chips together are taller than the cover.
+- **Review on the share card**, a switch in Settings → Share Card, on by default. Off, the card is drawn without the
+  review; the score, the date and the links stay, and the album screen keeps its review. Shared by every device and
+  carried in backups.
+
 ## [2.0.9-t6] — 2026-12-11
 
 ### New

@@ -34,6 +34,7 @@ const { createReleaseLookup } = require("./lib/release-lookup");
 const { createRoonReleases } = require("./lib/roon-releases");
 const { mountDisplaySettings } = require("./lib/routes/display-settings");
 const { mountLabelOfTheWeek } = require("./lib/routes/label-of-the-week");
+const { classifyPopRock } = require("./lib/genre-groups");
 const { mountSmartPicksSettings } = require("./lib/routes/smart-picks-settings");
 const { mountApiKeys } = require("./lib/routes/api-keys");
 const { createArtistLibraryAlbums, mountArtistAlbums } = require("./lib/routes/artist-albums");
@@ -7074,6 +7075,8 @@ const LIB_SORTS = new Set(libSortIds());
 function albumGenresOf(al) {
   return albumGenreCache.get(al.nTitle + "||" + al.nArtist) || [];
 }
+// Roon's own genres for it where native mode read them, else the harvested ones (Audio Time Machine, the share card).
+const albumGenresBest = (al) => (al.roon && al.roon.genres && al.roon.genres.length ? al.roon.genres : albumGenresOf(al));
 // Album → what its local file is, or null when there is no local file.
 //
 // Same shape as albumSource: a snapshot record carries its identity keys
@@ -7960,41 +7963,8 @@ app.get("/api/home/genre-groups", async (req, res) => {
       const parentTitle = parentItem.title.trim();
       await browse({ hierarchy: "genres", item_key: parentItem.item_key, multi_session_key: sessionKey });
       const lvl = await loadLevel(sessionKey, "genres", 1000);
-      // Curated classification of Roon's (AllMusic/Rovi) "Pop/Rock" sub-genre
-      // names. The trap that caused Carole King, Madonna, James Taylor and Duran
-      // Duran to show under Rock/Metal: the word "rock" appears in many SOFT/POP
-      // styles ("Soft Rock", "Contemporary Pop/Rock", "Adult Alternative
-      // Pop/Rock", "Folk-Rock"), so a bare /rock/ test mis-routed them. The rules,
-      // in priority order:
-      //   1. Generic catch-alls ("Pop/Rock", "Rock") every album carries → skip.
-      //   2. Anything with the literal word "pop" → Pop (Contemporary Pop/Rock,
-      //      Indie Pop, Dance-Pop, AM Pop, Power Pop, Pop-Punk, …).
-      //   3. Soft styles with no "pop" (Soft Rock, Folk-Rock, Adult Contemporary,
-      //      Singer/Songwriter, Easy Listening, New Age) → excluded (too soft to
-      //      feature, and never Rock/Metal).
-      //   4. Genuinely hard, guitar-driven styles → Rock/Metal (strict list).
-      //   5. Remaining pop-family styles (Dance, Disco, Synth, New Wave, Soul,
-      //      R&B, Funk, Motown) → Pop.
-      //   6. Anything else → excluded.
-      const CATCHALL_RE = /^(pop\s*\/\s*rock|rock)$/i;
-      const SOFT_RE = /\b(soft\s*rock|folk[\s-]?rock|country[\s-]?rock|adult\s*contemporary|adult\s*alternative|easy\s*listening|singer[\s\/-]*songwriter|new\s*age|lounge|mood\s*music|smooth\s*jazz|yacht\s*rock)\b/i;
-      const HARD_RE = /\b(metal|metalcore|deathcore|grindcore|djent|thrash|sludge|doom|nu[\s-]?metal|power\s*metal|black\s*metal|death\s*metal|speed\s*metal|hair\s*metal|hard\s*rock|album\s*rock|arena\s*rock|classic\s*rock|heartland\s*rock|roots\s*rock|blues[\s-]?rock|southern\s*rock|stoner|space\s*rock|noise\s*rock|math\s*rock|post[\s-]?rock|prog|art\s*rock|krautrock|psychedelic|psychedelia|britpop|grunge|post[\s-]?grunge|punk|hardcore|emo|shoegaze|indie\s*rock|\bindie\b|alternative\s*rock|alternative\/indie|college\s*rock|garage|rockabilly|surf|glam|goth|industrial|ska|rap[\s-]?rock|rap[\s-]?metal|jam\s*band|rock\s*&\s*roll|rock\s*and\s*roll)\b/i;
-      const POPFAM_RE = /\b(pop|dance|disco|synth|new\s*wave|new\s*romantic|electropop|r&b|rhythm\s*&\s*blues|soul|motown|funk|boy\s*band|teen|bubblegum|quiet\s*storm|urban)\b/i;
-      const pop = [], rockmetal = [];
-      for (const it of lvl.items) {
-        const title = (it.title || "").trim();
-        if (!title || it.hint === "header") continue;
-        if (/^albums$/i.test(title)) continue;          // the "Albums" child, not a sub-genre
-        if (CATCHALL_RE.test(title)) continue;          // generic catch-all, not a real style
-        const entry = { title, count: parseAlbumCount(it.subtitle) || 0 };
-        if (/\bpop\b/i.test(title)) pop.push(entry);    // anything "…Pop…" is pop
-        else if (SOFT_RE.test(title)) { /* soft, no "pop" → excluded (never Rock/Metal) */ }
-        else if (HARD_RE.test(title)) rockmetal.push(entry);
-        else if (POPFAM_RE.test(title)) pop.push(entry);
-        // else: excluded (unclassifiable)
-      }
-      const byCount = (a, b) => (b.count || 0) - (a.count || 0);
-      pop.sort(byCount); rockmetal.sort(byCount);
+      // The Pop/Rock sub-genres sorted into Pop and Rock/Metal: lib/genre-groups.js (moved out unchanged in 2.0.9-t7).
+      const { pop, rockmetal } = classifyPopRock(lvl.items, parseAlbumCount);
       return { parent: parentTitle, pop, rockmetal };
     }));
     res.json(data);
@@ -12714,7 +12684,9 @@ app.post("/api/radio", (req, res) => {
 mountAlbumExtras(app, { normalize, lookUpAlbumDay, fetchAlbumYear, fetchAlbumBios, notePageYear, storedReleaseDate,
   roonYearOf: (k) => (albumYearSource.get(k) === "roon" && albumYearCache.get(k)) || null,
   albumReleaseOf, labelDiskCache, TYPE_NAMES, ALBUM_PAGE_DAY_WAIT_MS, loadPersistedSettings, enabledServices,
-  enabledReviews, shareLinks, trace: shareTrace });
+  enabledReviews, shareLinks, trace: shareTrace,
+  // the share card's chips (2.0.9-t7, dev/design/share-card-genres.md): only an album findSharedAlbum is sure of
+  cardGenresOf: (t, a) => { const al = findSharedAlbum(t, a); return al ? albumGenresBest(al) : []; } });
 
 // ---------------------------------------------------------------------------
 // Wall display (/display) — a Roon-style always-on screen that rotates
@@ -13698,7 +13670,7 @@ app.get("/api/pick-unheard", async (req, res) => {
 mountShortcuts(app, { core: () => core, zones: () => zones, pickRandomAlbums, pickUnheardAlbum, openAlbumByOffset });
 // Audio Time Machine (dev/design/time-machine.md): its tiles' picks from the albums' stored release dates and the plays.
 mountTimeMachine(app, { core: () => core, albums: () => albumIndex.albums, dateOf: (al) => storedReleaseDate(albumYearKey(al)),
-  genresOf: (al) => (al.roon && al.roon.genres && al.roon.genres.length ? al.roon.genres : albumGenresOf(al)), listenKey, today: () => aotd.dayKey(),
+  genresOf: albumGenresBest, listenKey, today: () => aotd.dayKey(),
   settings: loadPersistedSettings, save: savePersistedSettings, playsAround: (w, who) => listening.playsAround(w, who),
   firstPlay: (who) => listening.firstPlay(who), who: () => profiles.viewer() });
 
