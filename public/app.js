@@ -1377,185 +1377,23 @@
   // with itself: the day the picks are BUILT for is the server's, so the
   // server's midnight is exactly when the row can change.)
 
-  function smartPickAddLabel(added) { return added ? "✓ Added" : "＋ Add"; }
-
-  // "Not for me" — permanent, and only ever from an explicit tap. Silence is
-  // never treated as rejection: the whole premise is albums the user would not
-  // otherwise reach for, so a pick they simply ignored has to be allowed back.
-  async function blockSmartPick(pick, card) {
-    try {
-      const r = await fetch("/api/smart-picks/block", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ artist: pick.artist })
-      });
-      const j = await r.json();
-      if (j && j.ok) {
-        if (card && card.parentNode) card.parentNode.removeChild(card);
-        showToast("Won't suggest " + pick.artist + " again", "ok");
-      } else {
-        showToast((j && j.error) || "Couldn't save that", "error");
-      }
-    } catch (e) {
-      showToast("Failed: " + e.message, "error");
-    }
-  }
-
   // The Play / waiting / Add button, shared by a Smart Pick and a Listen later entry:
   // public/album-actions.js (moved out in v1.9.41, when Add became an add to the library itself).
   function pickPrimaryButton(item, title, artist, addLabel) { return window.RouenLibraryAdd.pickButton(item, title, artist, addLabel); }
 
-  function smartPickLaterLabel(on) { return on ? "✓ Listen later" : "＋ Listen later"; }
-  function smartPickLaterButton(pick) {
-    let on = !!pick.later;
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "pick-block pick-later";
-    const paint = () => {
-      btn.textContent = smartPickLaterLabel(on);
-      btn.classList.toggle("is-on", on);
-      btn.setAttribute("aria-pressed", String(on));
-    };
-    paint();
-    btn.addEventListener("click", async () => {
-      btn.disabled = true;
-      const got = await setListenLater({
-        title: pick.album || "", artist: pick.artist || "",
-        service: pick.service || "", album_id: pick.album_id || "",
-        image: pick.image || "", source: "picks"
-      }, !on);
-      btn.disabled = false;
-      if (got === null) return;   // not saved — already reported
-      on = got;
-      paint();
-      showToast(on ? "Put aside in Listen later" : "Taken off Listen later", "ok");
-    });
-    return btn;
+  // A Smart Pick's card, on Home and on the Smart Picks screen: public/smart-picks-card.js (2.0.9-t14, with its cover:
+  // Roon's own first). The picks can arrive before it has run, so both screens wait for it (pickCardReady).
+  const pickCardReady = new Promise((done) => {
+    document.body.appendChild(Object.assign(document.createElement("script"),
+      { src: "smart-picks-card.js", async: false, onload: done, onerror: done }));
+  });
+  let pickCards = null;
+  function pickCardsNow() {
+    if (!pickCards) pickCards = window.RouenPickCard.create({ showToast, setListenLater, showSmartPicks, loadArt, tileImgSize,
+      primaryButton: pickPrimaryButton, paintRow, homeRowOn });
+    return pickCards;
   }
-
-  // Where a tap on a pick goes: its album view, in the library or not (2.0.6-t14, public/streaming.js RouenStreaming.find;
-  // a search for it in 2.0.6-t12, the service's page before).
-  const pickFinder = () => /** @type {any} */ (window).RouenStreaming || null;
-  function openPick(pick) { const f = pickFinder(); return !!(f && f.find(pick)); }
-
-  // One pick. `full` adds the reason line and the action buttons — the Home
-  // carousel stays a plain tile so it reads like the rows around it.
-  function smartPickCard(pick, full) {
-    const card = document.createElement("div");
-    card.className = "pick-card" + (full ? " pick-card-full" : "");
-    const art = document.createElement("div");
-    art.className = "pick-art";
-    if (pick.image) {
-      const img = document.createElement("img");
-      img.loading = "lazy";
-      img.alt = "";
-      img.src = pick.image;
-      art.appendChild(img);
-    }
-    card.appendChild(art);
-
-    const meta = document.createElement("div");
-    meta.className = "pick-meta";
-    const artist = document.createElement("div");
-    artist.className = "pick-artist";
-    artist.textContent = pick.artist;
-    meta.appendChild(artist);
-    const album = document.createElement("div");
-    album.className = "pick-album";
-    album.textContent = pick.album || "";
-    meta.appendChild(album);
-    if (full && pick.reason) {
-      const why = document.createElement("div");
-      why.className = "pick-reason";
-      why.textContent = pick.reason;
-      meta.appendChild(why);
-    }
-    // Where a tap goes, said before it is tapped (v1.8.35's rule): the album view (2.0.6-t14).
-    const finder = pickFinder();
-    if (full && finder && finder.canFind(pick)) {
-      const to = document.createElement("div");
-      to.className = "pick-opens";
-      to.textContent = finder.findLabel(pick);
-      meta.appendChild(to);
-    }
-    card.appendChild(meta);
-
-    // The cover and the details open the album (or the service); the action
-    // buttons below keep their own jobs.
-    // Only where there is somewhere to go: with every service switched off a
-    // pick not in the library stays plain text rather than a dead button.
-    if (full && finder && finder.canFind(pick)) {
-      for (const el of [art, meta]) {
-        el.classList.add("pick-open");
-        el.setAttribute("role", "button");
-        el.tabIndex = 0;
-        el.addEventListener("click", () => openPick(pick));
-        el.addEventListener("keydown", (e) => {
-          if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openPick(pick); }
-        });
-      }
-    }
-
-    if (full) {
-      const actions = document.createElement("div");
-      actions.className = "pick-actions";
-
-      // Three states, and which one a pick is in is entirely about whether Roon
-      // has it yet:
-      //
-      //   PLAY     — Roon has imported it, so it has an offset and every
-      //              ordinary play route works. This is where the picks should
-      //              be by morning when adding automatically is on.
-      //   WAITING  — favourited on the service but not imported yet. Roon
-      //              decides when, so there is nothing to press.
-      //   ADD      — not in the streaming library. Where every pick sits when
-      //              automatic adding is off.
-      const primary = pickPrimaryButton(pick, pick.album, pick.artist, smartPickAddLabel(false));
-      if (primary) actions.appendChild(primary);
-
-      // Listen later (v1.8.67): the other place a pick can go — put aside
-      // without touching the streaming library. Two-way, unlike Add: taking
-      // a pick back off the list costs nothing and changes nothing elsewhere.
-      actions.appendChild(smartPickLaterButton(pick));
-
-      const nope = document.createElement("button");
-      nope.type = "button";
-      nope.className = "pick-block";
-      nope.textContent = "Not for me";
-      nope.addEventListener("click", () => blockSmartPick(pick, card));
-      actions.appendChild(nope);
-      card.appendChild(actions);
-    } else {
-      // On Home the whole tile opens the full screen, where the reason and the
-      // actions live. A tile that did nothing on tap would read as broken.
-      card.setAttribute("role", "button");
-      card.tabIndex = 0;
-      // A pick Roon already has behaves like any other album tile; one it does
-      // not opens on the default streaming service (v1.8.77). Only with no
-      // service to go to does it fall back to the Smart Picks screen.
-      const open = () => { if (!openPick(pick)) showSmartPicks(); };
-      card.addEventListener("click", open);
-      card.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); }
-      });
-    }
-    return card;
-  }
-
-  function renderHomePicks(picks) {
-    if (!homePicks) return false;
-    const sec = homePicks.closest(".home-section");
-    if (!picks || !picks.length) {
-      // Nothing built yet. Hide the section rather than show an empty row —
-      // the first build runs in the background and may take a minute.
-      if (sec) sec.classList.add("hidden");
-      return false;
-    }
-    if (sec) sec.classList.toggle("hidden", !homeRowOn("picks"));   // never un-hide a row the layout switched off
-    // Keyed on everything the card shows, so a pick that changed (added to a
-    // service, now in the library) is rebuilt and the rest are kept.
-    paintRow(homePicks, picks.map(p => ({ key: "pick:" + JSON.stringify(p), build: () => smartPickCard(p, false) })));
-    return true;
-  }
+  function renderHomePicks(picks) { return homePicks ? pickCardsNow().homeRow(homePicks, picks) : false; }
 
   async function loadHomeSmartPicks(isCurrent) {
     if (!homePicks) return false;
@@ -1563,6 +1401,7 @@
       const r = await fetch("/api/smart-picks");
       if (!isCurrent() || !r.ok) return false;   // 503 while pairing / 500 — asked again on the next visit or change
       const j = await r.json();
+      await pickCardReady;
       if (!isCurrent()) return false;
       const picks = (j && j.picks) || [];
       if (picks.length) {
@@ -1619,6 +1458,7 @@
     } catch (e) {
       j = null;
     }
+    await pickCardReady;
     if (!smartPicksOnScreen() || mySeq !== smartPicksSeq) return;   // user moved on
     // A re-read that fails leaves the screen as it is; the next change retries.
     if (live && (!j || j.error)) return;
@@ -1653,7 +1493,7 @@
     // the node, survives a re-read.
     const m = document.querySelector("main");
     const top = m ? m.scrollTop : 0;
-    paintRow(wrap, picks.map(p => ({ key: "pick:" + JSON.stringify(p), build: () => smartPickCard(p, true) })));
+    paintRow(wrap, picks.map(p => ({ key: "pick:" + JSON.stringify(p), build: () => pickCardsNow().card(p, true) })));
     if (live && m && m.scrollTop !== top) m.scrollTop = top;
   }
   onLive(() => {

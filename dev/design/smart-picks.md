@@ -226,9 +226,17 @@ to TIDAL and Qobuz:
    an artist's albums shows in the log.
 2. **Kept as a pick** under Roon's title, its service (the source Roon gave), **no service album id** (Roon's
    `AlbumId` is not the service's: a tap, Listen later and an add find it by title and artist, as each already does
-   for an album without one), and a cover from Deezer's album search by title and artist, else none. Roon's own
-   cover key for a catalogue album doesn't load (`native-remote.md` §12.17, still open); Deezer is the gap-filler
-   Discover already uses for covers, and only for the picture.
+   for an album without one), and a cover: the one the official API's search gives the album (`album-search.js`, by
+   title and artist, as the pick's album view finds it, so the card shows the cover its album view shows), served by
+   `/api/image`; else Deezer's album search's; else none. A pick kept without a cover is given one at its next find.
+   The server's own cover key for a catalogue album still doesn't load (`native-remote.md` §12.17, still open); the
+   official search's does. Deezer is the gap-filler Discover already uses for covers, and only for the picture. (As
+   built in 2.0.8-t9, Deezer's was the only one asked for; 2.0.9-t14 put the official search's first, after the owner
+   found Dropsonde's pick blank while its album view had Roon's cover, 2026-12-12.)
+
+   **The card's cover** (2.0.9-t14): a pick in the library shows the library's cover (`image_key`), as Listen later's
+   tiles do; the pick's own picture without it, or when it won't load; else the plain tile. Until 2.0.9-t14 the card
+   drew only the pick's own picture, so a pick in the library with none (the owner's The Charlatans) showed a blank.
 3. **Added** (destination "library"): through "Add to library" (`library-add.js`), for the pick's profile's Roon
    profile (`profiles.asRoonOf`, as Listen later's put is): your server's own add, else, when native mode can't send
    it, the service favourite with Rouen's sign-in where there is one. A profile with no Roon profile to add as (one
