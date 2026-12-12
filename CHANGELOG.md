@@ -6,6 +6,27 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.9-t25] — 2026-12-12
+
+### Changed
+
+- **Labels come from Roon first** (dev/design/labels.md §4, L1; the owner, 2026-12-12: "Roon first, replacing"). In
+  native mode Rouen already read every album's label from Roon (the same labels Roon's Focus → Labels shows), but kept
+  one only for an album no other source had labelled. Roon's labels are now a layer of their own (`label_roon` in
+  labels.db, `lib/labels/roon-layer.js`), and one rule (`lib/labels/resolve.js`) ranks an album's label everywhere:
+  your own label edits, then your files (their tags, or the Label folder depth setting), then Roon, then the outside
+  services (iTunes, Bandcamp, Qobuz, TheAudioDB, MusicBrainz, Discogs). So Roon's label replaces one an outside
+  service found, and never one from your files or your edits. A whole walk of Roon's library drops labels Roon no
+  longer gives; Labels off in Settings keeps none of it, as before. index.js had four copies of the old ranking; all
+  four now ask the one rule.
+- **The label scan asks the outside services far less.** It skips every album Roon has labelled, and in native mode
+  its outside lookups wait while Roon's walk is under way or has not yet started (at most six hours; a Rescan never
+  waits). The files are still read at once. The cause of the slow scans a user reported, read from the code: an album
+  no service knew was asked of iTunes, TheAudioDB and MusicBrainz again on every scan, about 2.3 s an album twice a
+  day, and the first scan ran before Roon's labels had arrived, so it asked about the whole library.
+- `label_names` gains a `src` column (`file` or `net`): a label the scan read from your files is kept as the files'
+  own, and the first scan after this update marks the file labels kept before it.
+
 ## [2.0.9-t24] — 2026-12-12
 
 ### Changed

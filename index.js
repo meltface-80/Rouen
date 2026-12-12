@@ -27,7 +27,7 @@ const { mountLabelsSettings } = require("./lib/routes/labels-settings");
 const { mountHomeRows } = require("./lib/routes/home-rows");
 const { createAlbumOfTheDay } = require("./lib/routes/album-of-the-day");
 const { createDiscogs, sanitizeDiscogsSearchTerm } = require("./lib/discogs");
-const { createLabelScan } = require("./lib/labels");
+const { createLabelScan, createRoonLabelLayer, createLabelResolver, createRoonWait } = require("./lib/labels");
 const { createWaveforms } = require("./lib/wave");
 const { createServices } = require("./lib/services");
 const { createReleaseLookup } = require("./lib/release-lookup");
@@ -1743,6 +1743,8 @@ const tidalFavIds = makeFavIdsCache({
 
 // In-memory Maps — primary lookup path.
 const labelDiskCache = new Map();  // album key → label name
+const labelFileKeys  = new Set();  // the keys whose label came from the files (label_names src 'file', 2.0.9-t25)
+const roonLabels     = createRoonLabelLayer();   // Roon's labels, a layer of their own (dev/design/labels.md §4)
 const labelMbidCache = new Map();  // group key → MusicBrainz MBID
 const labelLogoCache = new Map();  // group key → logo URL | null (null = tried, not found)
 const labelMerges    = new Map();  // source groupKey → { targetKey, targetDisplay, sourceDisplay }
@@ -2022,8 +2024,7 @@ function albumReleaseOf(al) { return al ? releaseFacts.forKeys(albumFactKeys(al)
 function keepRoonReleases(records, whole) {
   const rr = createRoonReleases({
     facts: releaseFacts, keysOf: albumKeys, labelKey: (title, artist) => normalize(title) + "||" + normalize(artist),
-    labelOf: (title, artist) => resolveAlbumLabelName({ title, subtitle: artist }), setLabel: setLabelName,
-    isLabel: (name) => !isLikelyNotALabel(name), labelsOn: () => labelsEnabled,
+    roonLabels, isLabel: (name) => !isLikelyNotALabel(name), labelsOn: () => labelsEnabled,
     transaction: (fn) => { if (labelsDb) labelsDb.transaction(fn)(); else fn(); },
     onLabels: () => { labelEditsVersion++; rebuildLabelsMap(); }, onChange: bumpLibraryMeta, log: (line) => console.log("[release] " + line),
   });
@@ -2375,7 +2376,11 @@ function openLabelsDb() {
     // src and read back as rank 0, so the first identified source corrects them.
     try { labelsDb.exec("ALTER TABLE album_files ADD COLUMN src TEXT"); }
     catch (e) { /* already present — SQLite has no ADD COLUMN IF NOT EXISTS */ }
-    stmtInsertName  = labelsDb.prepare("INSERT OR REPLACE INTO label_names (key, label) VALUES (?, ?)");
+    // 2.0.9-t25: where a label came from, the files or an outside service (dev/design/labels.md §4).
+    try { labelsDb.exec("ALTER TABLE label_names ADD COLUMN src TEXT NOT NULL DEFAULT 'net'"); }
+    catch (e) { /* already present — SQLite has no ADD COLUMN IF NOT EXISTS */ }
+    roonLabels.attach(labelsDb);
+    stmtInsertName  = labelsDb.prepare("INSERT OR REPLACE INTO label_names (key, label, src) VALUES (?, ?, ?)");
     stmtInsertMbid  = labelsDb.prepare("INSERT OR REPLACE INTO label_mbids (group_key, mbid) VALUES (?, ?)");
     stmtInsertLogo  = labelsDb.prepare("INSERT OR REPLACE INTO label_logos (group_key, logo_url) VALUES (?, ?)");
     stmtInsertMerge = labelsDb.prepare("INSERT OR REPLACE INTO label_merges (source_key, source_display, target_key, target_display) VALUES (?, ?, ?, ?)");
@@ -2401,7 +2406,7 @@ function openLabelsDb() {
     stmtInsertSmartCache = labelsDb.prepare(
       "INSERT OR REPLACE INTO smart_cache (key, body, ts) VALUES (?, ?, ?)");
     const stmtDeleteName = labelsDb.prepare("DELETE FROM label_names WHERE key = ?");
-    for (const r of labelsDb.prepare("SELECT key, label FROM label_names").all()) {
+    for (const r of labelsDb.prepare("SELECT key, label, src FROM label_names").all()) {
       if (!r.label) continue;
       if (isLikelyNotALabel(r.label)) {
         stmtDeleteName.run(r.key);
@@ -2409,6 +2414,7 @@ function openLabelsDb() {
         continue;
       }
       labelDiskCache.set(r.key, r.label);
+      if (r.src === "file") labelFileKeys.add(r.key);
     }
     for (const r of labelsDb.prepare("SELECT group_key, mbid FROM label_mbids").all()) {
       labelMbidCache.set(r.group_key, r.mbid);
@@ -2487,7 +2493,7 @@ function migrateOldJsonCaches() {
         const ins = labelsDb.transaction(() => {
           for (const e of data.entries) {
             if (e.key && e.label && !labelDiskCache.has(e.key)) {
-              stmtInsertName.run(e.key, e.label);
+              stmtInsertName.run(e.key, e.label, "net");
               labelDiskCache.set(e.key, e.label);
             }
           }
@@ -2534,10 +2540,11 @@ function migrateOldJsonCaches() {
   }
 }
 
-// Write helpers — update Map and DB together.
-function setLabelName(key, label) {
+// Write helpers — update Map and DB together. src: "file" (the tags or the Label folder depth) or "net" (2.0.9-t25).
+function setLabelName(key, label, src = "net") {
   labelDiskCache.set(key, label);
-  if (labelsDb) stmtInsertName.run(key, label);
+  if (src === "file") labelFileKeys.add(key); else labelFileKeys.delete(key);
+  if (labelsDb) stmtInsertName.run(key, label, src);
 }
 function setLabelMbid(groupKey, mbid) {
   labelMbidCache.set(groupKey, mbid);
@@ -2771,7 +2778,8 @@ const labelsIndex = {
   declared: 0,     // Roon's own album count when this snapshot was taken
   builtAt:  0,
   progress: 0,           // 0..1 while scanning
-  building: false
+  building: false,
+  waitingForRoon: false, // the outside passes wait for Roon's labels (lib/labels/roon-wait.js, 2.0.9-t25)
 };
 
 function loadLastScanTime() {
@@ -2886,19 +2894,18 @@ const labelsOverride = new Map(); // key → label (loaded once at startup)
   } catch (e) { /* file optional */ }
 })();
 
+// Where an album's label comes from, one rule (lib/labels/resolve.js, 2.0.9-t25): the user's edit, the files, Roon,
+// the outside services, Qobuz's album page.
+const labelRule = createLabelResolver({ override: labelsOverride, disk: labelDiskCache, fileKeys: labelFileKeys,
+  roon: roonLabels.map, qobuz: qobuzCache, isLikelyNotALabel });
+const labelKeyOfAlbum = (al) => normalize(al.title) + "||" + normalize(al.subtitle);
+
 function seedLabelsFromCache() {
   for (const al of albumIndex.albums) {
-    const key = normalize(al.title) + "||" + normalize(al.subtitle);
-    // Priority: override file → disk cache → qobuzCache
-    const override = labelsOverride.get(key);
-    if (override) { labelsIndexAddAlbum(override, al); continue; }
-    const diskLabel = labelDiskCache.get(key);
-    if (diskLabel) { labelsIndexAddAlbum(diskLabel, al); continue; }
-    const q = qobuzCache.get(key);
-    if (q && q.label && !isLikelyNotALabel(q.label)) {
-      labelsIndexAddAlbum(q.label, al);
-      setLabelName(key, q.label);
-    }
+    const key = labelKeyOfAlbum(al), found = labelRule.find(key);
+    if (!found) continue;
+    labelsIndexAddAlbum(found.label, al);
+    if (found.src === "qobuz") setLabelName(key, found.label);
   }
   labelsIndex.count = labelsIndex.map.size;
   if (DEBUG) console.log("[labels] seeded:", labelsIndex.count, "labels");
@@ -2914,31 +2921,16 @@ function rebuildLabelsMap() {
   labelsIndex.map.clear();
   labelsIndex.count = 0;
   for (const al of albumIndex.albums) {
-    const key = normalize(al.title) + "||" + normalize(al.subtitle);
-    const override = labelsOverride.get(key);
-    if (override) { labelsIndexAddAlbum(override, al); continue; }
-    const diskLabel = labelDiskCache.get(key);
-    if (diskLabel) { labelsIndexAddAlbum(diskLabel, al); continue; }
-    const q = qobuzCache.get(key);
-    if (q && q.label && !isLikelyNotALabel(q.label)) labelsIndexAddAlbum(q.label, al);
+    const label = labelRule.labelOf(labelKeyOfAlbum(al));
+    if (label) labelsIndexAddAlbum(label, al);
   }
   labelsIndex.count = labelsIndex.map.size;
 }
 
-// Read-only per-album label lookup using the SAME priority the labels index is
-// seeded with (override file → disk cache → qobuzCache). Returns the raw label
-// name, or null. Used by the wall display to project the live album index onto
-// a label without depending on the labels-index snapshot's stored offsets.
-function resolveAlbumLabelName(al) {
-  const key = normalize(al.title) + "||" + normalize(al.subtitle);
-  const override = labelsOverride.get(key);
-  if (override) return override;
-  const diskLabel = labelDiskCache.get(key);
-  if (diskLabel) return diskLabel;
-  const q = qobuzCache.get(key);
-  if (q && q.label && !isLikelyNotALabel(q.label)) return q.label;
-  return null;
-}
+// Read-only per-album label lookup, by the same rule the labels index is built with. Returns the raw label name, or
+// null. Used by the wall display to project the live album index onto a label without depending on the labels-index
+// snapshot's stored offsets.
+function resolveAlbumLabelName(al) { return labelRule.labelOf(labelKeyOfAlbum(al)); }
 
 // Canonical group key for a label name, applying any manual merge redirect the
 // labels index would apply — so two albums under merged source labels compare
@@ -5485,7 +5477,8 @@ const labelScan = createLabelScan({
   noteHarvestedDate, addHarvestedYear, setAlbumFileFacts, setAlbumSeen, bumpLibraryMeta, albumFileCache, releaseFacts,
   publishFileYears: (fileYears, fileDirect) => { fileAlbumYears = fileYears; fileDirectYears = fileDirect; },
   albumIndex, labelsIndex, setLocalAlbumKeys, harvestAlbumYears, kickReleaseDayFill,
-  labelsEnabled: () => labelsEnabled, discogsToken: () => discogsToken, labelDiskCache, labelsOverride, labelMbidCache,
+  labelsEnabled: () => labelsEnabled, discogsToken: () => discogsToken, labelDiskCache, labelFileKeys, labelHeld: labelRule.held,
+  roonWait: createRoonWait({ active: () => roonDirect.active(), status: () => roonDirect.editFacts.status() }), labelMbidCache,
   releaseLookup, discogs, ITUNES_BLOCKED, libraryIsImporting, appendLabelsLog, seedLabelsFromCache, labelGroupKey,
   setLabelName, rebuildLabelsMap, albumsNeedingRelease, saveLastScanTime, labelsIndexAddAlbum,
   fetchLabelMbidFromMusicBrainz, setLabelMbid, bandcampWait, fetchLabelFromBandcamp, setAlbumYear, fetchLabelFromiTunes,
@@ -6900,7 +6893,7 @@ function liveRevisions() {
     dates:    String(libraryDateVersion),
     plays:    String(playsVersion),
     settings: String(settingsStore.version()),
-    labels:   (labelsEnabled ? "1" : "0") + "." + (labelsIndex.builtAt || 0) + "." + labelsIndex.map.size,
+    labels:   (labelsEnabled ? "1" : "0") + "." + (labelsIndex.builtAt || 0) + "." + labelsIndex.map.size + "." + labelEditsVersion,
     picks:    String(picksVersion),
     discover: String(discoverVersion),
     later:    String(laterVersion),
@@ -8055,7 +8048,7 @@ app.get("/api/filters/labels", (req, res) => {
   // interval. Not while Labels is off: this route is the lazy trigger, and a
   // feature nobody switched on must not start a scan because a screen happened
   // to ask.
-  if (labelsEnabled && !labelsIndex.building &&
+  if (labelsEnabled && !labelsIndex.building && !labelsIndex.waitingForRoon &&
       (labelsIndex.builtAt === 0 || Date.now() - labelsIndex.builtAt > LABELS_RESCAN_MS)) {
     runLabelsIndexScan().catch(e => {
       if (DEBUG) console.error("[labels] scan error:", e.message);
@@ -8204,6 +8197,7 @@ app.post("/api/labels/rescan-force", (req, res) => {
   // Also clear the per-session logo dedup Set so Discogs logo fetches are retried.
   if (labelsDb) labelsDb.prepare("DELETE FROM label_names").run();
   labelDiskCache.clear();
+  labelFileKeys.clear();
   labelsIndex.map.clear();
   labelsIndex.count = 0;
   labelsIndex.builtAt = 0;
@@ -12647,7 +12641,7 @@ app.post("/api/radio", (req, res) => {
 // lib/routes/album-extras.js (moved out in v2.0.3-t5).
 mountAlbumExtras(app, { normalize, lookUpAlbumDay, fetchAlbumYear, fetchAlbumBios, notePageYear, storedReleaseDate,
   roonYearOf: (k) => (albumYearSource.get(k) === "roon" && albumYearCache.get(k)) || null,
-  albumReleaseOf, labelDiskCache, TYPE_NAMES, ALBUM_PAGE_DAY_WAIT_MS, loadPersistedSettings, enabledServices,
+  albumReleaseOf, labelOf: labelRule.labelOf, TYPE_NAMES, ALBUM_PAGE_DAY_WAIT_MS, loadPersistedSettings, enabledServices,
   enabledReviews, shareLinks, trace: shareTrace,
   // the share card's chips (2.0.9-t7, dev/design/share-card-genres.md): only an album findSharedAlbum is sure of
   cardGenresOf: (t, a) => { const al = findSharedAlbum(t, a); return al ? albumGenresBest(al) : []; } });
