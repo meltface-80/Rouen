@@ -12,7 +12,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { ObjectGraph, P } = require("../../lib/roon-direct/objects");
-const { BinaryWriter, BinaryReader, writeFlexInt, writeFlexLong } = require("../../lib/roon-direct/wire");
+const { BinaryWriter, BinaryReader } = require("../../lib/roon-direct/wire");
 const { FrameParser } = require("../../lib/roon-direct/frame");
 const { startReleases, gcObjsFrame } = require("../../lib/roon-direct/release");
 const { startFakeCore } = require("../lib/fake-roon-core");
@@ -54,12 +54,9 @@ function rig(g, o = {}) {
 }
 
 test("the frame is Roon's own: [0x04] [length] [count] [object id] × count, no request id", () => {
-  const body = [];
-  writeFlexInt(body, 3);
-  for (const oid of [5n, 300n, 141300471n]) writeFlexLong(body, oid);
-  const want = [0x04];
-  writeFlexInt(want, body.length);
-  assert.deepEqual([...gcObjsFrame([5n, 300n, 141300471n])], want.concat(body));
+  // Written out by hand (the review): 7-bit groups, most significant first, the high bit on all but the last —
+  // 300 is 82 2c, 141,300,471 (an id from the owner's server) c3 b0 a5 77.
+  assert.deepEqual([...gcObjsFrame([5n, 300n, 141300471n])], [0x04, 0x08, 0x03, 0x05, 0x82, 0x2c, 0xc3, 0xb0, 0xa5, 0x77]);
 });
 
 test("THE one: every tag list the server sends goes back to it once its time is up — the connection no longer fills", () => {
@@ -119,7 +116,7 @@ test("graph.release: only what this side holds, dropped here at once and told at
   assert.equal(w.frames().length, 2, "sent again");
 });
 
-test("closed: nothing sent; stopped: no longer watching", () => {
+test("closed: nothing sent; stopped: no longer watching, and nothing kept to tell", () => {
   const g = graph();
   const w = rig(g);
   g.ingest(list(1, TAGS));
@@ -130,12 +127,38 @@ test("closed: nothing sent; stopped: no longer watching", () => {
   w.rel.stop();
   g.ingest(list(2, TAGS));
   assert.equal(w.rel.waiting(), 0);
+  g.ingest(album(3));
+  assert.equal(g.release(3n), true, "dropped here");
+  assert.deepEqual(g.takeReleased(), [], "kept to tell a connection that is gone (the review)");
+});
+
+test("the review: an object sent again before its release went is held again, and not released", () => {
+  const g = graph();
+  const w = rig(g);
+  g.ingest(album(4));
+  g.release(4n);
+  g.ingest(album(4));   // the server sends it again, before the next flush
+  w.rel.flush();
+  assert.equal(w.sent.length, 0, "THE one: the server told to drop what this side holds again");
+  assert.ok(g.get(4n));
+});
+
+test("the review: a tag list that first comes as a stub or an update goes too", () => {
+  const g = graph();
+  const w = rig(g);
+  g.ingest({ cmd: 4, isResponse: false, body: new BinaryWriter().long(8n).flexInt(TAGS).toBuffer() });
+  g.ingest(Object.assign(list(9, TAGS), { cmd: 5 }));
+  w.tick(30000);
+  w.rel.flush();
+  assert.deepEqual(w.frames().flat().sort(), [8n, 9n]);
 });
 
 // The library read hands its albums' own lists over to be released (albums.js), on a real connection to the fake
 // server: each one in the GCOBJS the session sends, the albums never.
 test("a library read's per-album lists go back to the server; its albums do not", async (t) => {
-  const albums = Array.from({ length: 120 }, (_, i) => ({ title: `Album ${i}`, artist: "Artist", source: "local", tracks: 1 }));
+  // Each with its AlbumFormat and genres' list too (the review): both go back as its own lists do.
+  const albums = Array.from({ length: 120 }, (_, i) => ({ title: `Album ${i}`, artist: "Artist", source: "local", tracks: 1,
+    format: { file: 1, rate: 44100, bits: 16, channels: 2 }, genres: [i % 2 ? "Rock" : "Jazz"] }));
   const core = await startFakeCore({ brokerId: dotnetGuidBytes(CORE_ID), albums, faults: { ownLists: true } });
   t.after(() => core.close());
   const first = await connectFirst({ host: "127.0.0.1", port: core.port, timeoutMs: fast.timeoutMs, candidates: brokerIdCandidates({ coreId: CORE_ID }) });
@@ -154,7 +177,9 @@ test("a library read's per-album lists go back to the server; its albums do not"
     for (let i = 0; i < n; i++) out.push(String(r.long()));
     return out;
   });
-  assert.equal(ids.length, 360, "THE one: the albums' own lists, three each, were not released to the server");
+  assert.deepEqual([out.albums[0].format.rate, out.albums[0].genres, out.albums[119].genres], [44100, ["Jazz"], ["Rock"]], "read before released");
+  assert.equal(ids.length, 600, "THE one: each album's own three lists, its AlbumFormat and its genres' list were not released to the server");
+  assert.equal(new Set(ids).size, 600, "an id released twice");
   const albumIds = new Set(out.albums.map((a) => a.oid));
   assert.equal(ids.filter((id) => albumIds.has(id)).length, 0, "an album released: its id is named in later calls");
 });

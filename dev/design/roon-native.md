@@ -607,7 +607,10 @@ it breaks that thing. So Rouen releases only what nothing will name again (`lib/
 
 Never released: an album, a profile, a zone, an endpoint, a query (its own `Dispose`), a page (`ReleasePage`), or any
 object Rouen names in a call; their ids must stay good for the connection. Only ids Rouen holds are sent, each once a
-push: one the server sends again is held again, and released again. Every 10 s, at most 4,096 ids a message, on every
+push: one the server sends again is held again (a release not yet sent is called off), and released again. A tag list
+goes however it first came (whole, a stub or an update). Once a connection is closed, nothing is kept to tell it.
+`album-facts.js` keeps what an AlbumFormat or genres' list said by object id; that the server never gives a released
+id to another object is assumed (its ids only grow, as far as seen), not proven. Every 10 s, at most 4,096 ids a message, on every
 connection (`session.js`): the native one and the walk's own.
 
 **What is not known yet.** That the owner's server takes the message as Roon's own client sends it is read from the
