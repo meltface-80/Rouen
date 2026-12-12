@@ -105,6 +105,8 @@ test("the wait lasts six hours at most, counted afresh once the outside passes r
 });
 
 // index.js's wiring, read as text (it cannot be started here: no Roon Core).
+const fs = require("node:fs");
+const path = require("node:path");
 const { indexSource } = require("../lib/extract");
 const SRC = indexSource();
 
@@ -124,7 +126,10 @@ test("index.js: label_names records where a label came from, Roon's layer is att
 test("index.js: the album page, the clients' label stamp, the lazy trigger and a Force rescan follow the rule", () => {
   assert.match(SRC, /albumReleaseOf, labelOf: labelRule\.labelOf, TYPE_NAMES,/);
   assert.match(SRC, /labelsIndex\.map\.size \+ "\." \+ labelEditsVersion,/);
-  assert.match(SRC, /if \(labelsEnabled && !labelsIndex\.building && !labelsIndex\.waitingForRoon &&/);
+  // The lazy trigger moved to lib/routes/labels-list.js in 2.0.9-t26 (the route, unchanged): the same check there, and
+  // index.js handing it the same index and switch.
+  assert.match(fs.readFileSync(path.join(__dirname, "../../lib/routes/labels-list.js"), "utf8"), /if \(d\.enabled\(\) && !li\.building && !li\.waitingForRoon &&/);
+  assert.match(SRC, /mountLabelsList\(app, \{ core: \(\) => core, enabled: \(\) => labelsEnabled, labels: \(\) => labelsIndex,/);
   assert.match(SRC, /labelDiskCache\.clear\(\);\n  labelFileKeys\.clear\(\);/);
   assert.match(SRC, /stmtInsertName\.run\(e\.key, e\.label, "net"\);/);
   assert.equal((SRC.match(/stmtInsertName\.run\(/g) || []).length, 2, "a write to label_names without its source");

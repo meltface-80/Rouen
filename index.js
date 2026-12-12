@@ -126,6 +126,8 @@ const { mountPlugins } = require("./lib/plugins-mount");
 const { mountQueue } = require("./lib/routes/queue");
 const { mountOutputStandby } = require("./lib/routes/output-standby");
 const { mountLabelAlbums } = require("./lib/routes/label-albums");
+const { mountLabelsList } = require("./lib/routes/labels-list");
+const { mountRoonLabelFocus } = require("./lib/routes/roon-label-focus");
 const { identity: rouenIdentity } = require("./lib/lite");
 const { openDatabaseModule } = require("./lib/sqlite-compat");
 // Title-only album matching, for the albums Roon supplies no artist for. Pure —
@@ -8032,58 +8034,11 @@ app.get("/api/filters/tags", async (req, res) => {
   }
 });
 
-// Record labels — built via iTunes + MusicBrainz scan (no Roon "Labels" node needed).
-// Triggers a background scan on first call so the list grows over time.
-app.get("/api/filters/labels", (req, res) => {
-  if (!core) return res.status(503).json({ error: "Not paired with Roon Core yet" });
-  // An empty list rather than an error: the screen behind this is unreachable
-  // while the feature is off, and a stale client asking should get "nothing
-  // here", not a failure it will render as a broken screen.
-  if (!labelsEnabled) return res.json({ labels: [], scanning: false, progress: 0 });
-  // Seed from cache so the first response includes labels even on a fresh restart.
-  if (labelsEnabled && labelsIndex.map.size === 0 && albumIndex.count > 0) {
-    seedLabelsFromCache();
-  }
-  // Kick off a scan if never done, or if the last scan is older than the rescan
-  // interval. Not while Labels is off: this route is the lazy trigger, and a
-  // feature nobody switched on must not start a scan because a screen happened
-  // to ask.
-  if (labelsEnabled && !labelsIndex.building && !labelsIndex.waitingForRoon &&
-      (labelsIndex.builtAt === 0 || Date.now() - labelsIndex.builtAt > LABELS_RESCAN_MS)) {
-    runLabelsIndexScan().catch(e => {
-      if (DEBUG) console.error("[labels] scan error:", e.message);
-    });
-  }
-  // Build reverse merge map so each tile knows what's merged into it.
-  const mergesByTarget = new Map();
-  for (const [sk, m] of labelMerges) {
-    if (!mergesByTarget.has(m.targetKey)) mergesByTarget.set(m.targetKey, []);
-    mergesByTarget.get(m.targetKey).push({ key: sk, display: m.sourceDisplay });
-  }
-  const labels = [];
-  for (const [groupKey, entry] of labelsIndex.map) {
-    labels.push({
-      key:        groupKey,
-      title:      entry.display,
-      subtitle:   entry.albums.length + " album" + (entry.albums.length === 1 ? "" : "s"),
-      albumCount: entry.albums.length,
-      image_key:  entry.image_key || null,
-      logo_url:   entry.logo_url  || null,
-      mergedFrom: mergesByTarget.get(groupKey) || []
-    });
-  }
-  labels.sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: "base" }));
-  // Report scanning=true whenever we have no data yet: covers both the case
-  // where the album index is actively building AND the brief window before
-  // buildAlbumIndex() is called (albumIndex.building is still null).
-  const noDataYet = labels.length === 0 && albumIndex.count === 0;
-  res.json({
-    labels,
-    scanning:  labelsIndex.building || noDataYet,
-    progress:  noDataYet ? (albumIndex.progress || 0) : labelsIndex.progress,
-    count:     labelsIndex.count
-  });
-});
+// GET /api/filters/labels (lib/routes/labels-list.js, moved out in 2.0.9-t26): the Labels screen's list, and the lazy trigger.
+mountLabelsList(app, { core: () => core, enabled: () => labelsEnabled, labels: () => labelsIndex, albums: () => albumIndex, seed: seedLabelsFromCache,
+  scan: () => runLabelsIndexScan(), rescanMs: LABELS_RESCAN_MS, merges: labelMerges, debug: DEBUG });
+// Roon's Focus → Labels beside Rouen's, by hand (labels.md §6, L3), matched with the user's merges followed.
+mountRoonLabelFocus(app, { probe: () => roonDirect.labelFocus, labels: () => labelsIndex, albums: () => albumIndex, groupKey: (name) => canonicalLabelGroupKey(name) || "", enabled: () => labelsEnabled });
 
 // All albums for one label, ordered. ?label=NAME&order=alpha|random
 // Albums are served from the Qobuz-derived labelsIndex; offsets are positions
