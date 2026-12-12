@@ -5,7 +5,8 @@
 // the calender flip around like a rolodex. Turning — make the candles flicker and go out. Time drift — make the line
 // squirm like a worm. A year ago — animate it to spin backwards, the arrow rotates around the clock and the clock hands
 // turn backwards like a real clock, minute hand faster than the hour hand. Spin a year — the dots on the dice randomly
-// change sequence like a dice being rolled."
+// change sequence like a dice being rolled." 2.0.9-t23: at half that speed, and the sheet a tile opens no longer darkens
+// or blurs Home behind it ("Remove the blurred screen affects so the animations can be seen").
 // ---------------------------------------------------------------------------
 
 const test = require("node:test");
@@ -83,6 +84,10 @@ const DRIVER = `
     ago: [moving("ago", ".tm-arrow")[0], moving("ago", ".tm-min")[0], moving("ago", ".tm-hour")[0]],
     spin: moving("spin", "svg"), waveBegan: began,
   });
+  // How long each takes (2.0.9-t23: half 2.0.9-t19's speed).
+  function lasts(id, sel) { var a = tile(id).querySelector(sel).getAnimations()[0]; return a ? a.effect.getTiming().duration : null; }
+  T("lasts", { otd: lasts("otd", "svg"), turning: lasts("turning", ".tm-flame"), ago: lasts("ago", ".tm-min"), spin: lasts("spin", "svg"),
+    wave: wave.getAttribute("dur") });
   // A real clock's hands, backwards: how far each turns in all (its animation's last frame).
   T("hands", [".tm-min", ".tm-hour", ".tm-arrow"].map(function (sel) {
     var a = tile("ago").querySelector(sel).getAnimations()[0];
@@ -95,8 +100,10 @@ const DRIVER = `
   tile("otd").click();
   var again = cal.getAnimations()[0] || null;
   T("again", { both: !!before && !!again, fresh: before !== again });
-  for (var i = 0; i < 10; i++) { faces.push(dotsNow()); await window.__sleep(100); }
-  await window.__sleep(900);
+  for (var i = 0; i < 15; i++) { faces.push(dotsNow()); await window.__sleep(100); }
+  // About two seconds in: 2.0.9-t19's motion (1.4 s at most) would be over; at half its speed it is not.
+  T("midway", ["otd", "turning", "drift", "ago", "spin"].map(function (id) { return tile(id).classList.contains("is-moving"); }));
+  await window.__sleep(1700);
   T("after", {
     moving: ["otd", "turning", "drift", "ago", "spin"].map(function (id) { return tile(id).classList.contains("is-moving"); }),
     dots: dotsNow(), faces: faces, rolled: rolled,
@@ -141,8 +148,14 @@ test("Time Machine tiles: a tap moves each one's drawing, as the owner described
   assert.ok(changes >= 5, "and keeps changing while it rolls (" + changes + " changes)");
   assert.equal(r.after.dots, REST, "and comes to rest on its own face");
   assert.ok(r.after.rolled.length >= 8, "a roll of many faces: " + r.after.rolled.length);
+  // At half 2.0.9-t19's speed, a face about every 0.18 s for 2.8 s: some fourteen in all, not the old pace's thirty.
+  assert.ok(r.after.rolled.length <= 17, "the die rolls at half the old pace: " + r.after.rolled.length + " faces");
   assert.ok(r.after.rolled.slice(0, -1).every((f, i, a) => i === 0 || f !== a[i - 1]), "never the same face twice running: " + r.after.rolled.join(" | "));
   assert.deepEqual(r.again, { both: true, fresh: true }, "a tap while moving starts the motion again from the start");
+  // Half 2.0.9-t19's speed (the owner, 2026-12-12: "Slow the animations down to half current speed"): 1.1, 1.3, 1.4 and
+  // 1.2 seconds then, the wave's squirm 0.35 s a time.
+  assert.deepEqual(r.lasts, { otd: 2200, turning: 2600, ago: 2800, spin: 2400, wave: "0.7s" }, "each motion at half its old speed");
+  assert.deepEqual(r.midway, [true, true, true, true, true], "still moving two seconds after the tap");
   assert.ok(r.forced > 0, "the motion's rules apply where more motion is welcome");
   assert.deepEqual(r.after.moving, [false, false, false, false, false], "the motion ends: once per tap");
 });
@@ -157,4 +170,38 @@ test("Time Machine tiles: where the phone asks for less motion, a tap moves noth
   assert.ok(r.after.faces.every((f) => f === REST), "the die stays as it is");
   assert.deepEqual(r.hands, [null, null, null], "the clock's hands stay");
   assert.equal(r.forced, 0, "and the motion's rules themselves hold back, whatever marks a tile moving");
+});
+
+// 2.0.9-t23: the sheet a tile opens stands over Home as it is, so the tile's motion goes on in plain sight. Other
+// dialogs (the confirmation) keep their darkened, blurred backdrop.
+const PICK_STUB = STUB.replace('return window.__json({ album: null, said: "Nothing to choose from" });',
+  'return window.__json({ album: { title: "Victims of the Future", artist: "Gary Moore", item_key: "k1" }, line: "Time Drift · January 1983" });');
+const PICK_DRIVER = `
+  await window.__sleep(900);
+  var box = document.querySelector("#home-today .tm-tiles");
+  box.scrollIntoView({ block: "start" });   // at the top of the screen, as on the owner's phone
+  await window.__sleep(100);
+  box.querySelector('[data-tile="turning"]').click();
+  var ov = document.getElementById("random-pick-overlay");
+  for (var i = 0; i < 30 && ov.classList.contains("hidden"); i++) await window.__sleep(50);
+  var look = function (el) { var c = getComputedStyle(el); return { bg: c.backgroundColor, blur: c.backdropFilter || c.webkitBackdropFilter || "none" }; };
+  var tile = box.querySelector('[data-tile="turning"]');
+  var r = tile.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+  T("pick", { open: !ov.classList.contains("hidden"), backdrop: look(ov.querySelector(".confirm-backdrop")),
+    moving: tile.classList.contains("is-moving"),
+    // What is drawn over the moving tile is the backdrop, and the backdrop draws nothing.
+    over: (document.elementFromPoint(x, y) || {}).className });
+  T("confirm", look(document.querySelector("#confirm-overlay .confirm-backdrop")));
+`;
+
+test("Time Machine tiles: the sheet a tap opens neither darkens nor blurs Home, so the tile is seen moving", (t) => {
+  if (!harness.available) { t.skip("no chromium binary available"); return; }
+  const r = harness.renderPage({ stub: PICK_STUB, driver: PICK_DRIVER, name: "time-machine-motion-sheet", windowSize: "412x915", budgetMs: 30000 });
+  harness.assertNoPageError(assert, r);
+  assert.equal(r.pick.open, true, "the sheet opened");
+  assert.equal(r.pick.moving, true, "the tile is still moving with the sheet open");
+  assert.equal(r.pick.over, "confirm-backdrop", "only the backdrop is over the tile ");
+  assert.deepEqual(r.pick.backdrop, { bg: "rgba(0, 0, 0, 0)", blur: "none" }, "nothing darkened or blurred behind the sheet");
+  assert.notEqual(r.confirm.blur, "none", "a confirmation's backdrop is still blurred");
+  assert.notEqual(r.confirm.bg, "rgba(0, 0, 0, 0)", "and still darkened");
 });

@@ -31,7 +31,7 @@
     otd: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/><path d="M10 15l1.6 1.6L15 13"/>',
     turning: '<path d="M4.5 20.5h15M5.5 20.5v-6.5h13v6.5"/><path d="M5.5 16.5c2 1.3 3.5 1.3 5 0s3-1.3 4.5 0 3 1.3 3.5 0"/><path d="M9 14v-3M15 14v-3"/>' +
       '<path class="tm-flame" d="M9 8.2c-.9-1 0-2.2 0-3.2 1 1 1.3 2.2 0 3.2z"/><path class="tm-flame tm-flame-2" d="M15 8.2c-.9-1 0-2.2 0-3.2 1 1 1.3 2.2 0 3.2z"/>',
-    drift: '<path class="tm-wave" d="' + WAVE(8) + '"><animate attributeName="d" dur="0.35s" repeatCount="4" begin="indefinite" calcMode="spline" ' +
+    drift: '<path class="tm-wave" d="' + WAVE(8) + '"><animate attributeName="d" dur="0.7s" repeatCount="4" begin="indefinite" calcMode="spline" ' +
       'keyTimes="0;0.25;0.5;0.75;1" keySplines=".4 0 .6 1;.4 0 .6 1;.4 0 .6 1;.4 0 .6 1" values="' +
       [8, 3, 10, 4, 8].map(WAVE).join(";") + '"/></path><path d="M16.5 10.2l2.4.5.6-2.4"/>',
     ago: '<g class="tm-arrow"><path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/></g><path class="tm-min" d="M12 12.2V8"/><path class="tm-hour" d="M12 12.2l2.8 1.8"/>',
@@ -98,9 +98,10 @@
     return btn;
   }
 
-  /** How long a tap's motion lasts, the longest of them (time-machine.css), for the die's roll and its end. */
-  const MOVE_MS = 1400;
-  const ROLL_MS = 90;
+  /** How long a tap's motion lasts, the longest of them (time-machine.css), for the die's roll and its end. Half the
+   * speed of 2.0.9-t19's (2.0.9-t23; the owner, 2026-12-12: "Slow the animations down to half current speed"). */
+  const MOVE_MS = 2800;
+  const ROLL_MS = 180;
   /**
    * A tap's motion (the owner, 2026-12-12: "The random album icon is animated. Can we add animations to the others"):
    * the calendar flips like a rolodex, the candles flicker and go out, the wave squirms, the clock runs backwards, the

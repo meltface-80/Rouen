@@ -58,21 +58,22 @@
    again; Time Drift's wave squirms (its own SVG <animate>, time-machine.js); A Year Ago's arrow goes back round the
    clock while its hands turn backwards, whole turns, the minute hand twelve times as fast as the hour hand; Spin a Year's die
    shakes while its dots roll (time-machine.js). None where the phone asks for less motion: the rules are
-   no-preference's only, and time-machine.js starts nothing then. */
+   no-preference's only, and time-machine.js starts nothing then. Each at half 2.0.9-t19's speed (2.0.9-t23; the owner:
+   "Slow the animations down to half current speed"). */
 .tm-icon svg { overflow: visible; }   /* a flame, a hand or a shaken die may reach past its square */
 .tm-flame { transform-box: fill-box; transform-origin: 50% 100%; }
 .tm-arrow { transform-box: view-box; transform-origin: 12px 12px; }   /* the arc's own centre */
 .tm-min, .tm-hour { transform-box: view-box; transform-origin: 12px 12.2px; }   /* where the hands meet */
 @media (prefers-reduced-motion: no-preference) {
-  .tm-tile.is-moving.tm-otd .tm-icon svg { transform-origin: 50% 20%; animation: tm-rolodex 1.1s cubic-bezier(.3, .7, .4, 1); }
+  .tm-tile.is-moving.tm-otd .tm-icon svg { transform-origin: 50% 20%; animation: tm-rolodex 2.2s cubic-bezier(.3, .7, .4, 1); }
   /* The second candle just after the first, both done within MOVE_MS. */
-  .tm-tile.is-moving.tm-turning .tm-flame { animation: tm-candle 1.3s ease-in; }
-  .tm-tile.is-moving.tm-turning .tm-flame-2 { animation-delay: .08s; }
+  .tm-tile.is-moving.tm-turning .tm-flame { animation: tm-candle 2.6s ease-in; }
+  .tm-tile.is-moving.tm-turning .tm-flame-2 { animation-delay: .16s; }
   /* Whole turns, so each hand ends where it rests: the minute hand twelve to the hour hand's one. */
-  .tm-tile.is-moving.tm-ago .tm-arrow { animation: tm-back 1.4s cubic-bezier(.45, 0, .3, 1); }
-  .tm-tile.is-moving.tm-ago .tm-min { animation: tm-back-min 1.4s cubic-bezier(.45, 0, .3, 1); }
-  .tm-tile.is-moving.tm-ago .tm-hour { animation: tm-back-hour 1.4s cubic-bezier(.45, 0, .3, 1); }
-  .tm-tile.is-moving.tm-spin .tm-icon svg { animation: tm-shake 1.2s ease-out; }
+  .tm-tile.is-moving.tm-ago .tm-arrow { animation: tm-back 2.8s cubic-bezier(.45, 0, .3, 1); }
+  .tm-tile.is-moving.tm-ago .tm-min { animation: tm-back-min 2.8s cubic-bezier(.45, 0, .3, 1); }
+  .tm-tile.is-moving.tm-ago .tm-hour { animation: tm-back-hour 2.8s cubic-bezier(.45, 0, .3, 1); }
+  .tm-tile.is-moving.tm-spin .tm-icon svg { animation: tm-shake 2.4s ease-out; }
 }
 @keyframes tm-rolodex {
   0% { transform: perspective(60px) rotateX(0); }
@@ -101,6 +102,12 @@
   60% { transform: rotate(6deg); }
   75% { transform: rotate(-3deg); }
 }
+
+/* The sheet a tile opens stands over Home as it is, neither darkened nor blurred (2.0.9-t23; the owner, 2026-12-12:
+   "the app on WiFi produces the selected album so quick the blurred screen affects around it makes the animations
+   pointless. Remove the blurred screen affects so the animations can be seen"): the tile goes on moving in plain sight.
+   The backdrop is still there to tap, which closes the sheet. */
+.random-pick .confirm-backdrop { background: transparent; -webkit-backdrop-filter: none; backdrop-filter: none; }
 
 /* The sheet's line saying why this album (random-pick-sheet.js): under the artist, the artist's space kept before the
    choices (style.css .random-pick-artist). */
