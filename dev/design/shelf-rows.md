@@ -52,3 +52,5 @@ own Shelf with the same rule; Rouen's apps have no Shelf of their own.)
 - The 3D shelf's checks that ran on an upright phone (v1.9.66's turned case and bar, v1.9.69-t1's spine numbers,
   v1.9.68's tall card) run on a narrow near-square screen, 520×775, which keeps the 3D shelf. There the tall card is
   not twice the cover's height as it was at 390×844, so v1.9.68's check asks for more than 1.75 times.
+- Tests that open the Shelf's album view at an upright size (v1.9.71-t1's credits) tap the row in front, as a person
+  does there: the stage's cases are hidden and take no taps while it is rows.
