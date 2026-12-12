@@ -162,6 +162,17 @@ test("v1.9.70-t5: every album's AlbumFormat and genres' list let go with it — 
   assert.deepEqual([out.albums[0].genres, out.albums[1].genres, out.albums[449].genres], [["Jazz"], ["Rock"], ["Rock"]]);
 });
 
+// 2.0.9 (native-remote.md §4): the owner's objects view, 2026-12-12, right after a reconnect: 88,003 objects held,
+// 58,847 of them each album's own lists (its Discs, PerformerLites and TagLites) that the read never let go, and the
+// connection at the cap again minutes later. Nothing reads them; each read let go of the album and kept its lists.
+test("THE one (2.0.9): every album's own lists let go with it — a whole library with three each fits a graph capped below them", async (t) => {
+  // A page of 100 holds about 500 objects at once (rows, albums, three lists each); the 450 albums' 1,350 lists, kept,
+  // would take the read past 900.
+  const { out } = await read(t, many(450), { ownLists: true }, { maxObjects: 900 });
+  assert.equal(out.ok, true, "THE one: the albums' own lists were kept, three an album — " + out.why);
+  assert.equal(out.albums.length, 450);
+});
+
 test("v1.9.70-t7 (the review): genres sent as a list in the album itself, the form v1.9.70-t5 read, are read still", async (t) => {
   const albums = many(150);
   albums[3].genres = ["Rock", "Hard Rock"];

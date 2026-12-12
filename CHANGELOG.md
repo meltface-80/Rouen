@@ -54,6 +54,12 @@ scroll as rows. Everything since v2.0.8.
   and the albums whose review came from it showed none, in every version. Rouen now asks Qobuz's API for the
   review, and its website only if that fails. (The class of error: an outside site changing under a page read; the
   gate added: a test that the review still comes when the website refuses.)
+- **Native mode no longer fills up after each library read.** The read let go of each album but kept three lists
+  of its own (its discs, performers and tags): up to 58,847 objects on a library of 16,896 albums, read by nothing. The
+  connection reached its cap and reconnected several times a day, and while it was nearly full the playlists,
+  versions, track times and Roon's search were refused. (The class of error: a read letting go of an object but
+  not of what it alone names; the gate added: a test that a whole library whose albums each name three lists fits
+  a graph capped below them.)
 
 ## [2.0.8] — 2026-11-27
 
