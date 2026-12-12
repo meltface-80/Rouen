@@ -101,10 +101,14 @@ Each album is sent `fx`: [file format, sample rate, bits, channels, MQA rate, lo
 mixed 1/0], or null. `public/shelf-format.js` names the one tile it sits under, by Mandarin's rules
 (`ShelfFormats.cs`, v1.9.70-t7; the three groups of v1.9.70-t5 are gone):
 
-- **DSD**: a DSF or DFF file, or a rate of 64 × 44.1 kHz (2.8224 MHz) or more. Named by the rate's whole multiple of
-  44.1 kHz (of 48 kHz for a rate of the 48 kHz family: 3.072 MHz is DSD64) and the channels as SACD says them:
-  "DSD64 2CH", "DSD128 Multichannel". Plain "DSD" for a rate not known, or below DSD64 (a DSF whose rate is given as
-  PCM's); no "2CH" when the channels aren't known, rather than claim stereo (the review).
+- **DSD**: a DSF or DFF file, or a rate of 64 × 44.1 kHz (2.8224 MHz) or more. **One family whatever its rate, by its
+  channel layout as Roon's Focus names it** (the owner, 2026-12-12, from a DSD library's Focus → Format → Channel layout:
+  2.0, 5.0 and 5.1 across DSD64, DSD128 and DSD256; until then Rouen split DSD by rate and put every album over two
+  channels under one "Multichannel" tile): "DSD 2.0", "DSD 5.0", "DSD 5.1", by the AlbumFormat's `Channels` 2, 5 and 6
+  (SACD's stereo, five full channels, five with the LFE). Another count is said as a count ("DSD 4 channels") rather
+  than given a layout Roon was never seen to name; plain "DSD" when the channels aren't known, rather than claim
+  stereo. Roon counts an album under every layout its tracks hold (the owner's screenshot: 2.0 + 5.0 + 5.1 is 11 more
+  than the DSD albums); Roon's AlbumFormat gives one `Channels` an album, so Rouen puts each under one.
 - **PCM**: a file that is not lossy, with its bits or its rate known. "bits/rate", the rate in kHz as short as it
   goes: "16/44.1", "24/96", "24/88.2". The rate alone where the bits aren't known ("96 kHz"); the bits alone where
   the rate isn't ("24-bit"). A streamed album (TIDAL, Qobuz) whose rate is known is under its resolution too.
@@ -116,7 +120,7 @@ mixed 1/0], or null. `public/shelf-format.js` names the one tile it sits under, 
 - An album with no facts, or a file format Rouen has no name for, is under no tile.
 
 The tiles in order: PCM by bits, then by rate (the bits not known after those that are), stereo before
-multichannel; then DSD by rate; then the rest by name. A tile is shown only when an album is under it, with how
+multichannel; then DSD by channels (plain DSD after them); then the rest by name. A tile is shown only when an album is under it, with how
 many albums it would leave.
 
 ### 3.1 The Library's Focus reads the same facts (2.0.9)

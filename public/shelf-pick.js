@@ -203,7 +203,7 @@
             <span class="t-row"><span class="t-name">${esc(l.name)}</span><span class="t-count"></span></span><span class="tick">${TICK}</span></button>`).join("")
           : '<p class="tiles-msg">Labels appear once the label scan has read them: switch Labels on in Settings → Setup.</p>';
       } else if (tab === "format") {
-        // One tile an album, Mandarin's (v1.9.70-t7, the owner): "16/44.1", "DSD64 2CH", "MP3" — Roon's, read by native mode.
+        // One tile an album, Mandarin's (v1.9.70-t7, the owner): "16/44.1", "DSD 2.0", "MP3" — Roon's, read by native mode.
         const fmts = FMT.ordered(albums.map((a) => a.fx));
         html = !facts || !facts.native ? '<p class="tiles-msg">Formats come from Roon itself, read by native mode, which isn\'t in use now: Settings → Native mode says why.</p>'
           : !fmts.length ? '<p class="tiles-msg">Your server sent no formats with its library to native mode, so there is nothing to choose by yet.</p>'

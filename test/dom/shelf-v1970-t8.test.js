@@ -89,7 +89,7 @@ for (const size of ["390x844", "844x390", "1024x768", "1180x820", "1440x900"]) {
     await t.test("every tab drew its tiles, the long names among them", () => {
       assert.deepEqual([...new Set(r.tiles.map((x) => x.tab))], ["artist", "year", "type", "format"]);
       const names = r.tiles.map((x) => x.text);
-      for (const n of ["Compilations", "Soundtracks", "16/44.1 Multichannel", "DSD128 Multichannel", "1980s", "A"]) assert.ok(names.includes(n), n + " in " + names);
+      for (const n of ["Compilations", "Soundtracks", "16/44.1 Multichannel", "DSD 5.1", "1980s", "A"]) assert.ok(names.includes(n), n + " in " + names);
     });
     await t.test("THE one: each title in the middle of its tile, up and down as well as across, inside it", () => {
       assert.deepEqual(r.tiles.filter((x) => !(Math.abs(x.dx) <= 1 && Math.abs(x.dy) <= 1 && x.inside)), []);
