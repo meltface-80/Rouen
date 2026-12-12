@@ -39,6 +39,7 @@
   <link rel="stylesheet" href="/shelf-pick.css">
   <link rel="stylesheet" href="/shelf-bar.css">
   <link rel="stylesheet" href="/shelf-open.css">
+  <link rel="stylesheet" href="/shelf-rows.css">
 </head>
 <body>
   <!-- The way out, in the wall display's own faint pills (v1.8.87): back to the
@@ -107,6 +108,8 @@
           </div>
         </div>
       </div>
+      <!-- An upright phone or tablet's Shelf: the albums as rows (shelf-rows.js, dev/design/shelf-rows.md). -->
+      <div class="rows" id="rows" aria-label="Shelf"></div>
       <!-- The remote's mini transport (v1.9.3), fixed under the shelf and flat
            rather than a floating pill: previous, play/pause and next, what is
            playing and where, the album in front's Play now and Queue (v1.9.10:
@@ -258,6 +261,7 @@
   <script src="/shelf-panes.js"></script>
   <script src="/shelf-about.js"></script>
   <script src="/shelf-faces.js"></script>
+  <script src="/shelf-rows.js"></script>
   <script src="/shelf.js"></script>
 </body>
 </html>

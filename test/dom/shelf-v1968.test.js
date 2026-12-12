@@ -204,8 +204,8 @@ test("a reissue under More by opens that record, not the album of the same name 
   });
 });
 
-test("a phone held upright: the case in front is a tall card, its names in the spine's order (v1.9.68)", { skip: !harness.available }, async (t) => {
-  const r = render("shelf1968-phone", "390x844", `
+test("a narrow near-square screen (a phone upright is rows since 2.0.9-t6): the case in front is a tall card, its names in the spine's order (v1.9.68)", { skip: !harness.available }, async (t) => {
+  const r = render("shelf1968-phone", "520x775", `
     await goTo("Crush");
     var f = front(), cv = box(f.querySelector(".cv")), card = f.querySelector(".card"), cs = getComputedStyle(stage), sb = box(stage);
     T("stage", { S: parseFloat(cs.getPropertyValue("--S")), SH: parseFloat(cs.getPropertyValue("--SH")), W: sb.w, H: sb.h });
@@ -216,10 +216,10 @@ test("a phone held upright: the case in front is a tall card, its names in the s
                 order: card.querySelector(".card-a").getBoundingClientRect().top < card.querySelector(".card-t").getBoundingClientRect().top });
   `, { store: 'localStorage.setItem("rra-shelf-pick", "off");' });
   harness.assertNoPageError(assert, r);
-  await t.test("the cover 52% of the width, the case over twice as tall (v1.9.7's square stage, grown a card)", () => {
+  await t.test("the cover 52% of the width, the case a card well over its height (layout()'s 18%; twice it on 390x844)", () => {
     assert.ok(r.stage.H > r.stage.W, JSON.stringify(r.stage));
     assert.equal(r.stage.S, Math.round(r.stage.W * 0.52));
-    assert.ok(r.stage.SH > r.stage.S * 2, JSON.stringify(r.stage));
+    assert.ok(r.stage.SH > r.stage.S * 1.75, JSON.stringify(r.stage));
   });
   await t.test("THE one: a square cover; under it the artist then the album; at its foot the format, the year, the number lowest", () => {
     assert.deepEqual(r.card, { tall: true, shown: "flex", under: true, square: true, a: "Floating Points", t: "Crush",

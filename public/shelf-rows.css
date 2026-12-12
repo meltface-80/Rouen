@@ -1,0 +1,52 @@
+/*
+ * shelf-rows.css — the Shelf as rows on a phone or a tablet held upright (dev/design/shelf-rows.md, 2.0.9-t6; Mandarin's
+ * item 569, ported unchanged; shelf-rows.js marks <html> shelf-rows). Each album a spine lying down: the cover at the left, the artist
+ * over the album, and at the right edge the genre over "quality • year". Loaded after shelf.css, whose variables it reads.
+ * Copyright (c) 2026 Lewis Menzies (Music Duck / MusicD)
+ * Released under the MIT License. See the LICENSE file for details.
+ */
+.rows { display: none; }
+/* The stage's cases step aside; the stage itself stays over the column, unseen and let through, for its note (an empty
+   shelf, the library still being read) and its Undo and Reset. It shares the rows' cell, above the bar: sized by the
+   bar's --foot-h, which layout() writes from the stage's own ResizeObserver, it resized itself there (2.0.9-t6). */
+html.shelf-rows .shelf { display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); }
+html.shelf-rows #stage, html.shelf-rows .rows { grid-area: 1 / 1; }
+html.shelf-rows #mt { grid-area: 2 / 1; }
+html.shelf-rows #stage { z-index: 1; pointer-events: none; cursor: default; }
+html.shelf-rows #stage > :not(.note) { display: none; }
+html.shelf-rows #stage .note { pointer-events: auto; }
+/* how to flick the shelf: it waits while it is rows */
+html.shelf-rows #help { display: none; }
+html.shelf-rows .rows {
+  display: block; position: relative;
+  flex: 1 1 auto; min-height: 0;
+  overflow-y: auto; overflow-x: hidden;
+  overscroll-behavior: contain; touch-action: pan-y;
+}
+/* The column keeps only the corner pills' room: the rows start 8px under the Remote pill. */
+html.shelf-rows .screen .shelf { padding-top: calc(max(16px, env(safe-area-inset-top)) + 2.6rem + 8px); }
+.rows-spacer { width: 1px; }
+.rows .row {
+  position: absolute; top: 0; left: 12px; right: 12px; height: 60px; box-sizing: border-box;
+  display: grid; grid-template-columns: 52px minmax(0, 1fr) minmax(0, max-content);
+  align-items: center; gap: 12px;
+  padding: 3px 12px 3px 3px;
+  border: 1px solid var(--border); border-radius: 8px;
+  background: var(--bg-elev); color: var(--text);
+  font: inherit; text-align: left; cursor: pointer;
+}
+.rows .row:active { background: var(--bg-elev-2); }
+/* the album in front: where the bar's count stands and where a spin lands, brass-edged */
+.rows .row.is-front { border-color: var(--accent-dim); background: var(--accent-soft); }
+.row-cover { width: 52px; height: 52px; border-radius: 4px; overflow: hidden; background: var(--bg-elev-2); }
+.row-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.row-names, .row-right { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
+.row-names > span, .row-right > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row-artist { font-size: .95rem; font-weight: 700; }
+.row-album { font-size: .85rem; color: var(--text-dim); }
+/* on the right, both lines to its edge: the genre over "quality • year" */
+.row-right { align-items: flex-end; text-align: right; max-width: 11em; }
+.row-genre { font-size: .75rem; color: var(--text-dim); max-width: 100%; }
+.row-facts { font-size: .75rem; font-variant-numeric: tabular-nums; }
+.row-quality { font-weight: 700; color: var(--accent-hi); }
+.row-dot, .row-year { color: var(--text-faint); }

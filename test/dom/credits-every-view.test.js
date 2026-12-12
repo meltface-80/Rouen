@@ -116,7 +116,9 @@ const SHELF_DRIVER = PROBE + `
   var stage = document.getElementById("stage");
   var front = document.querySelector('.it[data-v="' + Math.round(S().p) + '"]'), b = front.getBoundingClientRect();
   var at = { pointerId: 9, clientX: b.left + b.width / 2, clientY: b.top + b.height / 2, bubbles: true, pointerType: "touch", isPrimary: true };
-  stage.dispatchEvent(new PointerEvent("pointerdown", at)); stage.dispatchEvent(new PointerEvent("pointerup", at));
+  // upright, the Shelf is rows (2.0.9-t6, dev/design/shelf-rows.md): the row in front opens it, as the case in front does
+  if (document.documentElement.classList.contains("shelf-rows")) document.querySelector("#rows .row.is-front").click();
+  else { stage.dispatchEvent(new PointerEvent("pointerdown", at)); stage.dispatchEvent(new PointerEvent("pointerup", at)); }
   await window.__sleep(1800);
   T("c", await creditsIn("#open .ov-credits"));
   // More shows the rest; the view drawn again (the review coming, a track chosen) keeps them
