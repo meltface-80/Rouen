@@ -489,12 +489,12 @@ test("Labels off stops label work, and only label work", async (t) => {
   });
 
   await t.test("the 12-hour timer runs the walk but not the labels", () => {
-    const at = src.indexOf("}, LABELS_RESCAN_MS);");
-    const block = src.slice(Math.max(0, at - 900), at);
-    assert.ok(block.includes("runFileMetadataScan("),
+    // lib/labels/rescan-timer.js since 2.0.9-t27 (tested in labels-rescan-timer.test.js): index.js hands it these two.
+    const at = src.indexOf("startLabelsRescan({"), call = src.slice(at, src.indexOf("});", at));
+    assert.ok(at > 0 && /fileScan: \(reason\) => runFileMetadataScan\(reason\)/.test(call),
       "the timer no longer refreshes the tag-derived filters");
-    assert.ok(/if \(!labelsEnabled\) return;/.test(block),
-      "the timer still enters the label scan with Labels off — this is the " +
+    assert.ok(call.includes("labelsEnabled: () => labelsEnabled"),
+      "the timer no longer reads the Labels switch as it is — this is the " +
       "line that wrote '[labels] 12-hour auto-rescan triggered' to the log");
   });
 });

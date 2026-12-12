@@ -5341,20 +5341,6 @@
     banner.classList.remove("hidden");
   }
 
-  // ----- Scan progress bar -----
-  function updateScanBar(progress) {
-    const bar  = document.getElementById("scan-progress-bar");
-    const fill = document.getElementById("scan-progress-fill");
-    if (!bar || !fill) return;
-    if (progress === null || progress === undefined) {
-      bar.classList.add("hidden");
-      fill.style.width = "0%";
-    } else {
-      bar.classList.remove("hidden");
-      fill.style.width = Math.round((progress || 0) * 100) + "%";
-    }
-  }
-
   // ----- Skeletons -----
   function renderSkeletons(n) {
     grid.innerHTML = "";
@@ -8363,7 +8349,7 @@
       closeLabelLogoSheet();
       exitLabelSelectMode();
       exitAlbumSelectMode();
-      updateScanBar(null);
+      if (window.__labelsStatus) window.__labelsStatus.hide();   // public/labels-status.js
       if (labelUnmergeSheet) labelUnmergeSheet.classList.add("hidden");
     }
     window.__exitLabels       = exitLabels;
@@ -8559,6 +8545,8 @@
       setBanner(null);
       setCountText("Labels");
       if (!isRepoll) { renderSkeletons(computeAlbumCount()); _lastLabelCount = -1; }
+      // The scan said plainly at the head of the list (public/labels-status.js, labels.md §5).
+      if (!isRepoll && window.__labelsStatus) window.__labelsStatus.show(grid, () => mode === "list" && labelsActive);
       try {
         const r = await fetch("/api/filters/labels").finally(() => { if (seq === labelsListSeq) labelsFirstLoad = false; });
         const j = await r.json();
@@ -8566,16 +8554,10 @@
         if (!r.ok) throw new Error(j.error || ("HTTP " + r.status));
         const minAlbums = labelMin();
         const labels = (j.labels || []).filter(lb => (lb.albumCount || 1) >= minAlbums);
-        const pct = Math.round((j.progress || 0) * 100);
         if (!labels.length) {
           if (!isRepoll) grid.innerHTML = "";
           if (j.scanning) {
-            const msg = pct > 0
-              ? "Scanning for record labels… " + pct + "% complete."
-              : "Building library index…";
-            setBanner(msg, false);
-            updateScanBar(j.scanning ? (j.progress || 0) : null);
-            // Re-poll every 4 s while the scan is running
+            // The scan's own card says how far it has come (public/labels-status.js). Re-poll every 4 s while it runs
             setTimeout(() => { if (mode === "list") showLabelsList(true); }, 4000);
           } else {
             setBanner("No labels found yet — the background scan looks up labels via iTunes and MusicBrainz. This can take a few minutes for large libraries.", false);
@@ -8600,7 +8582,6 @@
           return;
         }
         setCountText("Labels");
-        updateScanBar(j.scanning ? (j.progress || 0) : null);
         // Only re-render tiles on first load or when the scan finishes.
         // During an active scan, just update the count text so the grid stays
         // stable — no flash every 5 s as new labels trickle in.
@@ -10641,8 +10622,8 @@
 /* v1.7.88. The top bar overlays the scroller now, so album art passes under
    it and shows through the veil. The cost of taking it out of the flow is that
    <main> has to reserve its height itself, and that height is not a constant:
-   it grows with the status-bar inset, with the scan-progress strip appearing,
-   and with the search row opening.
+   it grows with the status-bar inset and with the search row opening (the
+   scan-progress strip it also grew with went in 2.0.9-t27).
    So it is MEASURED rather than guessed. style.css carries a fallback for the
    frame before this runs (and for no-JS); this replaces it with the real
    number and keeps it current. .filter-bar sticks to the same variable, which

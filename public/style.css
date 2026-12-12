@@ -252,19 +252,6 @@ button { font-family: inherit; align-items: normal; }
 [data-theme="light"] .album-count { color: #000000; }
 .album-count.hidden { display: none; }
 
-.scan-progress-bar {
-  position: absolute;
-  bottom: 0; left: 0; right: 0;
-  height: 2px;
-  background: var(--border);
-}
-.scan-progress-bar.hidden { display: none; }
-.scan-progress-fill {
-  height: 100%;
-  background: var(--accent);
-  transition: width .4s ease;
-  width: 0%;
-}
 
 .topbar-controls {
   display: flex; align-items: center; gap: 8px;

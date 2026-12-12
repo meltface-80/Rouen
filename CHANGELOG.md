@@ -6,6 +6,27 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.9-t27] — 2026-12-12
+
+### Changed
+
+- **The label scan, said plainly** (dev/design/labels.md §5, L2). The thin bar along the top of the Labels screen,
+  which only moved, is replaced by a card at the head of the list that says what the scan is doing: "Asking
+  MusicBrainz", "312 of 1,140 albums · about 20 min left", then which service comes next; or why it waits ("Waiting
+  for Roon's labels", how many albums Roon has read; Roon importing); or which service stopped answering and is left
+  until the next scan; or "Labels up to date", when it last checked and when it next will. Under it, a bar and counts
+  of where every album's label comes from: Roon, your files, your own edits (when there are any), the outside services,
+  and how many have none yet. The time left is an estimate from each service's pace, as seen once ten albums are in,
+  and the share of albums each step hands on to the next; Discogs counts for five minutes at most, since it stops
+  itself there. `/api/labels-scan-status` answers all of it beside what it answered before (`step`, `stepDone`,
+  `stepTotal`, `next`, `left`, `waiting`, `sources`, `nextAt`); while the scan waits for Roon, how far Roon's walk has
+  come is read as it is at each poll. The card is `public/labels-status.js` and `public/labels-status.css`; the scan's
+  state is `lib/labels/scan-status.js`.
+- The scan's Qobuz, TheAudioDB and MusicBrainz passes share one loop (`lib/labels/serial-pass.js`), moved out of
+  `lib/labels/index-scan.js` with their behaviour and log lines unchanged (checked against the old code on the same
+  albums: calls, logs, progress and labels identical). The 12-hour rescan timer moved out of index.js into
+  `lib/labels/rescan-timer.js`, unchanged, so that it can say when it next runs.
+
 ## [2.0.9-t26] — 2026-12-12
 
 ### Added

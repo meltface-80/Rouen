@@ -27,7 +27,7 @@ const { mountLabelsSettings } = require("./lib/routes/labels-settings");
 const { mountHomeRows } = require("./lib/routes/home-rows");
 const { createAlbumOfTheDay } = require("./lib/routes/album-of-the-day");
 const { createDiscogs, sanitizeDiscogsSearchTerm } = require("./lib/discogs");
-const { createLabelScan, createRoonLabelLayer, createLabelResolver, createRoonWait } = require("./lib/labels");
+const { createLabelScan, createRoonLabelLayer, createLabelResolver, createRoonWait, startLabelsRescan } = require("./lib/labels");
 const { createWaveforms } = require("./lib/wave");
 const { createServices } = require("./lib/services");
 const { createReleaseLookup } = require("./lib/release-lookup");
@@ -4335,26 +4335,10 @@ function rebuildAmbiguousAlbumKeys() {
 // The /music tag walk (buildFileLabelMap, runFileMetadataScan) and the label scan (runLabelsIndexScan):
 // lib/labels/ since v1.9.72-t60, wired after albumIndex below.
 
-// ---------------------------------------------------------------------------
-// Periodic auto-rescan — every 12 hours while paired with a Roon Core.
-// ---------------------------------------------------------------------------
+// The 12-hour auto-rescan while paired with a Roon Core: lib/labels/rescan-timer.js (moved out in 2.0.9-t27).
 const LABELS_RESCAN_MS = 12 * 60 * 60 * 1000;
-setInterval(() => {
-  if (!core) return;
-  // The tag walk keeps its schedule whatever Labels is set to — the Decade,
-  // Format, Sample rate, Bit depth and Channels filters and the local-files
-  // badge are all downstream of it, and none of them is a label feature.
-  runFileMetadataScan("12-hour auto-rescan").then(() => {
-    if (!labelsEnabled) return;   // nothing further, and nothing logged
-    if (labelsIndex.building) return;
-    appendLabelsLog("[labels] 12-hour auto-rescan triggered");
-    return runLabelsIndexScan().catch(e => {
-      const msg = "[labels] auto-rescan error: " + e.message;
-      console.error(msg);
-      appendLabelsLog(msg);
-    });
-  });
-}, LABELS_RESCAN_MS);
+const labelsRescan = startLabelsRescan({ everyMs: LABELS_RESCAN_MS, paired: () => !!core, labelsEnabled: () => labelsEnabled,
+  labels: () => labelsIndex, fileScan: (reason) => runFileMetadataScan(reason), scan: () => runLabelsIndexScan(), log: appendLabelsLog });
 
 // Fetch label logo from Fan Art TV for a single label group key.
 // Results (including "no logo found" = null) are persisted so we don't re-query.
@@ -8046,8 +8030,8 @@ mountRoonLabelFocus(app, { probe: () => roonDirect.labelFocus, labels: () => lab
 // GET /api/label-albums (lib/routes/label-albums.js, moved out in 2.0.6-t4): a label's albums.
 mountLabelAlbums(app, { enabled: () => labelsEnabled, index: labelsIndex, groupKey: labelGroupKey, withSource, logos: labelLogoCache });
 
-// The label scan's and the search index's progress, for the page to poll: lib/routes/index-status.js (moved out in 2.0.9-t13).
-mountIndexStatus(app, { labels: () => labelsIndex, albums: () => albumIndex });
+// The label scan's and the search index's progress, for the page to poll: lib/routes/index-status.js (moved out in 2.0.9-t13); said plainly since t27.
+mountIndexStatus(app, { labels: () => labelsIndex, albums: () => albumIndex, status: labelScan.scanStatus, find: labelRule.find, keyOf: labelKeyOfAlbum, walk: () => roonDirect.editFacts.status(), nextAt: labelsRescan.nextAt });
 
 // Force a fresh labels scan — resets builtAt so the next /api/filters/labels
 // call triggers a full re-scan (useful if the initial scan found 0 labels).

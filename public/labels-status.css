@@ -1,0 +1,32 @@
+/* labels-status.css — the label scan's card at the head of the Labels list (public/labels-status.js,
+   dev/design/labels.md §5, L2, 2.0.9-t27): what the scan is doing, why it waits, and where the labels come from.
+   It spans the grid's columns; in the theme's own colours, the sources' two greens and blue fixed so they read alike
+   light and dark. */
+.lbl-status {
+  grid-column: 1 / -1;
+  margin: 0 0 4px;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-elev);
+  color: var(--text);
+  font-size: calc(14px * var(--ui-chrome, 1));
+  line-height: 1.4;
+}
+@media (min-width: 720px) { .lbl-status { padding: 16px 20px; } }
+.lbl-status .row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.lbl-status .now { font-weight: 600; }
+.lbl-status .left { color: var(--text-dim); font-variant-numeric: tabular-nums; }
+.lbl-status .bar { height: 4px; border-radius: 2px; background: var(--border); margin: 10px 0 8px; overflow: hidden; }
+.lbl-status .bar i { display: block; height: 100%; background: var(--accent); border-radius: 2px; transition: width .4s ease; }
+.lbl-status .why { color: var(--text-dim); font-size: .93em; }
+.lbl-status .row + .why { margin-top: 6px; }   /* no bar between them (importing, stopped) */
+.lbl-status .src { display: flex; height: 8px; border-radius: 4px; overflow: hidden; margin: 14px 0 8px; background: var(--border); }
+.lbl-status .src i { display: block; height: 100%; }
+.lbl-status .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; color: var(--text-dim); font-size: .9em; font-variant-numeric: tabular-nums; }
+.lbl-status .legend b { color: var(--text); font-weight: 600; }
+.lbl-status .legend span::before {
+  content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px;
+  background: var(--c); vertical-align: 0;
+}
+.lbl-status .wait { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); margin-right: 8px; opacity: .8; }
