@@ -17,11 +17,16 @@
  * Only Now playing, which has its own transport, hides it (app.js, refreshVisibility).
  *
  * In the Android app (its User-Agent ends "RouenAndroid/<version>", MainActivity.kt) <html> gets rouen-app, and
- * touchnav.css docks the bar on the row along the foot, solid, as Mandarin's app has it (its bug list item 102).
- * Set here, before app.js paints anything.
+ * touchnav.css docks the bar on the row along the foot, solid, as Mandarin's app has it (its bug list item 102):
+ * html.rouen-dock. Rouen Lite's page docks it too (2.0.10-t2; the owner, 2026-12-13: "Rouen Lite still has a floating
+ * mini transport bar. Match Rouen Lite to Rouen android app"): told apart by its bridge, window.RouenLite
+ * (android/lite MainActivity.kt), since its User-Agent is WebView's own; it is not rouen-app, which is Rouen for
+ * Android's alone (its phone's downloads, home-downloads.js). Set here, before app.js paints anything.
  */
 (() => {
-  document.documentElement.classList.toggle("rouen-app", /\bRouenAndroid\//.test(navigator.userAgent || ""));
+  const app = /\bRouenAndroid\//.test(navigator.userAgent || "");
+  document.documentElement.classList.toggle("rouen-app", app);
+  document.documentElement.classList.toggle("rouen-dock", app || !!(/** @type {any} */ (window)).RouenLite);
 
   const KEY = "rra-transport";
 
