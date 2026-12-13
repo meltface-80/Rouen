@@ -122,7 +122,8 @@ from `style.css`.
   400 for a tile not one of the five), `GET`/`POST /api/settings/time-machine` (T2), `POST
   /api/time-machine/drift/restart` (T2: the clock back to 1 January of Time Drift's start), `POST
   /api/settings/time-machine/preset` (T3).
-  The T2 routes each answer the page: `{ settings, genres: [{ name, count }] (most albums first, then by name), days:
+  The T2 routes each answer the page: `{ settings, genres: [{ name, count, parent }] (most albums first, then by
+  name; `parent` the genre's parent in Roon's tree or null, §6), days:
   { known, total }, drift: { at, line } }`; a change refused is a 400 `{ error }` saying why, and nothing
   of it is kept.
 - The listening store gains `playsAround(windows, who)`: each album played in the windows (start, end) by the profile,
@@ -160,6 +161,21 @@ why it is empty, with nothing to save; the genres are Roon's own as native mode 
 Shelf's), an album native mode sent none for taking those the official API's genre walk found for it, if any. The tiles' drag is Home Screen's own, moved out of `app.js` into
 `public/row-drag.js` (unchanged, made to serve any list), and `POST /api/play-from-here` moved out of `index.js` into
 `lib/routes/play-from-here.js` (unchanged) to make room in it.
+
+**Genres in Roon's tree (2.0.9; the owner, 2026-12-13: "only list parent genres, sub genres don't show unless tapping
+an expand arrow or something on the parent genres. Roon does parent and sub genres correctly").** Roon keeps its
+genres in a tree: each `GenreLite` names its `Parent` (a `GenreLite` by reference, none at the top) and its `Level`
+(`Roon_Broker_Api_GenreLite_Proxy`). The library read is already sent each album's `GenreLite`s, so
+`lib/roon-direct/album-facts.js` notes each one's parent, and its parent's, up the tree, as it reads an album's genres
+(`genreParentOf`): no call, nothing new on the wire, kept for the process. A parent whose object hasn't come is not
+guessed. The page's genres each carry `parent`, and a parent no album of the library carries is listed with no albums,
+so its subgenres sit under it. The dropdown (`public/time-machine-genres.js`) lists the genres at the top; one with
+subgenres has an arrow that shows them under it, set in, and theirs under them, each level most albums first (a
+genre the library lacks counted by those under it). Ticking or unticking a genre does the same to every genre under
+it; ticking a subgenre ticks the genres above it too, since an album of the subgenre is one of theirs and would
+otherwise stay left out; a genre whose subgenres are not all as it is shows a dash, and a tap on the dash ticks them
+all. What is saved is unchanged: every genre left out by name, and "All but N" counts each. The official API's genres
+carry no tree: then every parent is null and the list has no levels, as before.
 
 ## 7. Presets (T3)
 
