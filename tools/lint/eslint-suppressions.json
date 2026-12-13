@@ -1,10 +1,10 @@
 {
   "index.js": {
     "no-empty": {
-      "count": 6
+      "count": 5
     },
     "no-promise-executor-return": {
-      "count": 9
+      "count": 8
     },
     "no-unused-vars": {
       "count": 1
