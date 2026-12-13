@@ -2946,3 +2946,67 @@ Shelf's had none, and now has them (`album-credits.md` §1).
 Not built: a length for an album native mode can't reach (native mode off, an album not on the server). The official
 API gives no track length; Rouen's own sources could — the files' tags, MusicBrainz's release (both already read for
 the credits) — asked of the owner.
+
+## 18. Native in every way (the owner, 2026-12-13)
+
+**The owner's words:** "I need you to review all the reverse code again and apply the reverse code to Rouen. Not
+negotiable. Rouen must act like a native Roon client in every way." This replaces §17.7's direction (2026-10-28:
+"Use the official API mixed with the native mode reverse engineered code"): **every feature takes Roon's own
+protocol first**, as Roon's own apps do, and the official API is kept only as the fallback when the native way fails
+or is not there — never the first choice where a native way exists. §17.6's point 1 stays answered (a fallback is
+kept, unseen), and with it point 3 (the pairing stays, for the server's address and id). Point 4 is answered by "in
+every way": **grouping and transfer go native** (N8). Point 5 is answered by the reverse code itself (§18.2). Point 2
+fell away with 2.0.6-t21 (native mode always on, `roon-native.md` §11).
+
+**The source is the decompiled server** (Roon Server 2.75, build 1727; `Roon.Broker.*` and the generated
+`Roon_Broker_Api_*_Proxy` / `_Adapter` classes), read for each method's wire form before it is sent: the proxy shows
+the arguments in order and how each is written, the adapter each struct's members and which are left out at their
+default. Each build names the classes it was checked against. What the decompiled server shows of a method's form is
+the evidence a build rests on; the owner's server remains the only proof that it works, and each first use keeps the
+official fallback until it has been seen working there.
+
+### 18.1 The order
+
+Each its own branch into `dev`, each new method a line of the allowlist (`lib/roon-direct/methods.js`) and of
+`roon-native.md` §4 before it is sent, the official path the fallback throughout:
+
+1. **Covers** (§17.2 row 10): §18.2. No new method: an HTTP address on the server's own web server.
+2. **Zone state** (row 3, N3-6): the zone list, now playing, state, position, volume and mute from the Zone and
+   Endpoint objects the server pushes; native transport believed by them; the official feed the fallback.
+3. **Playing** (row 7, N4): `Transport::PlayAlbum`, `PlayAlbums`, `PlayTrack`, `PlayTracks`, with `PlayParameters`
+   (`Priority` Now 0 / Next 3 / Queue 4, `Shuffle`, `IsFromHere`: `Roon_Broker_Api_PlayParameters_Adapter`, each left
+   out at its default); Start Radio by `Transport::PlaySwim`.
+4. **The queue** (row 6, N5): `Queue::ItemsQuery` paged, `Queue::PlayFromHere(TransportItem)`, `Queue::RemoveAll`.
+5. **Album pages** (row 8, N5): `GetAlbum`'s tracks and discs in place of the official walk.
+6. **Devices** (row 14, N8): `Transport::LinkEndpoints(Zone, IEnumerable<Endpoint>)`, `UnlinkEndpoints`,
+   `Transfer(Zone, Zone)`, `PauseZones`; `Endpoint::Standby`, `ToggleStandby`, `ConvenienceSwitch`.
+7. **The rest of the library** (rows 9, 11, 12, N6): genres and tags from `GetToplevelGenres` and the AlbumLites'
+   GenreLites (their `Parent` already read, `time-machine.md` §6), ordinary playlists, the list keyed by the server's
+   own ids.
+8. **TIDAL and Qobuz** (row 13, N9): the server's own `Tidal::` / `Qobuz::` services.
+
+### 18.2 Covers from the server itself (2.0.9)
+
+§17.2 row 10 said no native image fetch was known, and §12.17 left two gaps open for want of one: a library album the
+official list has no row for, and a cover of an album outside the library (a smart playlist's, Listen Later's). The
+decompiled server has it. Roon names every picture by an `Image` whose `Url` is
+`broker:///image/<key>.__ROON_IMAGE_SIZE__.<ext>` (`Roon.Broker.Image`): `<key>` is eight letters a–z, the image's id
+in base 26 (`ImageCollection.ImageIdToImageKey`). Its apps fetch it from the server's own web server — the one the
+extension API's WebSocket is on, at the pairing's port (`http_port` in discovery; `core.moo.transport.port`) — at
+`GET /mobile/1/api/image/<key>.<size>.jpg`, which `Server.ev_http_get_image` answers with no session and no token: the
+picture, or 404. `<size>` is an `ImageScaleSpec`; a number alone fits the picture's longer side to it
+(`ComputePhysicalSize`, `Mode.Default`), as the official image service's `scale: "fit"` does.
+
+**As built.** `lib/roon-direct/images.js` fetches a picture by the server's own key; `lib/covers.js` (index.js's cover
+code, moved out unchanged otherwise: the memory cache, the disk store of tile masters, its prewarm, `/api/image`)
+asks it first for every cover: a key of the server's own directly, an official `image_key` by the server's own key
+of the album the library paired it with (`albumIndex.covers`, read backwards). When the server's way fails, or an
+official key has no twin, the official image service, by the official key (a server's key by its official twin,
+§12.17). So every cover with a server's key comes from the server, paired or not, and `/api/image` serves the
+server's own keys as they come: Roon's smart playlists' covers and Listen Later's are no longer translated (and left
+out when no library album had them); the translator stays only for the fallback. Not paired with the official API,
+the server's own covers still load (its web server answers without the pairing); official keys do not.
+
+Not yet: a cover the server names in a reply Rouen doesn't yet read natively (the queue's, now playing's) keeps the
+official key the official feed gives, served as above by its twin when the library paired it. Each goes native with
+its build (§18.1).
