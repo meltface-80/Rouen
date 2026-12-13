@@ -57,6 +57,9 @@ scroll as rows. Everything since v2.0.8.
 
 ### Fixed
 
+- **An album's review on a phone had no Show more:** on the About tab the review was cut short with no way to read
+  the rest. Whether it needed Show more was weighed once, when the review arrived, which is while About is hidden and
+  so nothing measures as cut short (a hidden box has no height). It is weighed again each time About is shown.
 - **Rouen for Android kept showing an older page after a test build** (a cache keyed on a name that did not change):
   the app keeps one copy of the page per Rouen version and fetched nothing for a version it had, and every 2.0.9
   test build kept the version 2.0.9, so changes such as the Shelf's grouped DSD tiles never reached the phone until
