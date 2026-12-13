@@ -259,3 +259,27 @@ test("remoting: keepalives every interval from the start, counted, and stopped w
   assert.equal(frames(t.sent).filter((f) => f.cmd === 1).length, sent, "keepalives went on after the connection closed");
   clearTimeout(hold);
 });
+
+test("remoting (2.0.9): a call's own limit, and a quiet call left unanswered marks nothing uncertain; its late answer is dropped", async () => {
+  const t = transport();
+  const rc = new RemotingClient(t, { timeoutMs: 5000 });
+  const quiet = rc.call(1n, "X::A()", Buffer.alloc(0), { timeoutMs: 30, quiet: true }).catch((e) => e);
+  assert.match((await quiet).message, /did not answer call 1 within 30 ms/);
+  assert.equal(rc.uncertain, "", "a quiet call unanswered left the connection uncertain");
+  t.deliver(success(1));   // its answer, late: dropped, nothing waiting on it
+  const loud = rc.call(1n, "X::A()", Buffer.alloc(0), { timeoutMs: 30 }).catch((e) => e);
+  assert.match((await loud).message, /within 30 ms/);
+  assert.match(rc.uncertain, /did not answer call 2 within 30 ms/, "any other call unanswered still does");
+});
+
+test("methods (2.0.9): quiet only for QUIET's reads, the review alone", async () => {
+  const { guarded, SIG, QUIET } = require("../../lib/roon-direct/methods");
+  const asked = [];
+  const g = guarded(/** @type {any} */ ({ call: (_o, s, _a, opts) => { asked.push([s, opts]); return Promise.resolve({}); } }));
+  assert.deepEqual([...QUIET], [SIG.localizedEntityText]);
+  await g.call(1n, SIG.localizedEntityText, Buffer.alloc(0), { timeoutMs: 30000, quiet: true });
+  assert.deepEqual(asked, [[SIG.localizedEntityText, { timeoutMs: 30000, quiet: true }]]);
+  assert.throws(() => g.call(1n, SIG.getAlbum, Buffer.alloc(0), { quiet: true }), /not a call that may go unanswered/);
+  await g.call(1n, SIG.getAlbum, Buffer.alloc(0));
+  assert.equal(asked.length, 2);
+});
