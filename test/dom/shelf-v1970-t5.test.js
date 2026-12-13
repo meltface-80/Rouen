@@ -81,9 +81,9 @@ test("Shelf v1.9.70-t7: Mandarin's Formats tiles, Favourites, the genres' sort",
     T("tabs", texts(".tab").map(function (s) { return s.trim(); }));
     tabTo("format");
     T("format", { heads: heads(), tiles: tiles("format") });
-    tile("format", "16/44.1").click(); tile("format", "DSD64 2CH").click(); await idle();
+    tile("format", "16/44.1").click(); tile("format", "DSD 2.0").click(); await idle();
     T("cd", { N: S().N, chips: texts("#chips .chip > span"), badge: document.querySelector('.tab[data-tab="format"] .badge').textContent });
-    tile("format", "16/44.1").click(); tile("format", "DSD64 2CH").click(); await idle();
+    tile("format", "16/44.1").click(); tile("format", "DSD 2.0").click(); await idle();
     tabTo("fav");
     T("favTiles", tiles("fav"));
     T("favFan", document.querySelectorAll('.tile[data-cat="fav"] .fan img').length);
@@ -107,10 +107,10 @@ test("Shelf v1.9.70-t7: Mandarin's Formats tiles, Favourites, the genres' sort",
     // No group headings; FLAC, ALAC and a Qobuz stream at 16/44.1 under one tile; PCM by bits then rate, then DSD,
     // then the rest by name; the album nothing is known of under none.
     assert.deepEqual(r.format.heads, []);
-    assert.deepEqual(r.format.tiles, ["16/44.1:3", "24/96:1", "24/192 Multichannel:1", "DSD64 2CH:1", "MP3:1"]);
+    assert.deepEqual(r.format.tiles, ["16/44.1:3", "24/96:1", "24/192 Multichannel:1", "DSD 2.0:1", "MP3:1"]);
   });
   await t.test("tiles chosen narrow the shelf, named on their chips and counted on the tab", () => {
-    assert.deepEqual(r.cd, { N: 4, chips: ["16/44.1", "DSD64 2CH"], badge: "2" });
+    assert.deepEqual(r.cd, { N: 4, chips: ["16/44.1", "DSD 2.0"], badge: "2" });
   });
   await t.test("Favourites: your hearts in Roon, a fan of their covers", () => {
     assert.deepEqual(r.favTiles, ["Favourites:3"]);

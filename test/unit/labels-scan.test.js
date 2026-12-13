@@ -15,20 +15,12 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { loadIndexFunctions } = require("../lib/extract");
 const { buildFileLabelMap, createFileScan } = require("../../lib/labels/file-walk");
 const { createLabelScan } = require("../../lib/labels");
 
-const K = loadIndexFunctions(["normalize", "canonText", "canonArtist", "albumKey", "albumKeys", "albumTitleVariants"], {});
-
-/** Runs fn with console.log/error captured; resolves to { out, err, value }. */
-async function quietly(fn) {
-  const out = [], err = [];
-  const log = console.log, error = console.error;
-  console.log = (...a) => { out.push(a.join(" ")); };
-  console.error = (...a) => { err.push(a.join(" ")); };
-  try { return { value: await fn(), out, err }; } finally { console.log = log; console.error = error; }
-}
+// The fakes for every dependency, the keys and the quiet runner: test/lib/labels-scan-deps.js (shared with
+// labels-scan-steps.test.js since 2.0.9-t27).
+const { K, quietly, deps, album, lookups } = require("../lib/labels-scan-deps");
 
 const roots = [];
 test.after(() => { for (const r of roots) fs.rmSync(r, { recursive: true, force: true }); });
@@ -49,67 +41,6 @@ function musicTree(files) {
 
 const meta = (common, format = {}) => ({ common, format, native: {} });
 
-/** Every dependency the walk and the scan take, as fakes that record what they were asked. */
-function deps(over = {}) {
-  const calls = [];
-  const note = (name, ret) => (...a) => { calls.push([name, ...a]); return typeof ret === "function" ? ret(...a) : ret; };
-  const labelsIndex = { map: new Map(), count: 0, builtAt: 0, progress: 0, building: false };
-  const d = {
-    DEBUG: false, MUSIC_DIR: "/nowhere", calls, labelsIndex,
-    musicDirMounted: () => true,
-    importMetadata: async () => ({ parseFile: async () => { throw new Error("no tree"); } }),
-    labelFolderDepth: () => 0,
-    albumKeys: K.albumKeys, albumKey: K.albumKey, normalize: K.normalize,
-    isLikelyNotALabel: (name) => /^not a label$/i.test(name || ""),
-    fileTagDate: (common) => (common.year ? String(common.year) : null),
-    noteHarvestedDate: (map, key, date) => { map.set(key, date); },
-    addHarvestedYear: (map, title, version, artists, year) => { map.set(title + "|" + artists[0], year); },
-    setAlbumFileFacts: note("setAlbumFileFacts", true),
-    setAlbumSeen: note("setAlbumSeen", true),
-    bumpLibraryMeta: note("bumpLibraryMeta"),
-    albumFileCache: new Map(),
-    releaseFacts: { replaceSource: note("replaceSource", 0), size: () => 0 },
-    publishFileYears: note("publishFileYears"),
-    albumIndex: { albums: [], count: 0, building: null },
-    setLocalAlbumKeys: note("setLocalAlbumKeys"),
-    harvestAlbumYears: note("harvestAlbumYears"),
-    kickReleaseDayFill: note("kickReleaseDayFill"),
-    labelsEnabled: () => true,
-    discogsToken: () => "",
-    labelDiskCache: new Map(),
-    labelsOverride: new Map(),
-    labelMbidCache: new Map(),
-    releaseLookup: { has: () => false, keep: note("releaseKeep"), mark: note("releaseMark") },
-    discogs: { release: async (title) => { calls.push(["discogs", title]); return null; } },
-    ITUNES_BLOCKED: Symbol("itunes_blocked"),
-    libraryIsImporting: async () => false,
-    appendLabelsLog: note("log"),
-    seedLabelsFromCache: note("seedLabelsFromCache"),
-    labelGroupKey: (name) => K.normalize(name),
-    setLabelName: note("setLabelName"),
-    rebuildLabelsMap: note("rebuildLabelsMap"),
-    albumsNeedingRelease: () => [],
-    saveLastScanTime: note("saveLastScanTime"),
-    labelsIndexAddAlbum: (label, al) => {
-      calls.push(["labelsIndexAddAlbum", label, al.title]);
-      labelsIndex.map.set(K.normalize(label), { display: label });
-    },
-    fetchLabelMbidFromMusicBrainz: async () => null,
-    setLabelMbid: note("setLabelMbid"),
-    bandcampWait: async () => {},
-    fetchLabelFromBandcamp: async (url) => { calls.push(["bandcamp", url]); return null; },
-    setAlbumYear: note("setAlbumYear"),
-    fetchLabelFromiTunes: async (title) => { calls.push(["itunes", title]); return null; },
-    itunesBatchWait: async () => {},
-    fetchQobuz: async (title) => { calls.push(["qobuz", title]); return null; },
-    fetchLabelFromTheAudioDB: async (title) => { calls.push(["tadb", title]); return null; },
-    fetchLabelFromMusicBrainz: async (title) => { calls.push(["mb", title]); return null; },
-    kickFanArtFetches: async () => { calls.push(["kickFanArtFetches"]); },
-    kickDiscogsLogoFetches: async () => { calls.push(["kickDiscogsLogoFetches"]); },
-  };
-  return Object.assign(d, over);
-}
-
 /** deps() reading the given tree through a fake music-metadata. */
 function treeDeps(tree, over = {}) {
   return deps({
@@ -125,9 +56,6 @@ function treeDeps(tree, over = {}) {
   });
 }
 
-const album = (title, subtitle) => ({ title, subtitle });
-const lookups = (calls) => calls.filter(c => ["itunes", "bandcamp", "qobuz", "tadb", "mb", "discogs"].includes(c[0]))
-  .map(c => c[0] + ":" + c[1]);
 
 // ---------------------------------------------------------------------------
 // buildFileLabelMap — the /music walk
@@ -343,4 +271,92 @@ test("an unexpected error aborts the scan but never leaves it marked as running"
   assert.ok(err.includes("[labels] scan aborted by unexpected error: database is locked"));
   assert.equal(d.labelsIndex.building, false, "a crashed scan blocks every scan after it");
   assert.ok(d.labelsIndex.builtAt > 0);
+});
+
+// ---------------------------------------------------------------------------
+// 2.0.9-t25 (dev/design/labels.md §4): Roon's labels first. An album Roon labelled is not asked about; with native
+// mode's walk under way the outside services wait while the files are still read; a Rescan never waits; and a file
+// label from before t25 is marked as the files' own.
+// ---------------------------------------------------------------------------
+
+test("an album Roon has labelled is asked of nobody; the rest go through the cascade", async () => {
+  const albums = ["Roon", "Other"].map(t => album(t, "S"));
+  const d = deps({ musicDirMounted: () => false, albumIndex: { albums, count: 2, building: null } });
+  d.labelRoon.set("roon||s", "Roon Label");
+  await quietly(() => createLabelScan(d).runLabelsIndexScan());
+  assert.deepEqual(lookups(d.calls), ["itunes:Other", "qobuz:Other", "tadb:Other", "mb:Other", "discogs:Other"]);
+});
+
+test("Roon's walk under way: the files are read, the outside services wait and are looked at again; a Rescan does not wait", async () => {
+  const tree = musicTree({ "A/Files/01.flac": meta({ album: "Files", albumartist: "A", label: ["Tag Label"] }) });
+  const albums = ["Files", "Tunes"].map(t => album(t, "A"));
+  const d = treeDeps(tree, { albumIndex: { albums, count: 2, building: null } });
+  d.roonWait = { check: () => ({ wait: true, read: 40, of: 13000 }), ran: () => { d.calls.push(["roonWaitRan"]); },
+    again: (fn) => { d.calls.push(["roonWaitAgain"]); d.again = fn; return true; } };
+  const s = createLabelScan(d);
+  await quietly(() => s.runFileMetadataScan("test"));
+  d.calls.length = 0;
+  await quietly(() => s.runLabelsIndexScan());
+  assert.deepEqual(lookups(d.calls), [], "an outside service was asked while Roon's walk was under way");
+  assert.deepEqual(d.calls.filter(c => c[0] === "setLabelName").map(c => c.slice(1)), [["files||a", "Tag Label", "file"]],
+    "the files' label is kept, as the files' own");
+  assert.ok(d.calls.some(c => c[0] === "roonWaitAgain"), "the scan is not looked at again");
+  assert.ok(d.calls.some(c => c[0] === "log" && /wait for Roon's labels \(40 of 13000 albums read\)/.test(c[1])));
+  assert.equal(d.labelsIndex.building, false, "left marked as running");
+  assert.ok(!d.calls.some(c => c[0] === "roonWaitRan"));
+  d.calls.length = 0;
+  await quietly(() => s.runLabelsIndexScan(true));
+  assert.deepEqual(lookups(d.calls), ["itunes:Tunes", "tadb:Tunes", "mb:Tunes", "discogs:Tunes"], "a Rescan waited");
+  assert.ok(d.calls.some(c => c[0] === "roonWaitRan"));
+});
+
+test("a file label kept before t25 is marked as the files' own, with no correction counted", async () => {
+  const tree = musicTree({ "A/Files/01.flac": meta({ album: "Files", albumartist: "A", label: ["Tag Label"] }) });
+  const d = treeDeps(tree, { albumIndex: { albums: [album("Files", "A")], count: 1, building: null } });
+  d.labelDiskCache.set("files||a", "Tag Label");
+  const s = createLabelScan(d);
+  await quietly(() => s.runFileMetadataScan("test"));
+  d.calls.length = 0;
+  await quietly(() => s.runLabelsIndexScan());
+  assert.deepEqual(d.calls.filter(c => c[0] === "setLabelName").map(c => c.slice(1)), [["files||a", "Tag Label", "file"]]);
+  assert.ok(!d.calls.some(c => c[0] === "log" && /corrected/.test(c[1])));
+});
+
+test("an album Roon labelled with no row of Rouen's (a Force rescan, a new album): its file label is kept as the files' own", async () => {
+  const tree = musicTree({ "A/Files/01.flac": meta({ album: "Files", albumartist: "A", label: ["Tag Label"] }) });
+  const d = treeDeps(tree, { albumIndex: { albums: [album("Files", "A")], count: 1, building: null } });
+  d.labelRoon.set("files||a", "Roon Label");
+  const s = createLabelScan(d);
+  await quietly(() => s.runFileMetadataScan("test"));
+  d.calls.length = 0;
+  await quietly(() => s.runLabelsIndexScan());
+  assert.deepEqual(d.calls.filter(c => c[0] === "setLabelName").map(c => c.slice(1)), [["files||a", "Tag Label", "file"]],
+    "Roon's label stood over the files'");
+  assert.ok(d.calls.some(c => c[0] === "rebuildLabelsMap"), "the labels index still files it under Roon's label");
+  assert.deepEqual(lookups(d.calls), []);
+});
+
+test("a file label marked as the files' own rebuilds the labels index; the wait is looked at again, also past an import", async () => {
+  const tree = musicTree({ "A/Files/01.flac": meta({ album: "Files", albumartist: "A", label: ["Tag Label"] }) });
+  const albums = ["Files", "Tunes"].map(t => album(t, "A"));
+  let importing = false, waiting = true;
+  const d = treeDeps(tree, { albumIndex: { albums, count: 2, building: null }, libraryIsImporting: async () => importing });
+  d.labelDiskCache.set("files||a", "Tag Label");
+  d.roonWait = { check: () => (waiting ? { wait: true, read: 0, of: 0 } : { wait: false }), ran: () => {},
+    again: (fn) => { d.calls.push(["roonWaitAgain"]); d.again = fn; return true; } };
+  const s = createLabelScan(d);
+  await quietly(() => s.runFileMetadataScan("test"));
+  d.calls.length = 0;
+  await quietly(() => s.runLabelsIndexScan());
+  assert.ok(d.calls.some(c => c[0] === "rebuildLabelsMap"), "re-marked, but the labels index not rebuilt");
+  assert.equal(d.labelsIndex.waitingForRoon, true);
+  importing = true;
+  d.calls.length = 0;
+  await quietly(() => d.again());
+  assert.ok(d.calls.some(c => c[0] === "roonWaitAgain"), "an import ended the wait's looking again");
+  importing = false; waiting = false;
+  d.calls.length = 0;
+  await quietly(() => d.again());
+  assert.deepEqual(lookups(d.calls), ["itunes:Tunes", "tadb:Tunes", "mb:Tunes", "discogs:Tunes"], "the wait over, the scan goes on");
+  assert.equal(d.labelsIndex.waitingForRoon, false);
 });

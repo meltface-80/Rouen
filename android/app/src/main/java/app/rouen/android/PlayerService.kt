@@ -169,6 +169,8 @@ class PlayerService : MediaLibraryService(), PhoneLink.Host {
         running = true
         Away.listen(onWay)
         Away.start(this)
+        // The queue follows the phone as it leaves home and comes back (queue-transfer.md §2.5, 2.0.9-t12).
+        HomeAway.start(this)
         Away.active(this)?.let { relink(it); r.setUnreachable(cantReach(it)) }
         Prefs.listen(this, onSetting)
         main.removeCallbacks(tick)

@@ -171,13 +171,6 @@
     position: absolute; top: var(--plh-top, 12px); right: var(--plh-pad-right, 14px); z-index: 2;
     height: var(--plh-h, 40px); display: flex; align-items: center; margin: 0; padding: 0;
   }
-
-  /* The scan's progress: a thin brass line along the top of the screen. */
-  .scan-progress-bar {
-    position: fixed; top: env(safe-area-inset-top); bottom: auto; left: 0; right: 0; z-index: 75;
-    height: 3px; background: transparent;
-  }
-  .scan-progress-fill { background: var(--accent); }
 }
 /* A tablet (720px and wider): the bar's row is at 14px with 22px sides
    (style.css), so Focus and Sort sit in its line there; and the album view's
@@ -239,3 +232,7 @@ html.pl-page .playlist-actions > .action-btn { max-width: 200px; }
 @media (min-width: 720px) {
   .topbar { padding-left: max(22px, env(safe-area-inset-left)); padding-right: max(22px, env(safe-area-inset-right)); }
 }
+
+/* The Shelf switched off in Settings (2.0.9-t5, dev/design/shelf-switch.md §2, shelf-switch.js): its side menu entry and
+   its button here go. Marked on the page, so it holds whichever script draws them first. */
+html.no-shelf #menu-item-shelf, html.no-shelf #tnav-shelf { display: none !important; }

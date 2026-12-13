@@ -86,10 +86,12 @@
   /** @param {any} j */
   function cardFields(j) {
     // No label (v2.0.3-t5): the card's release line is the date alone, as Mandarin's (sharecard.js).
-    /** @type {{ releaseRaw: string, reviewText: string, reviewSource: string, links: any, score: any, bestNew: boolean }} */
-    const f = { releaseRaw: "", reviewText: "", reviewSource: "", links: null, score: null, bestNew: false };
+    /** @type {{ releaseRaw: string, reviewText: string, reviewSource: string, links: any, score: any, bestNew: boolean, genres: string[] }} */
+    const f = { releaseRaw: "", reviewText: "", reviewSource: "", links: null, score: null, bestNew: false, genres: [] };
     if (!j) return f;
     if (j.links) f.links = j.links;
+    // Its genres, three at most (2.0.9-t7, dev/design/share-card-genres.md): the card's own answer, for=card.
+    if (j.card && Array.isArray(j.card.genres)) f.genres = j.card.genres.map(String).filter(Boolean).slice(0, 3);
     // The album screen's date first (2.0.6-t13; the owner: "Why is the release date missing from the share card when
     // it's known from the album screen"): the date the Release date sort orders the album by, to the day where one is
     // known. Then MusicBrainz's year, found by the title (none under an edition's title, "(Bonus Tracks)"), then the

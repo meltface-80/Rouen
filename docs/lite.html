@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rouen Lite · Rouen</title>
+<meta name="description" content="Rouen Lite is Rouen itself as an Android app: the Roon extension on a phone or tablet, with no Docker and no computer to keep running.">
+<link rel="icon" href="rouen-logo.png">
+<link rel="stylesheet" href="site.css">
+</head>
+<body>
+
+<header class="pagehead">
+  <div class="wrap">
+    <select id="lang-select" class="lang-select" aria-label="Language">
+      <option value="en">🇬🇧 English</option>
+      <option value="fr">🇫🇷 Français</option>
+      <option value="de">🇩🇪 Deutsch</option>
+      <option value="es">🇪🇸 Español</option>
+      <option value="it">🇮🇹 Italiano</option>
+      <option value="nl">🇳🇱 Nederlands</option>
+      <option value="sv">🇸🇪 Svenska</option>
+      <option value="da">🇩🇰 Dansk</option>
+      <option value="no">🇳🇴 Norsk</option>
+    </select>
+    <a class="back" href="index.html" data-i18n="site.contents">← Contents</a>
+    <a class="brand" href="index.html"><img src="rouen-logo.png" alt=""><span>Rouen</span></a>
+    <span class="spacer"></span>
+    <a class="pill solid" href="install.html" data-i18n="nav.install">Install</a>
+  </div>
+</header>
+
+<main class="wrap page">
+  <h1 data-i18n="lite.h1">Rouen Lite — Rouen on an Android phone or tablet</h1>
+  <p class="lead" data-i18n="lite.lead">Rouen Lite is Rouen itself, as an Android app: the Roon extension runs on a phone or tablet on the same
+     network as your Roon Core. No Docker, and no computer to keep running.</p>
+
+  <div class="downloads">
+    <a class="dl-link" href="https://github.com/meltface-80/Rouen/releases/latest/download/rouen-lite.apk" data-i18n="lite.dl">⬇ Download Rouen Lite</a>
+    <span class="note" data-i18n="lite.dl.note">The newest release's Rouen Lite, an Android app (APK). It is an extension of its own: it can run
+      beside a Docker or Windows Rouen.</span>
+  </div>
+
+  <h3 class="sub" data-i18n="lite.need.title">What you need</h3>
+  <ul class="plain">
+    <li data-i18n="lite.need.li1">A 64-bit Android phone or tablet with Android 8 or later (almost every one from recent years).</li>
+    <li data-i18n="lite.need.li2">On the same network as your Roon Core, and kept on charge: it is a server, so it runs all the time.</li>
+  </ul>
+
+  <h3 class="sub" data-i18n="lite.steps.title">Set it up</h3>
+  <div class="firstrun">
+    <ol>
+      <li data-i18n="lite.steps.li1"><b>Install it.</b> Open the download on the device, and let your browser install apps when Android asks.</li>
+      <li data-i18n="lite.steps.li2"><b>Open Rouen Lite.</b> It starts, and its notification, “Rouen Lite is running”, shows the address other
+          devices use. Android may stop it to save battery: in Android's settings, let Rouen Lite run without battery limits.</li>
+      <li data-i18n="lite.steps.li3"><b>Enable it in Roon.</b> Roon → Settings → Extensions → <b>Rouen Lite</b> → Enable.</li>
+      <li data-i18n="lite.steps.li4"><b>Use it anywhere at home.</b> The app shows Rouen, and any phone, tablet or computer on your network opens
+          it at the address in the notification (port 3399), behind Rouen's account and login.</li>
+    </ol>
+  </div>
+
+  <h3 class="sub" data-i18n="lite.out.title">What it leaves out</h3>
+  <p data-i18n="lite.out.p">Everything else is Rouen's own: the library, search, Home, Smart Picks, the Shelf, playlists, native mode and
+     profiles. Not in Rouen Lite: the wall display, HQPWeb (HQPlayer runs on a computer), away from home, and what reads a
+     music folder of your own (file labels, local waveforms).</p>
+
+  <h3 class="sub" data-i18n="lite.update.title">Updating</h3>
+  <p data-i18n="lite.update.p">Rouen Lite updates as an app: download the newest one from this page and install it over the one you have.
+     Your pairing, account, profiles and history are kept.</p>
+  <nav class="pager"><a class="back" href="index.html" data-i18n="site.back">← Back to contents</a></nav>
+</main>
+
+<footer>
+  <p data-i18n="k280">Rouen · MIT licence · © 2026 Lewis Menzies (Music Duck / MusicD) ·
+     <a href="https://github.com/meltface-80/MusicD-Remote">github.com/meltface-80/MusicD-Remote</a><br>
+     Roon is a trademark of Roon Labs LLC. This is an independent extension, not affiliated with Roon Labs.</p>
+</footer>
+<script src="site.js"></script>
+<script src="i18n.js"></script>
+</body>
+</html>

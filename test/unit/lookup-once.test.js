@@ -14,6 +14,7 @@ const assert = require("node:assert/strict");
 const { lookupOnce, mayPass } = require("../../lib/lookup-once");
 const { createWikiLookup } = require("../../lib/wiki-lookup");
 const { loadIndexFunctions } = require("../lib/extract");
+const { createQobuzReview } = require("../../lib/qobuz-review");
 
 const httpError = (status) => new Error("HTTP " + status);
 const later = () => new Promise((r) => { setImmediate(r); });
@@ -193,6 +194,15 @@ test("Pitchfork: a review that is not there (404) is remembered; a 429 is asked 
   assert.equal(found && found.score, 9.1, "the 429 was not remembered");
 });
 
+/**
+ * index.js's fetchQobuzOnce asks lib/qobuz-review.js (2.0.9): Qobuz's API, then its website when the API fails. These
+ * two tests are about the website's answers and the caller's memory of them, so the API here always fails.
+ * @param {(url: string) => Promise<string>} httpText @param {(h: string) => string} [stripHtml]
+ */
+const siteOnly = (httpText, stripHtml) => createQobuzReview({ httpJson: async () => { throw httpError(400); }, httpText,
+  wait: async () => {}, appId: () => "t", token: () => null, normalize: (s) => String(s || "").toLowerCase(),
+  stripHtml: stripHtml || ((h) => String(h).replace(/<[^>]*>/g, "")), browserUa: "t" });
+
 test("Qobuz: a search with no such album is remembered; a 429 is asked again", async () => {
   let calls = 0, fail = null, page = "<html>no albums here</html>";
   const Q = loadIndexFunctions(["fetchQobuz", "fetchQobuzOnce"], {
@@ -200,7 +210,7 @@ test("Qobuz: a search with no such album is remembered; a 429 is asked again", a
     firstSignificantToken: (s) => String(s).toLowerCase().split(" ")[0], BROWSER_UA: "t", DEBUG: false,
     labelDiskCache: new Map(), isLikelyNotALabel: () => false, setLabelName: () => {}, labelsIndexAddAlbum: () => {},
     albumIndex: { albums: [] },
-    httpText: async () => { calls++; if (fail) throw fail; return page; },
+    qobuzReview: siteOnly(async () => { calls++; if (fail) throw fail; return page; }),
   });
   assert.equal(await Q.fetchQobuz("Rumours", "Fleetwood Mac"), null);
   assert.equal(await Q.fetchQobuz("Rumours", "Fleetwood Mac"), null);
@@ -223,7 +233,7 @@ test("Qobuz: the labels scan is told of a failure that may pass (its stop after 
     stripHtml: (h) => String(h).replace(/<[^>]*>/g, ""), leadArtistOf: () => null, namesOverlap: () => true, escapeReg: (x) => x,
     labelDiskCache: new Map(), isLikelyNotALabel: () => false, labelsIndexAddAlbum: () => {}, albumIndex: { albums: [] },
     setLabelName: () => { if (saveFails) throw new Error("attempt to write a readonly database"); },
-    httpText: async (url) => { if (fail) throw fail; return url.indexOf("/search") > -1 ? SEARCH : ALBUM; },
+    qobuzReview: siteOnly(async (url) => { if (fail) throw fail; return url.indexOf("/search") > -1 ? SEARCH : ALBUM; }),
   });
   fail = httpError(429);
   await assert.rejects(Q.fetchQobuz("Tusk", "Fleetwood Mac", { throwPassing: true }), /HTTP 429/, "the scan sees it");

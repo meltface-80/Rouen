@@ -1,0 +1,46 @@
+/*
+ * queue-select.css — the Queue tab's choosing of tracks to come (queue-select.js, 2.0.9-t16, dev/design/queue-select.md
+ * §1). The bar and its buttons are the history's own (style.css: .q-history-bar, .q-history-select, .q-hist-actions,
+ * .q-hist-act), so the two read as one; only what is new is here.
+ */
+.queue-list li.q-live-head {
+  display: block;
+  border-bottom: none;
+}
+/* Pinned while choosing, over the history's bar if that is pinned too: what is acted on is this one. */
+.queue-list li.q-live-head.is-selecting {
+  position: sticky;
+  top: calc(56px + env(safe-area-inset-top));
+  z-index: 2;
+  background: var(--bg-elev);
+  border-bottom: 1px solid var(--border);
+}
+.q-live-label {
+  font-size: calc(12px * var(--ui-chrome, 1));
+  color: var(--text-dim);
+}
+.q-history-select.is-unoffered { opacity: .45; }
+.q-hist-act.q-live-remove { color: var(--danger, #e5484d); }
+/* The tick: room kept only while choosing, so the rows don't shift otherwise. */
+.queue-list li .q-live-tick { display: none; }
+.queue-list li.q-live-selecting .q-live-tick {
+  display: flex;
+  flex: 0 0 auto;
+  width: 22px; height: 22px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  align-items: center; justify-content: center;
+}
+.queue-list li.q-live-picked { background: var(--accent-soft); }
+.queue-list li.q-live-picked .q-live-tick {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.queue-list li.q-live-picked .q-live-tick::after {
+  content: "";
+  width: 6px; height: 11px;
+  margin-top: -2px;
+  border: solid var(--on-accent, #fff);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}

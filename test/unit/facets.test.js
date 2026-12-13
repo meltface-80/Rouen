@@ -69,7 +69,7 @@ function build(opts) {
      "albumKeys", "albumTitleVariants", "canonText", "canonArtist", "normalize", "albumKey",
      "setAlbumFileFacts", "formatSourceRank", "qobuzQualityOf", "tidalQualityOf",
      "addHarvestedQuality"],
-    { ...require("../../lib/album-quality"),   // moved out of index.js in v1.9.68
+    { ...require("../../lib/album-quality"), formatFacetDefs: require("../../lib/album-format-facets").formatFacetDefs,   // moved out of index.js in v1.9.68
       albumIndex, albumYearCache, albumGenreCache, albumFileCache, albumReleaseOf: () => null, TYPE_NAMES: require("../../lib/release-facts").TYPE_NAMES,   // v1.9.67: the Album type facet, covered in libraryview.test.js
       // libraryView's Release date sort reads this (v1.8.60); empty means every
       // dated album is known to its year only.
@@ -234,17 +234,11 @@ test("Listening covers played as well as unplayed", async (t) => {
 test("facet value labels say what the value means", async (t) => {
   const F = build();
 
-  await t.test("sample rates read as kHz, not as a raw integer", () => {
-    assert.equal(Q.rateLabel(44100), "44.1 kHz");
-    assert.equal(Q.rateLabel(96000), "96 kHz");
-    assert.equal(Q.rateLabel(0), null);
-  });
-
-  await t.test("channel counts read as words where words exist", () => {
-    assert.equal(Q.channelLabel(1), "Mono");
-    assert.equal(Q.channelLabel(2), "Stereo");
-    assert.equal(Q.channelLabel(6), "6 channels");
-    assert.equal(Q.channelLabel(0), null);
+  // As Roon's Focus names them (2.0.9): the shipping table's labels, so the sheet can't drift from them.
+  await t.test("rates read as kHz, DSD's by its multiple; channels as Roon's layouts", () => {
+    const label = (id, v) => F.libFacetDefs().find(d => d.id === id).labels(v);
+    assert.deepEqual(["44100", "96000", "5644800"].map(v => label("rate", v)), ["44.1 kHz", "96 kHz", "DSD128"]);
+    assert.deepEqual(["2", "6", "4"].map(v => label("chan", v)), ["2.0", "5.1", "4 channels"]);
   });
 
   await t.test("decades are bucketed by ten, not by exact year", () => {

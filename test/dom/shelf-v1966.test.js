@@ -73,7 +73,7 @@ const DRIVE = `
   function pe(type, x, y) { stage.dispatchEvent(new PointerEvent(type, { pointerId: 7, clientX: x, clientY: y, bubbles: true, pointerType: "touch", isPrimary: true })); }
 `;
 
-const SIZES = [["tablet", "1366x1024"], ["phone", "390x844"]];
+const SIZES = [["tablet", "1366x1024"], ["phone", "520x775"]];   // upright, a phone is rows (2.0.9-t6): a narrow near-square screen
 
 for (const [size, windowSize] of SIZES) {
   test(`1. ${size}: a case half turned is whole over the spines beside it (v1.9.66)`, { skip: !harness.available }, async (t) => {
@@ -123,7 +123,7 @@ for (const [size, windowSize] of SIZES) {
 
 // Three ways: a tablet with the choices folded, with them open, and a phone. The chosen tracks' buttons were in the
 // bar from v1.9.66; since v1.9.68 they are under the cover in the album view, with the album's own (the owner).
-const BARS = [["one row", "1366x1024", true], ["two rows", "1366x1024", false], ["phone", "390x844", true]];
+const BARS = [["one row", "1366x1024", true], ["two rows", "1366x1024", false], ["phone", "520x775", true]];   // upright, a phone is rows (2.0.9-t6)
 
 for (const [size, windowSize, pickOff] of BARS) {
   test(`2. ${size}: no album details under the shelf, and chosen tracks played from under the cover (v1.9.66, v1.9.68)`, { skip: !harness.available }, async (t) => {

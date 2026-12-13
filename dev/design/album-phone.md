@@ -55,8 +55,9 @@ Asked again the same day, "Album layout changes not done yet?": they were not; t
 10. **CREDITS**: the credits list as it is (picture, name, roles, tracks; eight, then More), without its heading. None
     known, once the answer is in (not while it is asked, nor when it could not be): "No credits known for this album yet" (Mandarin's words)
 11. **ABOUT**: a line with the label (a link to its albums, as before), the catalogue number, the kind, and the
-    Pitchfork score with BNM; then "About this album" (the review), More by, Appears on, Similar artists, Similar
-    albums, as they are. Nothing at all, once the album's facts are in: "Nothing more is known about this album yet"
+    Pitchfork score with BNM; then "About this album" (the review, cut short with its Show more, which is weighed
+    each time the tab is shown: the review usually arrives while About is hidden), More by, Appears on, Similar
+    artists, Similar albums, as they are. Nothing at all, once the album's facts are in: "Nothing more is known about this album yet"
 
 ## 4. How
 

@@ -6,6 +6,107 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.9] — 2026-12-12
+
+The Audio Time Machine, a queue that follows your phone, labels from Roon first, and a Shelf you can turn off or
+scroll as rows. Everything since v2.0.8.
+
+### New
+
+- **Audio Time Machine on Home:** five tiles, each an album in one tap: On This Day, Turning (10, 25, 40, 50 this
+  week), Time Drift, A Year Ago, Spin a Year. Settings → Audio Time Machine orders them and chooses the years, genres
+  and birthdays, with six presets. Its genres are in Roon's own tree: the main genres listed, each one's subgenres
+  under an arrow, and a tick on a genre goes to its subgenres too.
+- **The queue follows your phone** (Rouen for Android): leaving home, the last zone's queue moves to your phone,
+  paused; coming home, it moves back. Settings → Audio Devices turns it off and picks the home zone.
+- **Choose several tracks in the queue** to remove them, play them next, or move them to the end.
+- **The Shelf as rows** on a phone or tablet held upright, and **a switch for the Shelf** (Settings → Wall Display &
+  Shelf).
+- **Genres and the review on the share card**, each with its own switch.
+- **Show greeting and Show album of the day** switches for Home.
+- **The Android back button goes back in Rouen.**
+- **Roon's own album review on the album view**, the share card and the Shelf (native mode): TiVo's review where Roon
+  has one, else the English Wikipedia's article, credited to its author and source as Roon has them. Rouen asks your
+  Roon server for it exactly as Roon's own app does (`GetLocalizedEntityText`, found in Roon Server 2.75's own code).
+  An album Roon has no review for shows none.
+- **A read of where Roon keeps an album's review**, run by hand (nothing is changed). `/api/debug/roon-review` lists
+  your albums exactly as Roon names them, with a search box; tap one to run the read on it.
+
+### Changed
+
+- **Your zones come from your Roon server itself**: the zone list, what's playing, play/pause, the position, volume and
+  mute are read from the zone objects your server sends Rouen's own connection, said the way your server says them to
+  Roon's extensions, with the extension feed beside them for what isn't read yet (a radio channel's or an audio
+  input's now playing, artist pictures) and on its own whenever that connection is down or stops moving. The track
+  shown is the one your server marks current; a queue run out reads empty (native-remote.md §18.3).
+- **Covers come from your Roon server itself**, the way Roon's own apps fetch them, with the official image service as
+  the fallback. Covers that never showed before now do: Roon's smart playlist tiles and Listen Later albums outside
+  your library, and library albums Roon's extension list doesn't hold.
+- **The Shelf's Formats put DSD under one family, by channel layout as Roon names it:** DSD 2.0, DSD 5.0 and DSD 5.1,
+  whatever the rate, in place of DSD64, DSD128 … split by rate with every multichannel album under one tile.
+- **Labels come from Roon first** (native mode), after your own edits and your files. The label scan asks the
+  outside services far less: it skips what Roon has labelled, waits for Roon's labels, and leaves an album no service
+  knows alone for 30 days (Force rescan asks again).
+- **The Labels screen says what the scan is doing:** which service it is asking, how long is left, why it waits, and
+  where your labels come from.
+- **Rouen for Android keeps Rouen's screens on the phone** and fetches only what changed after an update, so it opens
+  faster, above all away from home.
+- **The zone picker in Mandarin's look**, and moving the music to another zone says where it went.
+- **Away from home, Now playing's signal path says "High quality"**, as Roon's remote does.
+- **Settings → Setup:** Discover sits under Smart Picks, and Logging is on the Updates & Logging page.
+
+### Fixed
+
+- **Random albums stay put:** the wall its title opens shows the same albums in the same order as the Home row, and
+  Back to Home shows them again. They change only when you press Refresh, or at midnight. Before, the wall drew its
+  own set on every open and the row drew again on a visit five minutes on (two draws where there was meant to be one).
+- **An album's review on a phone had no Show more:** on the About tab the review was cut short with no way to read
+  the rest. Whether it needed Show more was weighed once, when the review arrived, which is while About is hidden and
+  so nothing measures as cut short (a hidden box has no height). It is weighed again each time About is shown.
+- **Rouen for Android kept showing an older page after a test build** (a cache keyed on a name that did not change):
+  the app keeps one copy of the page per Rouen version and fetched nothing for a version it had, and every 2.0.9
+  test build kept the version 2.0.9, so changes such as the Shelf's grouped DSD tiles never reached the phone until
+  its data was cleared. Rouen now names its page by its version plus a mark of its files, so any change is a new copy
+  to the app; a unit test changes a file under the same version and checks the name changes.
+- **Native mode's connection filled within minutes, and reviews and playlists were refused until the night.**
+  Your Roon server keeps everything it sends a connection until the connection says it's done with it, and Rouen
+  never said so: 152,982 tag lists, read by nothing, piled up after each library read. Rouen now releases what it is
+  done with as Roon's own app does, with the protocol's release message (GCOBJS), every 10 seconds: each album's own
+  lists once read, and every tag list. Albums and everything Rouen names in a call are never released. Class of error:
+  a long-lived connection with no release. The gate: tests that a read's lists and every tag list go back to the
+  server in Roon's own frame, and no album does.
+- **The Library's Focus lagged the Shelf on formats.** Its Format, Sample rate, Bit depth and Channels read Rouen's
+  own file scan alone, which knows only albums it has a file or a Qobuz/TIDAL answer for (8,110 of a 16,896-album
+  library), so no DSD or multichannel showed. They now read your Roon server's own facts, as the Shelf's Formats do,
+  named as Roon's Focus names them: MP3, WAV, DFF; DSD64, DSD128; a DSD bit depth; 2.0, 5.0, 5.1. Class of error: two
+  screens counting the same thing from different sources. The gate: tests that run Roon's facts through the four
+  facets.
+- **Opening the Shelf froze Rouen for minutes** on a large library.
+- **Rouen for Android could close itself** when the page dropped a connection.
+- **Away from home, the app no longer reloads itself to change zone.**
+- **Opening an album after another showed the one before for a moment.**
+- **Smart Picks showed blank covers** for albums whose album screen had one.
+- **The Home search found only your library.** It now also lists the albums your streaming services have for the
+  words (TIDAL, Qobuz), found through your Roon server's own search with Roon's pictures, below your library's; a tap
+  opens the album view, to play it or add it to the library. Class of error: a feature taken out (v1.9.72-t77 removed
+  Rouen's own TIDAL and Qobuz search sections with its own sign-ins) with nothing put in its place. The gate: tests
+  that the search answers with Roon's streaming albums, not the library's, and that the Home search draws and opens
+  them.
+- **Now playing's cover changed size with the track's title.**
+- **A failed label lookup no longer counts as "no label"**, and a stopped zone is no longer reported as a server
+  error when switching zones.
+- **An album's review is Roon's own, or none.** Album views had been showing Qobuz's short blurb with a link to
+  Qobuz's store, where Roon's review was asked for. Qobuz's, Wikipedia's and Pitchfork's words, Pitchfork's score and
+  the link under a review are gone from the album view, the share card, the Shelf and the wall display; Roon's own
+  review follows, read through native mode. (The class of error: a third-party source shipped in place of the native
+  one asked for; the gate added: a test that nothing those sites answer reaches an album as its review.)
+- **Native mode no longer fills up after each library read.** The read let go of each album but kept three lists
+  of its own (its discs, performers and tags): up to 58,847 objects on a library of 16,896 albums, read by nothing. The
+  connection reached its cap and reconnected several times a day, and while it was nearly full the playlists,
+  versions, track times and Roon's search were refused. (The class of error: a read letting go of an object but
+  not of what it alone names; the gate added: a test that a whole library whose albums each name three lists fits
+  a graph capped below them.)
+
 ## [2.0.8] — 2026-11-27
 
 Profiles shared with Roon, Smart Picks that follow your listening and need no streaming sign-in, and Discover on Home.

@@ -128,6 +128,8 @@
     }
     paint();
     clip();
+    // The review came while About was hidden, measured nothing, and so had no Show more (2.0.9): checked now it shows.
+    if (key === "about" && W.__recheckBioToggle) W.__recheckBioToggle();
   }
 
   /** The tracks' own lengths summed, when every row has one; else null (never a part-sum). */

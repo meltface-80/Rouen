@@ -1,0 +1,29 @@
+/* np-title.css — Now playing's title: two lines' room, always (2.0.9-t18; the owner, 2026-12-12: "Depending on number
+   of track text lines the album cover changes size. This must never happen. Allow for two lines of text for track
+   names and fix the album cover to that size. … If a track name exceeds two lines of text, make the second line run
+   out with ...").
+
+   Why: the cover is Now playing's flexible piece (style.css, `.modal.np-mode.tab-album .modal-art`: it takes the height
+   the title, seek and transport leave), so a title block as tall as its lines moved it: "Pandora" over "(For Cindy)"
+   had a smaller cover than "Amelia".
+
+   How: the block (#np-track, filled by album-view.js npTrack: the title in .np-track-main, a trailing "(…)" detail in
+   .np-track-sub, has-sub when there is one) is two of the title's lines tall, what it holds centred in it. A title
+   alone has both lines; a title with its detail one each (a title line and the smaller detail fit the two); more runs
+   out in an ellipsis. The title's line height is one value, --np-title-lh, for the lines and the room alike. The clip
+   reaches .08em above and below the lines (padding inside it, the room grown to match), so an accent over a capital
+   (Å, É) or a descender on the last line is not cut. Two classes, so it holds over style.css's `.np-track`. Its own
+   file: style.css is over its length limit (dev/quality.md). */
+.np-screen .np-track {
+  --np-title-lh: 1.15;
+  line-height: var(--np-title-lh);
+  height: calc(2em * var(--np-title-lh) + .16em); width: 100%;
+  display: flex; flex-direction: column; justify-content: center;
+}
+/* Each line its own height (flex: none): the clamp, not the room, decides what shows and where the ellipsis falls. */
+.np-screen .np-track-main {
+  flex: none; overflow: hidden; padding: .08em 0;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
+}
+.np-screen .np-track.has-sub .np-track-main { -webkit-line-clamp: 1; line-clamp: 1; }
+.np-screen .np-track-sub { flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

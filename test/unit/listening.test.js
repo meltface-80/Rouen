@@ -348,3 +348,20 @@ test("Smart Picks' inputs: every album play with its time; the tracks played on 
   store.addAlbumPlay({ ts: 7000, zone: "Study", key: "1||a", title: "One", image_key: null, tracks: 1 });
   assert.deepEqual(store.albumPlayRows(), [{ key: "1||a", ts: 7000 }]);
 });
+
+test("Audio Time Machine's A Year Ago: the albums played in the windows, each with its latest play there, by the profile (2.0.9-t1)", { skip: !Database }, () => {
+  const db = new Database(":memory:");
+  db.exec(OLD_PLAYS);
+  const store = createListeningStore({ db: () => db });
+  store.migrate(db);
+  const track = (ts, key, ok, profile) => { const id = store.startPlay({ ts, zone: "Study", track: "t", artist: "A", album: "x", image_key: "", duration: 100, album_key: key, profile }); store.endPlay(id, ok ? 100 : 10, ok); };
+  track(1000, "heard||a", true, "1"); track(1500, "heard||a", true, "1");   // its latest in the window is 1500
+  track(1200, "sampled||a", false, "1");                                    // under 95%: not played
+  track(1300, "theirs||a", true, "2");                                      // another profile's
+  track(5000, "outside||a", true, "1");                                     // after the window
+  store.addAlbumPlay({ ts: 1800, zone: "Study", key: "whole||a", title: "Whole", image_key: null, tracks: 9, profile: "1" });
+  const got = store.playsAround([{ from: 1000, to: 2000 }], { id: "1", legacy: false });
+  assert.deepEqual([...got].sort(), [["heard||a", 1500], ["whole||a", 1800]], "THE one: not the profile's albums heard in the window");
+  assert.deepEqual([...store.playsAround([{ from: 1000, to: 1500 }, { from: 4000, to: 6000 }], { id: "1", legacy: false }).keys()].sort(), ["heard||a", "outside||a"],
+    "the second window not looked at, or the first's end taken in");
+});

@@ -24,6 +24,7 @@ function call(handler, query) {
       status(c) { this.code = c; return this; },
       json(body) { resolve({ code: this.code, body }); },
       sendFile(f) { resolve({ code: this.code, file: f }); },
+      redirect(to) { resolve({ code: 302, to }); },
     };
     Promise.resolve(handler({ query: query || {} }, res)).catch((e) => resolve({ code: "threw", body: e.message }));
   });
@@ -62,6 +63,15 @@ test("/shelf sends the page from the public folder", async () => {
   const { page } = setup();
   const r = await call(page);
   assert.equal(r.file, path.join("/srv/public", "shelf.html"));
+});
+
+// 2.0.9-t5 (dev/design/shelf-switch.md §2): switched off in Settings, a bookmark or a home-screen shortcut lands home.
+test("/shelf switched off sends the browser to the remote; on, the page", async () => {
+  let on = false;
+  const { page } = setup({ shelfOn: () => on });
+  assert.deepEqual(await call(page), { code: 302, to: "/" });
+  on = true;
+  assert.equal((await call(page)).file, path.join("/srv/public", "shelf.html"));
 });
 
 test("/api/shelf/albums — 503 while there is nothing to serve", async (t) => {

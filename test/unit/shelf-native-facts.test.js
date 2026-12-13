@@ -27,11 +27,11 @@ test("each native record carries its server album, not enumerable: read live, ne
   assert.ok(!JSON.stringify(rec).includes("Heavy Metal"), "kept out of anything the record is saved as");
 });
 
-function shelfWith(records, genresOf, key = () => "k", heartOf, whose) {
+function shelfWith(records, genresOf, key = () => "k", heartsOf, whose) {
   const routes = new Map();
   mountShelf({ get: (p, h) => routes.set(p, h) }, { publicDir: "/p", canServe: () => true, ensureIndex: async () => {}, isIndexBuilt: () => true,
     stateKey: key, libraryRev: () => "1", libraryView: () => records, genresOf: genresOf || ((al) => al.g || []), firstOf: (al) => al.subtitle.toLowerCase(),
-    yearOf: () => null, heartOf, whose });
+    yearOf: () => null, heartsOf, whose });
   return (query = {}) => new Promise((resolve) => { routes.get("/api/shelf/albums")({ query }, { status() { return this; }, json: resolve }); });
 }
 
@@ -60,10 +60,10 @@ test("P2: the Shelf's favourites are the asking device's Roon profile's, and eac
   const b = roon("Blue", "Joni Mitchell", { favorite: false, favBy: { cafebabe: false, deadbeef: true } });
   const v = nativeView([a, b], { albums: [], count: 1 }, makeRecord);
   let acting = "deadbeef", rev = 0, built = 0;
-  // As index.js wires it: the state key holds factsRev and whose hearts; heartOf as stage1.js's.
-  // heartOf is asked only when an answer is made: how many times one was made.
+  // As index.js wires it: the state key holds factsRev and whose hearts; heartsOf as stage1.js's heartsFor.
+  // heartsOf is asked only when an answer is made: how many times one was made.
   const get = shelfWith(v.albums, null, () => "k." + rev + "." + acting,
-    (r) => { built++; return acting === "cafebabe" ? r.favorite : r.favBy[acting] === true; }, () => acting);
+    () => { built++; const w = acting; return (r) => (w === "cafebabe" ? r.favorite : r.favBy[w] === true); }, () => acting);
   let j = await get();
   assert.deepEqual([j.albums.find((x) => x.t === "Paranoid").fv, j.albums.find((x) => x.t === "Blue").fv], [0, 1],
     "THE one: the chosen profile's hearts shown to a linked device");
@@ -104,4 +104,20 @@ test("the review: genres sent empty are no genres in the tally; the facts are in
   const k = await get({ sig: j.sig });
   assert.notEqual(k.same, true, "the page is sent the new facts, not told the shelf is the same");
   assert.equal(k.facts.native, false);
+});
+
+// 2.0.9-t15. The owner, 2026-12-12, with a log: opening the Shelf on a phone froze the server for three and a half
+// minutes. Each album's heart asked who the device acts for, and that asked for the server's profiles, which looked
+// through every object the connection held (about 107,000) for the Account: twice per album, 16,897 albums. Who acts
+// is the same for every album of one answer, so it is asked once per answer.
+test("THE one: an answer asks whose hearts once, not once per album", async () => {
+  const many = [];
+  for (let i = 0; i < 500; i++) many.push(roon("Album " + i, "Artist " + i, { favorite: i % 2 === 0 }));
+  const v = nativeView(many, { albums: [], count: 1 }, makeRecord);
+  let asked = 0, per = 0;
+  const get = shelfWith(v.albums, null, () => "k", () => { asked++; return (r) => { per++; return r.favorite; }; });
+  const j = await get();
+  assert.equal(asked, 1, "THE one: whose hearts asked " + asked + " times for one answer of 500 albums");
+  assert.ok(per >= 500, "each album's heart read from the one answer");
+  assert.equal(j.facts.favourites, 250);
 });

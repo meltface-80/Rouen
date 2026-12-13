@@ -15,7 +15,7 @@ import java.net.URL
  */
 class Api(val base: String, private val cookies: CookieManager, private val loginAt: String = base) {
 
-    class Reply(val code: Int, val text: String) {
+    class Reply(val code: Int, val text: String, val etag: String? = null) {
         /** The body as a JSON object, or null when it is not one. */
         fun json(): JSONObject? = try { JSONObject(text) } catch (e: org.json.JSONException) { null }
     }
@@ -30,7 +30,8 @@ class Api(val base: String, private val cookies: CookieManager, private val logi
     fun cookie(): String? = listOf(PageRelay.BASE, loginAt, base).distinct()
         .firstNotNullOfOrNull { at -> cookies.getCookie(at)?.takeIf { it.isNotBlank() } }
 
-    fun get(path: String, timeoutMs: Int): Reply = logged("GET", path) { call("GET", path, null, timeoutMs) }
+    fun get(path: String, timeoutMs: Int, headers: Map<String, String> = emptyMap()): Reply =
+        logged("GET", path) { call("GET", path, null, timeoutMs, headers) }
 
     fun post(path: String, body: JSONObject, timeoutMs: Int): Reply = logged("POST", path) { call("POST", path, body, timeoutMs) }
 
@@ -53,9 +54,9 @@ class Api(val base: String, private val cookies: CookieManager, private val logi
         }
     }
 
-    /** Raw bytes (a cover), or null for anything but a 200. */
-    fun bytes(path: String, timeoutMs: Int): ByteArray? {
-        if (AppLog.on) AppLog.line("NET", "GET ${path.take(200)} (a cover)")
+    /** Raw bytes (a cover, or [what] else), or null for anything but a 200. */
+    fun bytes(path: String, timeoutMs: Int, what: String = "a cover"): ByteArray? {
+        if (AppLog.on) AppLog.line("NET", "GET ${path.take(200)} ($what)")
         val conn = open("GET", path, timeoutMs)
         try {
             if (conn.responseCode != 200) return null
@@ -76,10 +77,11 @@ class Api(val base: String, private val cookies: CookieManager, private val logi
         return conn
     }
 
-    private fun call(method: String, path: String, body: JSONObject?, timeoutMs: Int): Reply {
+    private fun call(method: String, path: String, body: JSONObject?, timeoutMs: Int, headers: Map<String, String> = emptyMap()): Reply {
         val conn = open(method, path, timeoutMs)
         try {
             conn.setRequestProperty("Accept", "application/json")
+            for ((k, v) in headers) conn.setRequestProperty(k, v)
             if (body != null) {
                 val bytes = body.toString().toByteArray(Charsets.UTF_8)
                 conn.doOutput = true
@@ -90,7 +92,7 @@ class Api(val base: String, private val cookies: CookieManager, private val logi
             val code = conn.responseCode
             val stream = if (code in 200..299) conn.inputStream else conn.errorStream
             val text = stream?.bufferedReader()?.use { it.readText() } ?: ""
-            return Reply(code, text)
+            return Reply(code, text, conn.getHeaderField("ETag"))
         } finally {
             conn.disconnect()
         }

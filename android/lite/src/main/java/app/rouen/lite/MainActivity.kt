@@ -75,10 +75,21 @@ class MainActivity : ComponentActivity() {
             // The page's downloads (a backup, a playlist, a log): a link goes nowhere in a WebView (the review).
             addJavascriptInterface(Bridge(), "RouenLite")
         }
-        // Back within the page, else the app to the background, the server running. Android 16 no longer calls
-        // onBackPressed for an app targeting it (the review).
+        // Back goes back in Rouen (android-app.md §4.25, 2.0.9-t21): the page closes what is on top; with nothing to
+        // close, or before the page is shown, the app to the background, the server running (BackStep, the same file as
+        // Rouen for Android's). Android 16 no longer calls onBackPressed for an app targeting it (the review).
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() { if (shown && web.canGoBack()) web.goBack() else moveTaskToBack(true) }
+            override fun handleOnBackPressed() {
+                if (!shown) { moveTaskToBack(true); return }
+                web.evaluateJavascript(BackStep.ASK) { answer ->
+                    if (isDestroyed) return@evaluateJavascript
+                    when (BackStep.decide(answer, web.canGoBack())) {
+                        BackStep.Act.DONE -> Unit
+                        BackStep.Act.HISTORY -> web.goBack()
+                        BackStep.Act.AWAY -> moveTaskToBack(true)
+                    }
+                }
+            }
         })
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)

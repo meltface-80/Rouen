@@ -16,6 +16,8 @@
  *   window.__setupBioToggle(text, toggle)        a review's Show more, shown only when the review is clipped — and
  *                                                checked again when the screen crosses into or out of the three
  *                                                columns, where the review is never clipped (a tablet turned round)
+ *   window.__recheckBioToggle()                  the album's review checked again now it is shown: a phone's About
+ *                                                tab (album-phone.js), hidden when the review came, measured nothing
  *   RouenAlbumView.resetScroll(modal)            every scroller of the view to its top: the body, and in three
  *                                                columns the tracks and the review, which scroll on their own
  *   RouenAlbumView.scrollOf(modal)               where the body and the tracks are scrolled to
@@ -48,12 +50,15 @@
   // Shared with the artist-albums view (app.js's separate IIFE): the same clamp and expand everywhere a bio renders.
   W.__setupBioToggle = (/** @type {HTMLElement} */ textEl, /** @type {HTMLElement} */ toggleEl) =>
     requestAnimationFrame(() => checkBio(textEl, toggleEl));
+  /** The album's review checked again; `keepOpen`: one opened with Show more stays open. @param {boolean} [keepOpen] */
+  const recheck = (keepOpen) => {
+    const text = document.getElementById("album-bio-text"), toggle = document.getElementById("album-bio-toggle");
+    if (keepOpen === true && text && text.dataset.clipped === "false") return;
+    if (text && toggle && text.textContent && text.textContent.trim()) checkBio(text, toggle);
+  };
+  W.__recheckBioToggle = () => recheck(true);
   if (W.matchMedia) {
     const three = W.matchMedia(THREE);
-    const recheck = () => {
-      const text = document.getElementById("album-bio-text"), toggle = document.getElementById("album-bio-toggle");
-      if (text && toggle && text.textContent && text.textContent.trim()) checkBio(text, toggle);
-    };
     // Safari before 14 (iOS 13 and older) has only addListener: addEventListener threw there and stopped this file,
     // and with it every album opened (v1.9.70-t11, test/dom/album-view-old-safari.test.js).
     if (three.addEventListener) three.addEventListener("change", recheck);
@@ -93,8 +98,9 @@
   // ---- Now playing's lines (v1.9.72-t12) -------------------------------------------------------------------------
   /**
    * The track's title, any trailing "(…)" detail on a line of its own (e.g. "Hangover Sex (with Viktoria Tolstoy)" →
-   * the title, then the detail). Moved out of app.js unchanged (its setNpTrack); the 1.5 s poll skips rebuilding the
-   * same title.
+   * the title, then the detail). Moved out of app.js (its setNpTrack); the 1.5 s poll skips rebuilding the same title.
+   * The title is a span of its own (.np-track-main) and a detail marks the block (has-sub), so album-view.css can keep
+   * two lines' room for them whatever their length, and the cover its size (2.0.9-t18).
    * @param {HTMLElement} el @param {string | null | undefined} title
    */
   function npTrack(el, title) {
@@ -103,15 +109,17 @@
     /** @type {any} */ (el).__npTitle = t;
     el.textContent = "";
     const m = /^(.*\S)\s*(\([^()]*\))$/.exec(t);
+    const main = document.createElement("span");
+    main.className = "np-track-main";
+    main.textContent = m ? m[1] : t;
+    el.appendChild(main);
     if (m) {
-      el.append(m[1]);
       const sub = document.createElement("div");
       sub.className = "np-track-sub";
       sub.textContent = m[2];
       el.appendChild(sub);
-    } else {
-      el.textContent = t;
     }
+    el.classList.toggle("has-sub", !!m);
   }
 
   /**
@@ -366,15 +374,8 @@
                   <circle cx="12" cy="6.4" r="1.1"/>
                 </svg>
               </button>
-              <div class="np-popover np-device-popover hidden" id="np-device-popover">
-                <div class="np-popover-title">Play on</div>
-                <div class="np-device-list" id="np-device-list"></div>
-                <button class="np-popover-action" type="button" id="np-group-open">Group zones…</button>
-                <button class="np-popover-action" type="button" id="np-power-open">Device power…</button>
-                <button class="np-popover-action" type="button" id="np-pause-all">Pause all zones</button>
-                <button class="np-popover-action" type="button" id="np-mute-all">Mute all zones</button>
-                <button class="np-popover-action" type="button" id="np-unmute-all">Unmute all zones</button>
-              </div>
+              <!-- The zone picker: filled by public/zone-picker.js (dev/design/zone-picker.md) -->
+              <div class="np-popover np-device-popover hidden" id="np-device-popover"></div>
 
               <!-- Volume: tap the speaker to reveal the slider (hidden when fixed) -->
               <div class="np-vol">

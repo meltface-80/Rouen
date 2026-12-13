@@ -653,7 +653,8 @@ The owner, 2026-10-29: "Build logging into the Android app like mandarin. Captur
 on/off item. Save logs to phone. Look at how mandarin does this. I want this to be perfect." Mandarin's is its
 `AppLog.kt`, `LogRedact.kt` and `SettingsLogging.kt` (bug list items 116 and 121). Rouen's follows it rule for rule:
 
-- **Off unless switched on.** The switch is Settings → Setup → **Logging**, in the app only, through the bridge (§4.11).
+- **Off unless switched on.** The switch is under Logging on Settings → **Updates & Logging**, in the app only, through the
+  bridge (§4.11).
   - Off, nothing is collected at all.
   - Switching it off deletes the log.
 - **What it keeps, while on.** Each line has its time and a category; an anomaly is marked `!!`.
@@ -720,7 +721,10 @@ on/off item. Save logs to phone. Look at how mandarin does this. I want this to 
   tries. A failure also brings the engine's own last 30 lines and its error output into the log, once a minute at
   most.
 - **Clear** empties it; collecting goes on.
-- **The page:** Settings → Setup → **Logging**:
+- **The page:** Settings → **Updates & Logging** (2.0.9-t22; the owner, 2026-12-12: "Move logging to the Updates settings
+  page and rename it Updates & Logging"; until then Settings → Setup → Logging). Its Logging block follows the update
+  rows, above Account. The page is called Updates & Logging only where there is logging (the app); in a browser it is
+  still Updates. It holds:
   - the switch, and what it does;
   - the privacy note (Mandarin's words);
   - how much is logged and since when;
@@ -830,6 +834,9 @@ a Wi-Fi still up but judged poor, not the Wi-Fi gone.
 
 ### 4.16 The page's own address (v1.9.72-t18)
 
+> **Changed by `phone-page.md` (2026-12-12).** The page's files come from a copy kept on the phone; only `/api` goes
+> through this address's relay to Rouen.
+
 The owner, 2026-10-29, after t14: with the Wi-Fi turned off the music played on, but the page was covered for two to
 seven seconds and then loaded again — "Ideally this transition should be seamless like mandarin". Mandarin's screens
 are native: only the connection beneath them changes. Rouen's page lived at the way's own address (home's, or the
@@ -916,6 +923,9 @@ which is docked to the bottom bar and not translucent".
 
   A browser keeps the floating pill. `test/dom/mini-bar-always.test.js`.
 ### 4.19 Downloads, the phone's own music, and offline (decided 2026-10-30)
+
+> **Changed by `phone-page.md` (2026-12-12).** The page is the app's own copy online too, kept as Rouen's version, and a
+> drop no longer loads the page: `offline.js` is always in it and answers from the phone only while offline.
 
 > **Updated by §4.22 (v1.9.72-t55).** Roon no longer opens sessions on the phone, so nothing here gives way to Roon:
 > `RoonPlayer` and `LocalQueue.roonMay` are gone, the media session is ExoPlayer's own, and This phone is the phone's
@@ -1498,13 +1508,15 @@ restored in t68/t69 still carried the split head's guard (§4.20) that stopped R
 what are on the same subnet as the Roon server. On mobile data or another WiFi I must only see the phone as a zone"):
 when the app says the phone is away (`RouenPhone.settings().network`, its way to Rouen not the home one), the page's
 zone and output lists keep the phone's own Roon zone and nothing else (`public/phone-local.js`), and crossing between
-home and away re-reads the page at once.
+home and away re-reads the zones at once (in place since 2.0.9-t20: the zone list is fetched again and the selection
+redone, the screen and its scroll stay; before, the whole page was loaded again).
 **Away, the phone's zone is the one selected** (v1.9.72-t82; the owner, 2026-11-03: "As soon as I drop the same
 WiFi/subnet Roon server is on the phones app must become the default selected zone"). The page picks its zone once, as it
 loads. When it loaded while the phone's zone was out of Roon (gone after 45 s without the phone, while its way to Rouen
 came up through Tailscale), it picked none and stayed that way. Now, away, the page checks every few seconds; a selection
-that is not the phone's own zone, with that zone listed, has the page re-read so that it picks it (at most once in
-15 s). The zone chosen at home is kept, and is selected again on coming home.
+that is not the phone's own zone, with that zone listed, has the zones re-read in place so that it picks it (at most
+once in 15 s; 2.0.9-t20, before which the whole page was loaded again). That re-read is not a choice of the person's: it
+stores no zone and offers no queue move. The zone chosen at home is kept, and is selected again on coming home.
 **The phone's volume is the phone's** (v1.9.72-t74; the owner, 2026-11-02: "unlink zone volume from the device buttons
 and recommend setting Roon's device settings to 100% fixed and use the phone's volume control"): the app plays Roon's
 stream at full gain and does not apply Roon's volume for its zone; with that zone selected the phone's volume keys are
@@ -1570,6 +1582,51 @@ this." Asked, they chose:
   folder rather than showing it empty.
 - **A sideloaded build** shows in Android Auto only with Android Auto's developer setting "Unknown sources" on
   (Android Auto → About → tap the version ten times → ⋮ → Developer settings).
+
+### 4.25 The back button goes back in Rouen (owner, 2026-12-12)
+
+The owner, 2026-12-12: "allow the Android app to use the Android back button to go back in the ui. Mandarin can". Until
+2.0.9-t21 the app's back button went back through the page's history (`WebView.goBack`), and only the Pitchfork reviews
+record any: everywhere else a press left the app. Mandarin's app asks its UI to close what is on top, and goes to the
+back on its home screen (`NativeShell.back`, then `moveTaskToBack`). Rouen does the same (2.0.9-t21, both apps: Rouen
+for Android and Rouen Lite).
+
+**One press closes one thing: the top one.** The page answers a press (`public/app-back.js`, `window.RouenBack.back()`,
+"closed" or "none") by closing exactly one layer, the topmost open, in this order:
+
+1. what sits over everything: the signal path card, the album's versions sheet;
+2. a dialog: a confirmation (answered No), the random pick, Why these picks, Tune, a Time Machine preset's name (each
+   cancelled), the profile picker;
+3. the side menu;
+4. a bottom sheet (sort, focus, add to playlist, group zones, a device's power, and the others), the newest first;
+   a label's unmerge sheet, a label's logo sheet;
+5. Settings, one level at a time: a Setup page to Setup, a page to the list, the list closed (as Escape does);
+6. the Pitchfork reviews, one level at a time (their own history);
+7. the filter sheet;
+8. a menu or a popover: the ⋯ menu, the selection's menu, the zone and volume lists of the mini bar and of Now playing;
+9. the share card;
+10. a selection in the album view, left: its tracks, the queue's or its history's in the Queue tab;
+11. the album view or Now playing, as its own back arrow does (Now playing back to the album it opened over, a
+    suggestion's album back to where it came from);
+12. on a screen: albums on a wall or labels being merged, the selection left; a search or a "starts with" filter,
+    closed and cleared; a playlist's Find; a playlist being edited; a level inside TIDAL or Qobuz;
+13. any screen but Home: the top bar's back arrow (an artist, or a label's albums opened from an album, back to where it
+    was opened; a playlist back to its list; the others to Home).
+
+On Home with nothing open the page answers "none", and the app goes to the back (`moveTaskToBack`), as Mandarin's does:
+it is not closed, so coming back to it finds the page as it was, with nothing to load. The login screen answers "none"
+too. Tabs are not steps: back from the Queue tab, or an album's Credits, closes the view, as its back arrow does.
+
+**The Shelf and the wall display** are pages of their own: back there is their "Remote" way out (back to the remote as it
+was left, or the remote loaded when there is none behind). A page without `RouenBack` (an older one, the app's offline
+copy from before) is gone back through as before, and on its first page the app goes to the back. While "Can't reach
+Rouen" or "Connecting…" covers the page, back sends the app to the back.
+
+The app asks the page and acts on its answer (`BackStep`, in `android/app` and, the same file, in `android/lite`); the
+decision is a function of the answer and of whether the page has history, with JVM tests (`BackStepTest`) and a static
+test that the two copies are the same. The page's side has DOM tests: the layers stacked (a confirmation over a sheet
+over the album view) closed one press at a time, and each layer that is in the page's markup opened alone and closed by
+one press; and a static test that every id, class and attribute the steps name is one the page has.
 
 ## 5. Against Roon ARC, said plainly
 

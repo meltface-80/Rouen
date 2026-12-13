@@ -38,6 +38,11 @@ function resolver(opts) {
     tidal: { ready: () => opts.tidal === true,
       artists: async () => { asked.tidal++; if (opts.tidalThrows) throw opts.tidalThrows; return opts.tidalArtists || { items: [], total: 0 }; },
       albums: async () => (opts.tidalAlbums || { items: [] }).items },
+    ...(opts.roonCover === undefined ? {} : { roonCover: async (title, artist) => {
+      (asked.roonCover = asked.roonCover || []).push(title + "|" + artist);
+      if (opts.roonCover instanceof Error) throw opts.roonCover;
+      return opts.roonCover;
+    } }),
     deezer: async (path) => { asked.deezer.push(path); if (opts.deezerThrows) throw opts.deezerThrows; return opts.deezer || { data: [] }; },
     libraryAdd: () => (opts.noAdd ? null : { add: async (w) => { asked.adds.push(w); if (opts.addThrows) throw opts.addThrows; return opts.added || { ok: true, via: "roon", state: "waiting" }; } }),
     asRoonOf: (profile, fn) => { asked.asRoonOf.push(profile); return fn(); },
@@ -272,4 +277,27 @@ test("resolveSmartAlbum caches only what it actually learned", { concurrency: 1 
     assert.deepEqual(r.sets, []);
     assert.deepEqual(r.asked.roon, [], "Roon's search was asked for a name with nothing in it");
   });
+});
+
+test("2.0.9-t14, the owner's Dropsonde: a pick Roon found has the cover Roon's search gives, the one its album view shows", async () => {
+  // The owner, 2026-12-12, with a screenshot: Biosphere's Dropsonde, found through Roon, showed an empty cover while its
+  // album view showed Roon's. Deezer had none to be sure of, and Deezer was the only place a cover was asked for.
+  const r = resolver({ qobuz: false, roon: { hits: [HIT({ title: "Dropsonde", artist: "Biosphere" })] }, roonCover: "k/drop sonde" });
+  const got = await r.p.find("Biosphere");
+  assert.equal(got.image, "/api/image/k%2Fdrop%20sonde?size=300", "THE one: no cover where Roon's search has one");
+  assert.deepEqual(r.asked.roonCover, ["Dropsonde|Biosphere"]);
+  assert.deepEqual(r.asked.deezer, [], "Roon's own cover first: Deezer not asked when Roon gave one");
+  // None from Roon, or Roon's search failing: Deezer's, as before; neither: no picture.
+  const deezer = { data: [{ title: "Dropsonde", artist: { name: "Biosphere" }, cover_big: "https://cdn.invalid/d.jpg" }] };
+  for (const roonCover of [null, new Error("browse refused")]) {
+    const d = resolver({ qobuz: false, roon: { hits: [HIT({ title: "Dropsonde", artist: "Biosphere" })] }, roonCover, deezer });
+    assert.equal((await d.p.find("Biosphere")).image, "https://cdn.invalid/d.jpg", String(roonCover));
+  }
+  const none = resolver({ qobuz: false, roon: { hits: [HIT({ title: "Dropsonde", artist: "Biosphere" })] }, roonCover: null });
+  assert.equal((await none.p.find("Biosphere")).image, "");
+  // Kept without a cover (today's picks): the next find asks Roon, and keeps what it gives.
+  const kept = resolver({ qobuz: false, roon: { hits: [] }, roonCover: "kd" });
+  kept.cache.set("alb:biosphere", { album: { service: "qobuz", id: "", title: "Dropsonde", artist: "Biosphere", image: "" } });
+  assert.equal((await kept.p.find("Biosphere")).image, "/api/image/kd?size=300");
+  assert.equal(kept.cache.get("alb:biosphere").album.image, "/api/image/kd?size=300");
 });

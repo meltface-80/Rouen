@@ -44,8 +44,15 @@ test("the server: no file registers or names Rouen's own Qobuz/TIDAL catalogue r
   }
 });
 
-test("the server: global search's external route answers Pitchfork only", () => {
-  const src = read("index.js");
+test("the server: global search's external route answers Pitchfork, and TIDAL and Qobuz only through Roon", () => {
+  // In lib/routes/search-external.js since 2.0.9-t14 (moved out of index.js unchanged), mounted by index.js. 2.0.9
+  // (native-remote.md §16.9): its streaming albums come from Roon's own search (lib/search-streaming.js), never from
+  // Rouen's own sign-ins.
+  assert.match(read("index.js"), /\nmountSearchExternal\(app, \{ pitchfork: \(\) => pitchforkListing, streaming: \(q\) => \(core \? streamingSearch\.search\(q\) : Promise\.resolve\(\[\]\)\) \}\);/, "index.js doesn't mount the external search");
+  const viaRoon = read("lib/search-streaming.js");
+  assert.deepEqual([...viaRoon.matchAll(/require\("([^"]+)"\)/g)].map((m) => m[1]), ["./roon-direct/find"], "the streaming search asks something other than Roon");
+  assert.doesNotMatch(viaRoon, /qobuzReady|tidalReady|\/api\/(qobuz|tidal)\//, "the streaming search uses Rouen's own sign-ins");
+  const src = read("lib/routes/search-external.js");
   const at = src.indexOf('app.get("/api/search/external"');
   assert.ok(at > 0, "the external search route is gone (Pitchfork's part of it stays)");
   const body = src.slice(at, src.indexOf("\n});", at));

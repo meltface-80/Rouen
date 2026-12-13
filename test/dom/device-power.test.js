@@ -151,7 +151,12 @@ const DRIVER_MENU = `
   await window.__sleep(250);
   T("menu_open", !pop.classList.contains("hidden"));
   function item(action) { return document.getElementById("mt-" + action); }
+  // 2.0.9-t8 (dev/design/zone-picker.md): boxed buttons, the short word shown, the full name their aria-label.
   T("labels", ["pause-all", "mute-all", "unmute-all"].map(function (a) {
+    var el = item(a);
+    return el ? el.getAttribute("aria-label") : null;
+  }));
+  T("words", ["pause-all", "mute-all", "unmute-all"].map(function (a) {
     var el = item(a);
     return el ? el.textContent.trim() : null;
   }));
@@ -281,6 +286,7 @@ test("the zone picker drives Roon's all-zone actions (v1.7.42)", async (t) => {
   await t.test("all three rows exist in the zone picker, mute and unmute separately", () => {
     assert.equal(r.menu_open, true);
     assert.deepEqual(r.labels, ["Pause all zones", "Mute all zones", "Unmute all zones"]);
+    assert.deepEqual(r.words, ["Pause", "Mute", "Unmute"]);
   });
 
   await t.test("they are GONE from the side menu", () => {

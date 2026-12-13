@@ -88,7 +88,7 @@ const TYPES = [
  *            emptyLocation?: string, lateAlbumFieldsMs?: number, noRows?: boolean, refuseAlbumPages?: boolean,
  *            silentTrackPages?: boolean, extraRow?: boolean, sparseCount?: boolean, sentOnce?: boolean,
  *            wholeUpdates?: boolean, albumHeartPushed?: boolean | "first", sharedFormats?: boolean, sharedGenres?: boolean,
- *            inlineGenres?: boolean }} [o.faults]  sharedFormats, sharedGenres, inlineGenres: fake-roon-facts.js
+ *            inlineGenres?: boolean, ownLists?: boolean }} [o.faults]  sharedFormats, sharedGenres, inlineGenres, ownLists: fake-roon-facts.js
  * @param {Array<{ title: string, artist: string, source: "tidal"|"qobuz", noAlbumId?: boolean }>} [o.catalog]
  *   the streaming catalogue the search finds (N2b-1, fake-roon-search.js): albums not in the library;
  *   faults refuseSearch, lateSearch (objects after the answer), incompleteSearch (the album list never comes)
@@ -197,7 +197,7 @@ function startFakeCore(o) {
       if (f.sentOnce && sent.has(String(albumOid(i))) && !force) return;
       sent.add(String(albumOid(i)));
       const cs = f.wrongContentSource === a.source ? 128 : MEDIA[a.source];
-      const { format: fmOid, genres } = factsOf(a, i);   // its format and genres (v1.9.70-t5, fake-roon-facts.js)
+      const { format: fmOid, genres, lists } = factsOf(a, i);   // its format, genres and own lists (fake-roon-facts.js)
       // The cover, an inline Image whose Url carries its key: "img<i>".
       const cover = new BinaryWriter().flexInt(1).string(`broker:///image/img${i}.jpg`).flexInt(0).toBuffer();
       // An empty title is left out, as a sparse struct leaves out any default.
@@ -209,7 +209,7 @@ function startFakeCore(o) {
         ...(f.noFavorites || ((f.sparseFavorites || f.wholeUpdates) && !a.favorite && a.favOther !== true) ? [] : [[7, (w) => { const pd = profileData(!!a.favorite, a.favOther); w.integer(pd.length).bytes(pd); }]]),
         ...(fmOid !== null ? [[8, (w) => w.long(fmOid)]] : []),
         ...(genres ? [[9, genres]] : []), ...(a.importDate !== undefined ? [[10, (w) => w.boolean(true).long(BigInt(a.importDate))]] : []),   // 2.0.6-t7
-        ...(a.originalReleaseDate !== undefined ? [[11, nullDate(a.originalReleaseDate)]] : []), ...(a.releaseDate !== undefined ? [[12, nullDate(a.releaseDate)]] : [])]);
+        ...(a.originalReleaseDate !== undefined ? [[11, nullDate(a.originalReleaseDate)]] : []), ...(a.releaseDate !== undefined ? [[12, nullDate(a.releaseDate)]] : []), ...lists]);
     };
     // A favourite changed (in another app, or by a heart): pushed to a connection that was sent the album.
     const updater = (i) => {

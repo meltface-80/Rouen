@@ -1,10 +1,10 @@
 {
   "index.js": {
     "no-empty": {
-      "count": 6
+      "count": 5
     },
     "no-promise-executor-return": {
-      "count": 12
+      "count": 8
     },
     "no-unused-vars": {
       "count": 1
@@ -67,7 +67,7 @@
       "count": 2
     },
     "no-use-before-define": {
-      "count": 35
+      "count": 20
     }
   },
   "test/dom/album-actions-row.test.js": {

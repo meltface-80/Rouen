@@ -191,7 +191,7 @@ test("the extras route answers as before, with Server-Timing and the trace's id;
     fetchAlbumYear: async () => "1995",
     fetchAlbumBios: async () => ({ album: { description: "D", year: "1996" }, artist: null, urls: {} }),
     notePageYear: () => {}, storedReleaseDate: () => "1995-08-07", albumReleaseOf: () => null,
-    labelDiskCache: new Map([["timeless||goldie", "FFRR"]]), TYPE_NAMES: {}, ALBUM_PAGE_DAY_WAIT_MS: 1500,
+    labelOf: (k) => (k === "timeless||goldie" ? "FFRR" : null), TYPE_NAMES: {}, ALBUM_PAGE_DAY_WAIT_MS: 1500,
     loadPersistedSettings: () => ({}), enabledServices: () => [], enabledReviews: () => [],
     shareLinks: { serviceLinks: () => [], reviewLinks: () => [], localeFromAcceptLanguage: () => "en" },
     trace: tr,

@@ -97,8 +97,8 @@ test("the catalogue number sits at the foot of every spine that has one, long na
   });
 });
 
-test("a phone shows the number at the foot of the spine too (v1.9.69-t1), and the album view carries it (v1.9.67-t6)", { skip: !harness.available }, async (t) => {
-  const r = render("shelf-t6-phone", "390x844", `
+test("a narrow screen (a phone upright is rows, 2.0.9-t6) shows the number at the foot of the spine too (v1.9.69-t1), and the album view carries it (v1.9.67-t6)", { skip: !harness.available }, async (t) => {
+  const r = render("shelf-t6-phone", "520x775", `
     T("spines", spines());
     T("front", Math.round(S().p));
     var c = mid(front()); var id = 5; pe("pointerdown", c.x, c.y, id); pe("pointerup", c.x, c.y, id);

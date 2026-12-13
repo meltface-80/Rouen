@@ -51,6 +51,7 @@ methods catalogued; typed wrappers generated for all of them.
 | Favourite an album (Roon's heart) | `Library.FavoriteOrBan(profileid, album: AlbumBase, state, cb)` | **Run live** — album favourite UI-confirmed |
 | Add a streaming album to the library | `Library.AddToLibrary`, twelve overloads: by an `AlbumBase`, a `TrackBase` or a `long` media id, one or a collection, with or without a `Profile`; none takes a callback. N2b-2 uses `(Profile, IEnumerable<AlbumBase>)` (`native-remote.md` §9.2) | **Not run live** |
 | Find a streaming album to add | Core `UnifiedSearch` | **Run live** (in-library scope validated) |
+| The Home search's streaming albums (`native-remote.md` §16.9, 2.0.9) | Core `UnifiedSearch` | **Run live**, as Smart Picks ask it; the official search gives the pictures, and the albums when it can't be asked |
 | Roon's own Listen Later | `Library.SetListenLaterState(...)`, `GetListenLater(...)` | `GetListenLater` proven (v1.9.37); `SetListenLaterState` proven, its add (Pending) by the copy and its removal (None) by hand (v1.9.45–47, `native-remote.md` §10.5) |
 | Roon's smart playlists: their tracks, and played | `Playlist::VirtualItemsQuery` and its pages (read); `Transport::PlayPlaylist(Zone, Sooid, PlayParameters, Playlist, PlaylistItem, ResultCallback<PlayFeedback>)` (N2e-1, v1.9.51, `native-remote.md` §12.3) | The items query proven on the owner's server (v1.9.50, §12.2); `PlayPlaylist` **proven on the owner's server**, Play and Shuffle (v1.9.51, 2026-10-22, `native-remote.md` §12.4) |
 | A Roon smart playlist made from one of Rouen's Dynamic Playlists | `Playlists::CreatePlaylistFromParameters(PlaylistParameters, ResultCallback<Playlist>)` (N2e-2b, v1.9.53, `native-remote.md` §12.7: the one test, by hand) | **Proven on the owner's server** (v1.9.53, 2026-10-22, `native-remote.md` §12.8): checked in Roon |
@@ -107,7 +108,7 @@ methods catalogued; typed wrappers generated for all of them.
   `Dispose()`, a retained page by `ReleasePage(n)` — both sent without waiting, because the Core
   never answers them, and each exactly once (releasing twice corrupts the Core's count). The
   protocol's general release command (`GCOBJS`) is listed upstream but its format was never worked
-  out, so objects the Core pushes on its own (the graph) cannot be released one by one: stage 0
+  out (since worked out, and used by Rouen from 2.0.9: §12), so objects the Core pushes on its own (the graph) cannot be released one by one: stage 0
   opens one short connection per run and closes it gracefully — writes flushed before the FIN, so
   the last `Dispose` is not lost — on the assumption that the Core drops a client's objects when
   its connection closes. That assumption is unverified; it is why stage 0 is a one-off by hand and
@@ -136,11 +137,15 @@ run on the owner's Core.
 | **N7-0 — the reads full native mode rests on** (`native-remote.md` §16.4, v1.9.70-t3) | Each read once, by hand (`/api/debug/roon-native-reads?run=1`), answers given whole, so the builds of §16.3 are written against what the server sends | `Queue::GetItems`; `Library::GetAlbum(AlbumBase)`, `GetAlbumTrackLites(AlbumBase)`, `GetPerformer(PerformerBase)`, `GetToplevelGenres(GetGenreParameters)`, `GetAllTagLites(Profile)`: read only, never run upstream nor by Rouen | — (a probe) |
 | **Plays on / Appears on** (`plays-on.md`, v2.0.3-t1 to -t3) | The library records that credit an artist, by credit kind: a probe run by hand (`/api/debug/roon-plays-on?run=1`), then the artist page's "Appears on" | none new: `VirtualAlbumQuery` with the four `Require…` performer lists (LengthPrefixed, as `RequireLocations`), its paging and Dispose, and `GetAlbum` — run on the owner's server by the probe (v2.0.3-t2) | read only |
 | **Recently added from Roon** (`recently-added.md`, 2.0.6-t5) | Roon's own date added for the Recently added sort (the owner, 2026-11-23); first a probe run by hand (`/api/debug/roon-added?run=1`, §3) | none new: `VirtualAlbumQuery` with an `Ordering` {`ImportDate`, a `Direction`} in its criteria (the `AlbumQueryOrdering` a smart playlist's Focus carries, §12.15 of `native-remote.md`), its paging and Dispose — run on the owner's server three times (§3.1–3.3) | read only |
+| **Roon's album review** (`native-remote.md` §16.8, 2.0.9) | An album's review as Roon shows it, on the album view; first a probe run by hand (`/api/debug/roon-review?run=1&title=&artist=`), then Roon's own read, found in Roon Server 2.75's code (`AlbumPage.cs`) | `Library::GetLocalizedEntityText(Sooid?, long, string, IList<string>, ResultCallback<LocalizedDescriptionContainer>)`, new: Roon's own mobile album page's call, its string as `Roon.Broker.Api.Remote.dll` names it and its arguments as its client proxy writes them (pinned byte for byte), not yet run by Rouen; with `GetAlbum` (proven) for its two ids | read only |
 | **Suggestions from Roon** (`roon-suggestions.md`, 2.0.6-t17) | Smart Picks and the share card's suggestions from Roon alone: its `SeeAlso`, its similar artists (`SimilarTo`), and its own search (the owner, 2026-11-24: "they must come from Roon and not Qobuz or other means"); first a probe run by hand (`/api/debug/roon-suggest?run=1`, §4) | none new: `GetAlbum`, `GetPerformer` (also on a performer `SimilarTo` names, not yet tried), `UnifiedSearch` and its `Dispose` | read only |
 | **Dates from Roon** (`recently-added.md` §4–5, 2.0.6-t15) | Each album's `ImportDate` (Recently added, Added in the last) and `OriginalReleaseDate` / `ReleaseDate` (the album screen, the share card, the Release date sort, Decade) from the library read Rouen already makes; outside services only fill the gaps (§1, the owner, 2026-11-24) | none: the members the library read's `AlbumLite` already carries, their forms proven on the owner's server (§3.3) | read only |
 | **Playlist artists** (`playlist-artists.md`, v2.0.3-t4) | Each track's own artist in an ordinary Roon playlist, for its page, and a probe beside the official API's line (`/api/debug/roon-playlist-artists?run=1`) | none new: `Playlist::VirtualItemsQuery`, its paging and Dispose, as proven for smart playlists (§12.2) — not yet run on an ordinary playlist on the owner's server | read only |
 | **An album's versions** (`album-versions.md`, v2.0.3-t16) | The album view's Versions: the library's copies, its other releases and the streaming ones, each one's tracks, and one played whole; and a probe run by hand of what makes one the default one (`/api/debug/roon-album-versions?run=1`, §5) | `Transport::PlayAlbum(Zone, Sooid, PlayParameters, AlbumBase, bool favoritesonly, bool includehidden, ResultCallback<PlayFeedback>)`, new: upstream's generated client's, heard playing upstream; its arguments read as `PlayPlaylist`'s (proven, §12.4), not yet run by Rouen. The read is `GetAlbum` (proven) and, for a version's tracks, `GetAlbumTrackLitesIncludingHidden(AlbumBase)` (2.0.3-t21: the catalogue's twin of the proven `GetAlbumTrackLites`, not yet run on a server, its argument and answer read as the twin's, a duplicate's hidden tracks included; refused, the plain read is asked), the probe `GetMultiAlbumEditInfo` (proven). The write that makes a version the default one (`Library::Edit`, an `AlbumEdit`'s `DuplicateOf`) is not on the allowlist: designed from the probe's run, tried once by hand first (`album-versions.md` §6) | — (the official API carries no versions) |
 | **A playlist's items moved and removed** (`playlist-edit.md`, 2.0.4-t12) | Reorder and remove a Roon playlist's tracks; first a probe run by hand (`/api/debug/roon-playlist-edit?run=1`, §3) on a playlist it makes and deletes | `Playlists::MoveItems(Playlist, IEnumerable<PlaylistItem>, InsertionPoint, PlaylistItem, ResultCallback)` and `Playlists::RemoveItems(Playlist, IEnumerable<PlaylistItem>)`, the catalogue's; **proven** by the probe on the owner's server (2026-11-10: moved as asked by the same item ids, removed, §3.1), and used from 2.0.4-t13 by the page's edit mode (§4), each change read back before it is believed. Their arguments read as `InsertTracks`'s, the items `VirtualItemsQuery`'s. Around the probe's only proven calls: `CreatePlaylist`, `InsertAlbums`, `Delete` | — (the official API can't change a playlist) |
+| **A queue's tracks moved and removed** (`queue-select.md`, 2.0.9-t10) | Several of the queue's tracks chosen at once, then removed or moved (the owner, 2026-12-11); first a probe run by hand (`/api/debug/roon-queue-edit?run=1`, §2) that moves the queue's last track and back, and removes it only with `&remove=1` | `Queue::MoveItems(IEnumerable<TransportItem>, InsertionPoint, TransportItem, ResultCallback)` and `Queue::RemoveItems(IEnumerable<TransportItem>)`, the catalogue's. Both **proven** by the probe on the owner's server (2026-12-12, `queue-select.md` §2.1): `MoveItems` on a 336-item and a 69-item queue, both moves answered Success and read back as asked, the queue left as it was; `RemoveItems` on the 69-item one, the last track gone when read back (68 items). Their arguments read as the playlist's proven pair without the playlist, sent to the zone's `Queue` object. The read is `Queue::GetItems` (proven, §16.5 of `native-remote.md`), refused on a queue over 1,000 items | — (the official API can't change a queue) |
+| **Covers from the server** (`native-remote.md` §18.2, 2.0.9) | Every cover by the server's own key, from its own web server, as its apps fetch them; the official image service the fallback | none: an HTTP GET of `/mobile/1/api/image/<key>.<size>.jpg` on the server's web server (`Server.ev_http_get_image`, read from the decompiled server), no call on the native link | read only |
+| **Zone state from the server's own zones** (`native-remote.md` §18.3, 2.0.9) | The zone list, now playing, state, position, volume, mute, the allowed controls and play settings, said in the official zone shape as the server's own `ZoneToJson` builds it; the official feed beside it for what the server's can't say, and alone without the connection | none: members of the `Transport`, `Zone`, `Endpoint`, `Queue`, `TransportItem`, `TransportTrack`, `TrackLite`, `AlbumLite`, `PerformerLite` and `Image` objects the connection already holds | read only |
 | **4 — retire workarounds** | Service sign-ins and the `/music` mount become optional extras for what Roon cannot provide (§5), or go | — | — |
 
 ### Module layout (all under the 500-line gate, `// @ts-check`)
@@ -290,6 +295,8 @@ as the native remote widens to writes: the login comes first (`dev/design/native
    and waits for their fields, which come after them. It also reads the Focus panel
    (`Library::GetAlbumQueryInfo`), whose `Locations` histogram gives every Location's album count in
    one call; not on the allowlist, and not needed while (b)'s per-Location count is one call each.
+   Since `labels.md` §6 (L3), its Labels histogram is read by a probe run by hand, and allowed for that
+   route only.
 
    **The owner's choice (2026-10-13): probe the album pages first.** v1.9.16 pages each source's
    Locations and answers both: whether the albums paged by Location ARE the albums of that source's
@@ -569,3 +576,48 @@ Two kinds of trouble, told apart:
   choice cannot pass; each of §11.2's failures suspends and the features step aside; a drop, a refusal beside a
   timeout, and failures for less than half an hour do not; the tries at 04:00, at start, after an update, and none
   between; a try that works clears the suspension; the page has no switch.
+
+## 12. Releasing what Rouen is done with: `GCOBJS` (2.0.9; the owner, 2026-12-12)
+
+The owner: *"Rouen is just using the reverse code to be a different front end to Roon using exactly the same method
+to use Roon server as Roon remote does … Find a solution."* The fault it answers: the native connection filled within
+minutes of each reconnect (the objects view, 2026-12-12: 182,962 held of 200,000, 152,982 of them
+`DataList<TagLite>`), so reviews and playlists were refused "under 25,000 objects of room left" until the night.
+
+**What the server holds.** The server keeps every object it has sent a connection until the connection releases it
+or closes (`RemotingServerV2._remote_objs`). Rouen's `graph.forget` drops an object from Rouen's copy only, so the
+server's copy, and each connection's cost to the server, only grew. And tag lists Rouen reads nothing of piled up in
+Rouen's copy: 27,202 a minute after the 21:24 connect, 152,982 after the 21:27 read and the minutes after it, against
+15 albums held. Which of the server's pushes brings them (a fresh list with each album on each read is the likeliest)
+is not proven; the release below does not depend on it.
+
+**How Roon's own client releases** (arthursoares/roon-api-reverse-engineering, `docs/protocol/object-lifetime.md`,
+from `Roon.Broker.Remoting.dll` of Roon 2.74 build 1716, `RemotingClientV2._CompactTable` and
+`RemotingServerV2.OnGcObjs`; upstream issue #32): a timer beside its keepalive gathers the objects it no longer
+holds and sends them in one message, command 4, with no request id, so the server answers nothing:
+
+    [0x04] [flexInt body length] [flexInt count] [flexLong object id] × count
+
+The server unbinds each id, drops it from its tables, and cancels any call still bound to it.
+
+**What Rouen releases (the ownership rule).** Upstream's warning stands: an id released while something still names
+it breaks that thing. So Rouen releases only what nothing will name again (`lib/roon-direct/release.js`):
+- what a reader hands over with `graph.release(oid)`, which drops it from Rouen's copy at once: in 2.0.9 only the
+  library read's per-album lists and AlbumFormat, once read (`albums.js`; Rouen dropped these already, §4 of
+  `native-remote.md`; now the server is told too);
+- every `DataList<TagLite>` the server sends, 30 s after it arrives (a call that returns one, `GetAllTagLites`, is
+  read long before): nothing in Rouen reads one.
+
+Never released: an album, a profile, a zone, an endpoint, a query (its own `Dispose`), a page (`ReleasePage`), or any
+object Rouen names in a call; their ids must stay good for the connection. Only ids Rouen holds are sent, each once a
+push: one the server sends again is held again (a release not yet sent is called off), and released again. A tag list
+goes however it first came (whole, a stub or an update). Once a connection is closed, nothing is kept to tell it.
+`album-facts.js` keeps what an AlbumFormat or genres' list said by object id; that the server never gives a released
+id to another object is assumed (its ids only grow, as far as seen), not proven. Every 10 s, at most 4,096 ids a message, on every
+connection (`session.js`): the native one and the walk's own.
+
+**What is not known yet.** That the owner's server takes the message as Roon's own client sends it is read from the
+shipped code, not yet seen on a server. The objects view (`/api/debug/roon-objects`) now says how many ids each
+connection released (`released`, `releaseMessages`, `releaseWaiting`), so the first run shows it. Rouen's own copy
+stays small whatever the server does with the message; if the server ever refused it, it would answer nothing (no
+request id), and the nightly reconnect stays the fallback for the server's side.

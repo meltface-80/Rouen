@@ -3,7 +3,10 @@ name: Rouen Lite
 # Rouen Lite (dev/design/rouen-lite.md): Rouen's own server in an APK, the Roon extension itself, built from
 # android/lite on every push that touches it or the server, kept as the run's artifact; on a push to dev also attached
 # to the rolling `test-lite` pre-release (created once, never edited, never Latest, its tag not a version), as
-# android.yml attaches Rouen for Android to `test-android`. No APK is ever committed.
+# android.yml attaches Rouen for Android to `test-android`. No APK is ever committed. Called by release.yml (`release:
+# true`), it attaches the APK to that version's release as rouen-lite.apk, with rouen-lite.json ({version, url,
+# sha256}), as Rouen for Android's is (design §2.3; the owner, 2026-12-11: Rouen Lite downloaded from the README and the
+# site): https://github.com/meltface-80/Rouen/releases/latest/download/rouen-lite.apk is always the release's own.
 #
 # Two inputs the APK needs are made here, never committed:
 #   - libnode.so: Node 24 for Android, from fogtape/nodejs-mobile's full Android build (the owner's answer, 2026-11-23),
@@ -27,6 +30,17 @@ on:
       - "public/**"
       - "package.json"
   workflow_dispatch:
+    inputs:
+      release:
+        description: "Attach the APK and its JSON to the release of package.json's version (skipped when it carries them)"
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      release:
+        description: "Attach the APK and its JSON to the release of package.json's version (release.yml)"
+        type: boolean
+        default: false
 
 concurrency:
   group: lite-${{ github.ref }}
@@ -208,3 +222,22 @@ jobs:
             "$VERSION" "$(sha256sum rouen-lite-test.apk | cut -d' ' -f1)" > rouen-lite-test.json
           gh release upload test-lite "rouen-lite-test.apk#$APK" --clobber
           gh release upload test-lite rouen-lite-test.json --clobber
+
+      - name: Attach the APK to this version's release
+        if: inputs.release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APK: ${{ steps.name.outputs.apk }}
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          set -e
+          TAG="v$VERSION"
+          if gh release view "$TAG" --json assets --jq '.assets[].name' | grep -qx rouen-lite.json; then
+            echo "$TAG carries Rouen Lite already"; exit 0
+          fi
+          cp "$APK" rouen-lite.apk
+          node -e 'const [t, s] = process.argv.slice(1); console.log(JSON.stringify({ version: t.slice(1), sha256: s,
+            url: "https://github.com/meltface-80/Rouen/releases/download/" + t + "/rouen-lite.apk" }))' \
+            "$TAG" "$(sha256sum rouen-lite.apk | cut -d' ' -f1)" > rouen-lite.json
+          gh release upload "$TAG" "rouen-lite.apk#$APK" --clobber
+          gh release upload "$TAG" rouen-lite.json --clobber

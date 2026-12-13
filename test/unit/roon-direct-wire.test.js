@@ -124,18 +124,26 @@ test("the allowlist: the signatures, and a guard that refuses the rest", async (
   const PROFILES = [SIG.createProfile, SIG.editProfile, SIG.deleteProfile];
   assert.deepEqual(PROFILES.map((x) => x.replace(/Sooloos\.Broker\.Api\./g, "")), ["Account::CreateProfile(ProfileCreate, Base.ResultCallback<Profile>)",
     "Profile::Edit(ProfileEdit, Base.ResultCallback)", "Profile::Delete(Base.ResultCallback)"]);
+  // 2.0.9-t10 (queue-select.md §2): a queue's tracks moved and removed, the catalogue's strings, by the probe first.
+  const QUEUE_EDIT = [SIG.queueMoveItems, SIG.queueRemoveItems];
+  assert.deepEqual(QUEUE_EDIT.map((x) => x.replace(/Sooloos\.Broker\.Api\.|System\.Collections\.Generic\./g, "")), [
+    "Queue::MoveItems(IEnumerable<TransportItem>, InsertionPoint, TransportItem, Base.ResultCallback)", "Queue::RemoveItems(IEnumerable<TransportItem>)"]);
   const READS_N7 = [SIG.queueItems, SIG.getAlbum, SIG.albumTrackLites, SIG.getPerformer, SIG.toplevelGenres, SIG.allTagLites];
   assert.deepEqual(READS_N7.map((x) => x.replace(/Sooloos\.Broker\.Api\.|System\.Collections\.Generic\./g, "")), [
     "Queue::GetItems(Base.ResultCallback<IList<TransportItem>>)", "Library::GetAlbum(AlbumBase, Base.ResultCallback<Album>)",
     "Library::GetAlbumTrackLites(AlbumBase, Base.ResultCallback<IList<TrackLite>>)", "Library::GetPerformer(PerformerBase, Base.ResultCallback<Performer>)",
     "Library::GetToplevelGenres(GetGenreParameters, Base.ResultCallback<ToplevelGenres>)", "Library::GetAllTagLites(Profile, Base.ResultCallback<DataList<TagLite>>)"],
   "the catalogue's strings (8b67208), each a read with an answer");
+  // 2.0.9 (native-remote.md §16.8): an album's review, as Roon's own album page asks it (review.js), read only.
+  const REVIEW = [SIG.localizedEntityText];
+  assert.deepEqual(REVIEW.map((x) => x.replace(/Sooloos\.Broker\.Api\.|System\.Collections\.Generic\./g, "")),
+    ["Library::GetLocalizedEntityText(System.Sooid?, long, string, IList<string>, Base.ResultCallback<LocalizedDescriptionContainer>)"]);
   assert.deepEqual([...ALLOWED].sort(), [SIG.trackQuery, SIG.retainPage, SIG.releasePage, SIG.dispose, SIG.albumQuery, SIG.albumDispose, SIG.albumEditInfo, SIG.trackEditInfo,
     ...READS_N7,
     SIG.albumRetainPage, SIG.albumReleasePage, SIG.favoriteAlbums, SIG.favoriteTrack, SIG.unifiedSearch, SIG.searchDispose,
     SIG.getListenLater, SIG.addToLibrary, SIG.createPlaylist, SIG.insertTracks, SIG.insertAlbums, SIG.renamePlaylist, SIG.deletePlaylist, SIG.setListenLater,
     SIG.playlistItems, SIG.playlistItemsRetainPage, SIG.playlistItemsReleasePage, SIG.playlistItemsDispose, SIG.playPlaylist, SIG.playAlbum, SIG.albumTrackLitesIncludingHidden,
-    SIG.createSmartPlaylist, SIG.updateSmartPlaylist, ...PLAYLIST_EDIT, ...PROFILES, ...TRANSPORT, ...SETTINGS, ...ZONE_SETTINGS, ...DSP_ITEMS, ...DSP_SETTINGS, ...DSP_PEQ].sort());
+    SIG.createSmartPlaylist, SIG.updateSmartPlaylist, ...PLAYLIST_EDIT, ...QUEUE_EDIT, ...PROFILES, ...TRANSPORT, ...SETTINGS, ...ZONE_SETTINGS, ...DSP_ITEMS, ...DSP_SETTINGS, ...DSP_PEQ, ...REVIEW].sort());
   assert.equal(SIG.dspPeqSpec, "Sooloos.Broker.Api.ParametricEqualizerItem::SetSpec(Sooloos.Broker.Api.ParametricEqualizerSpec, bool, Base.ResultCallback)",
     "the catalogue's string (8b67208)");
   assert.deepEqual(DSP_SETTINGS.map((x) => x.replace(/Sooloos\.Broker\.Api\./g, "")), ["HeadroomAdjustmentItem::SetGainDb(double, Base.ResultCallback)",
@@ -169,9 +177,9 @@ test("the allowlist: the signatures, and a guard that refuses the rest", async (
   const writes = [...ALLOWED].filter((sig) => !READS.includes(sig) && !TRANSPORT.includes(sig)
     && /FavoriteOrBan|AddToLibrary|Edit|Play|Set|Remove|Delete|Ban\b|Create|Insert|Rename|Move/.test(sig));
   assert.deepEqual(writes.sort(), [SIG.favoriteAlbums, SIG.favoriteTrack, SIG.addToLibrary, SIG.createPlaylist, SIG.insertTracks, SIG.insertAlbums,
-    SIG.renamePlaylist, SIG.deletePlaylist, SIG.setListenLater, SIG.playPlaylist, SIG.playAlbum, SIG.createSmartPlaylist, SIG.updateSmartPlaylist, ...PLAYLIST_EDIT, ...PROFILES, ...ZONE_SETTINGS,
+    SIG.renamePlaylist, SIG.deletePlaylist, SIG.setListenLater, SIG.playPlaylist, SIG.playAlbum, SIG.createSmartPlaylist, SIG.updateSmartPlaylist, ...PLAYLIST_EDIT, ...QUEUE_EDIT, ...PROFILES, ...ZONE_SETTINGS,
     ...DSP_ITEMS, ...DSP_SETTINGS, ...DSP_PEQ].sort(),
-  "the only writes beside transport are the two hearts, the add, the five playlist calls, Listen Later's, a playlist's play, an album version's play (album-versions.md §4), a smart playlist made and updated, a playlist's items moved and removed (playlist-edit.md §2), a Roon profile made, renamed and deleted (profiles.md §13.5), N3-3c's four zone settings, N3-4's DSP item, N3-5a's nine settings and N3-5b's Parametric EQ");
+  "the only writes beside transport are the two hearts, the add, the five playlist calls, Listen Later's, a playlist's play, an album version's play (album-versions.md §4), a smart playlist made and updated, a playlist's items moved and removed (playlist-edit.md §2), a queue's tracks moved and removed (queue-select.md §2), a Roon profile made, renamed and deleted (profiles.md §13.5), N3-3c's four zone settings, N3-4's DSP item, N3-5a's nine settings and N3-5b's Parametric EQ");
   assert.equal(SIG.playAlbum, "Sooloos.Broker.Api.Transport::PlayAlbum(Sooloos.Broker.Api.Zone, System.Sooid, Sooloos.Broker.Api.PlayParameters, Sooloos.Broker.Api.AlbumBase, bool, bool, Base.ResultCallback<Sooloos.Broker.Api.PlayFeedback>)",
     "the catalogue's string (8b67208): PlayAlbum(zone, profileid, parameters, album, favoritesonly, includehidden, cb)");
   assert.equal(SIG.setListenLater, "Sooloos.Broker.Api.Library::SetListenLaterState(System.Sooid, System.Collections.Generic.IEnumerable<Sooloos.Broker.Api.AlbumBase>, Sooloos.Broker.Api.ListenLaterState, Base.ResultCallback)");

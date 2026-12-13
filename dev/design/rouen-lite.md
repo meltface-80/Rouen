@@ -21,9 +21,14 @@ same network as the Core, with Rouen's page in the app. No Docker, no Linux mach
    `e3cd29a1be03405f11dd5c857af8cd3ad13f84f1409ea648f5328f0bada5bd76` by the workflow that builds the APK. Its ABIs:
    `arm64-v8a`, `armeabi-v7a`, `x86_64`, 16 KB pages. The release is marked a pre-release by its maintainer; a newer
    pin is a change of its own, with the APK run again on a device.
-3. **Released beside Rouen.** The same version as Rouen; `Rouen-Lite-X.Y.Z.apk` (named as Rouen for Android's
-   `Rouen-Android-X.Y.Z.apk` is) attached to each Rouen release, and
+3. **Released beside Rouen.** The same version as Rouen; attached to each Rouen release, and
    test builds on a rolling `test-lite` pre-release, as the Rouen Android app's are on `test-android`. One codebase.
+   As built (the owner, 2026-12-11: "There's no mention of Rouen Lite within the readme.md or GitHub.io with links to
+   download it"): `release.yml` calls `lite.yml` with `release: true`, which attaches the APK as `rouen-lite.apk`
+   (labelled `Rouen-Lite-X.Y.Z.apk`) with `rouen-lite.json` ({version, url, sha256}), as `android.yml` attaches Rouen for
+   Android's, so the README's and the site's link, `releases/latest/download/rouen-lite.apk`, is always a release's,
+   never a test build. v2.0.8, released before this, had it attached by `lite.yml` run by hand with `release: true` on
+   `dev`, whose code was then v2.0.8's. The site's page: `docs/lite.html`.
 4. **Other devices may use it**, behind Rouen's account and login, as they use a Docker Rouen: Rouen Lite serves Rouen on
    the network on port 3399.
 
@@ -106,7 +111,8 @@ as every piece of work is (CLAUDE.md), so it carries every release from v2.0.5 o
 - **The wall display** (the owner: not needed; 2026-11-23, "Wall display wasn't removed as requested", 2.0.6-t8): off
   whatever was saved, and never turned on (`lib/routes/display-settings.js` says `lite: true` and refuses it), so its
   menu entry, the Shelf's button and the idle switch to it never show, and Settings has no Wall Display
-  (`public/settings-panes.js`).
+  (`public/settings-panes.js`). Since 2.0.9-t5 its Settings entry, Wall Display & Shelf elsewhere, shows as **Shelf**
+  with only the Shelf's switch (`shelf-switch.md` §1).
 - **HQPWeb** (the owner, 2026-11-23: "Remove hqpweb as without a server this feature doesn't work", 2.0.6-t8): HQPlayer
   runs on a computer of its own. Not registered (`lib/plugins-mount.js`), so the Plugins page has nothing, and goes.
 - **Away from home and its Tailscale** (the owner, 2026-11-24, 2.0.6-t10: "Shelve away from home for Rouen lite.
@@ -136,8 +142,8 @@ Each a build of its own (`X.Y.Z-tN`), its APK on `test-lite`, run by the owner o
 - **L2 — what Lite leaves out, said** (§4), the start with the device, battery optimisation, the app's own log.
 - **L3 — ffmpeg for Android**: waveforms of TIDAL and Qobuz, and the phone's streams.
 - **L4 — Tailscale** away from home: shelved by the owner (2026-11-24, §4).
-- **L5 — updates**: the APK checks and installs Rouen Lite's newer releases, as the Rouen Android app does; the release
-  workflow attaches `Rouen-Lite-vX.Y.Z.apk`.
+- **L5 — updates**: the APK checks and installs Rouen Lite's newer releases, as the Rouen Android app does (the release
+  workflow attaches `rouen-lite.apk` and `rouen-lite.json` since 2026-12-11, §2.3; the check in the app is still to do).
 
 ## 6. What only a device can say
 

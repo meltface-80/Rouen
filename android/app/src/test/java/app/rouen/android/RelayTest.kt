@@ -93,6 +93,11 @@ class RelayTest {
             .also { open += AutoCloseable { it.stop() } }
         assertTrue(relay.start())
         assertNull(ask(port, "hello"))
+        // The relay closes the page's connection and then tells unreached, so the page can see the close a moment
+        // before the count goes up: wait for it, with a limit. Reading it at once failed on dev's runner (2.0.9's
+        // release, 2026-12-12: "expected 1 but was 0").
+        val until = System.nanoTime() + 3_000_000_000L
+        while (looked.get() == 0 && System.nanoTime() < until) Thread.sleep(10)
         assertEquals(1, looked.get())
     }
 
@@ -125,5 +130,35 @@ class RelayTest {
         assertEquals("app:hello", ask(port, "hello"))
         offline.set(false); way.set(addr(home))
         assertEquals("home:back", ask(port, "back"))
+    }
+
+    /**
+     * The owner's log, 2026-12-12 17:25 (2.0.9-t24): "crash on relay: java.net.SocketException: Socket is closed, at
+     * Relay.join". A connection the page closes at once (a request it gave up) ends its first direction in an instant,
+     * and that direction closes both sockets; the join then asked the closed far socket for its stream, on a relay thread
+     * with nothing to catch it, and Android ends the app for an exception no thread caught. Many such connections, as a
+     * page leaving a screen makes: nothing may escape onto a relay thread, and the relay still answers afterwards.
+     */
+    @Test fun `connections the page closes at once - nothing escapes onto a relay thread, and the relay goes on`() {
+        val home = upstream("home")
+        val escaped = java.util.Collections.synchronizedList(mutableListOf<Throwable>())
+        val before = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { t, e -> if (t.name == "relay") escaped += e else before?.uncaughtException(t, e) }
+        open += AutoCloseable { Thread.setDefaultUncaughtExceptionHandler(before) }
+        val way = AtomicReference<InetSocketAddress?>(null)
+        val port = freePort()
+        val relay = Relay(port, { way.get() }, waitMs = 10_000).also { open += AutoCloseable { it.stop() } }
+        assertTrue(relay.start())
+        repeat(3) {
+            way.set(null)   // the joins held until the way comes, so they all start together on closed connections
+            val gone = (1..150).map { Socket("127.0.0.1", port).apply { setSoLinger(true, 0) } }
+            Thread.sleep(100)
+            gone.forEach { it.close() }
+            Thread.sleep(50)
+            way.set(addr(home))
+            Thread.sleep(400)
+        }
+        assertEquals("an exception escaped onto a relay thread, which ends the app: " + escaped.firstOrNull(), 0, escaped.size)
+        assertEquals("home:still", ask(port, "still"))
     }
 }

@@ -13,6 +13,7 @@ import android.webkit.CookieManager
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Home or away (dev/design/android-app.md §4.7, §4.8): the address the app talks to Rouen on,
@@ -78,6 +79,11 @@ object Away {
     @Volatile var serverSaysAway: Boolean? = null
     private var callbacks: List<ConnectivityManager.NetworkCallback> = emptyList()
     private var pending: Runnable? = null
+    /** Looks asked for (a network change, Retry, the link's trouble), from any thread. */
+    private val asked = AtomicInteger()
+    /** The looks asked for when the look in hand began ([work]), and when the last one settled. */
+    @Volatile private var looking = 0
+    @Volatile private var settledAt = -1
 
     /** [l] hears the way whenever it changes, or the engine has come up (main thread). */
     fun listen(l: (Active) -> Unit) { listeners += l }
@@ -89,6 +95,14 @@ object Away {
         val a = announced ?: return null
         return if (a.server == Prefs.server(c)) a else null
     }
+
+    /**
+     * The way as last decided, only when no look asked for since is still to settle; else null (2.0.9-t12). [HomeAway]
+     * notes "still at home" by it: a phone woken away still shows home until the look its network change asked for has
+     * settled, and that must not count as home.
+     */
+    fun settled(c: Context): Active? =
+        current?.takeIf { settledAt == asked.get() && it.server == Prefs.server(c) }
 
     /** The origins Rouen is known at: home, its tailnet address, the engine's port, and the page's own address (§4.16). */
     fun origins(c: Context): Set<String> = listOfNotNull(Prefs.server(c), Prefs.awayAddress(c), TailscaleEngine.FORWARD, PageRelay.ADDRESS).toSet()
@@ -141,6 +155,7 @@ object Away {
 
     private fun look(c: Context, soon: Boolean = false) {
         val a = c.applicationContext
+        asked.incrementAndGet()
         main.post {
             if (!watching) return@post
             pending?.let { if (!soon) return@post; main.removeCallbacks(it) }
@@ -210,6 +225,7 @@ object Away {
 
     /** Where Rouen is now, decided and told. On [work] only. */
     private fun check(c: Context) {
+        looking = asked.get()
         val home = Prefs.server(c) ?: return
         val was = current?.takeIf { it.server == home }
         val fresh = freshLook
@@ -280,6 +296,7 @@ object Away {
     private fun settle(a: Active) {
         val before = current
         current = a
+        settledAt = looking
         val first = !looked
         looked = true
         val asked = tellNext

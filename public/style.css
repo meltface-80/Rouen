@@ -252,19 +252,6 @@ button { font-family: inherit; align-items: normal; }
 [data-theme="light"] .album-count { color: #000000; }
 .album-count.hidden { display: none; }
 
-.scan-progress-bar {
-  position: absolute;
-  bottom: 0; left: 0; right: 0;
-  height: 2px;
-  background: var(--border);
-}
-.scan-progress-bar.hidden { display: none; }
-.scan-progress-fill {
-  height: 100%;
-  background: var(--accent);
-  transition: width .4s ease;
-  width: 0%;
-}
 
 .topbar-controls {
   display: flex; align-items: center; gap: 8px;
@@ -1470,18 +1457,8 @@ main { padding-top: calc(var(--topbar-h) + 14px); }
 .mt-playpause:hover { background: var(--bg-elev-2); }
 .mt-playpause svg { width: 24px; height: 24px; }
 
-.mt-zone-popover {
-  position: absolute;
-  right: 60px;
-  bottom: calc(100% + 4px);
-  padding: 10px 6px;
-  background: var(--bg-elev);
-  border: 1px solid var(--border);
-  border-radius: 14px;
-  box-shadow: var(--shadow-card);
-  min-width: 200px;
-  z-index: 71;
-}
+/* Where the zone picker sits; its look is public/zone-picker.css's (dev/design/zone-picker.md). */
+.mt-zone-popover { position: absolute; right: 60px; bottom: calc(100% + 4px); z-index: 71; }
 
 /* (The old pill-style volume popover that lived here was dead code — the
    .mt-vol-popover rules further down always overrode it. Removed when the
@@ -3176,7 +3153,7 @@ input.vol-range::-moz-range-thumb {
   padding: 10px;
 }
 .np-popover.hidden { display: none; }
-.np-device-popover { left: 0; width: 230px; }
+.np-device-popover { left: 0; }
 /* The now-playing volume popover is the same full-width Roon-style sheet as
    the mini bar's (user request: identical control on both screens). Fixed
    positioning spans the phone width; .vol-sheet supplies the interior. */
@@ -3189,37 +3166,7 @@ input.vol-range::-moz-range-thumb {
   width: auto; min-width: 0;
 }
 
-.np-popover-title {
-  font-size: calc(11px * var(--ui-chrome, 1)); text-transform: uppercase; letter-spacing: .08em;
-  color: var(--text-faint); padding: 2px 8px 8px;
-}
-.np-device-list { display: flex; flex-direction: column; gap: 2px; max-height: min(48vh, 320px); overflow-y: auto; }
-.np-device-item {
-  flex-shrink: 0;  /* keep natural row height when the list overflows — shrink made rows overlap */
-  text-align: left; background: transparent; border: 0; cursor: pointer;
-  color: var(--text); font-size: calc(15px * var(--ui-chrome, 1)); padding: 10px; border-radius: 8px;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-}
-.np-device-item:hover { background: var(--bg-elev); }
-.np-device-item.is-current { background: var(--accent-soft); color: var(--accent-text); font-weight: 600; }
-.np-device-empty { color: var(--text-faint); font-size: calc(14px * var(--ui-chrome, 1)); padding: 8px 10px; }
-/* Second line under a zone name, listing the outputs in a grouped zone. */
-.np-device-item { line-height: 1.25; }
-.np-device-sub {
-  display: block; margin-top: 2px;
-  font-size: calc(12px * var(--ui-chrome, 1)); font-weight: 400; color: var(--text-faint);
-  overflow: hidden; text-overflow: ellipsis;
-}
-.np-device-item.is-current .np-device-sub { color: inherit; opacity: .8; }
-/* Footer action in a zone popover ("Group zones…"). */
-.np-popover-action {
-  display: block; width: 100%; margin-top: 8px;
-  padding: 9px 10px; border: 0; border-top: 1px solid var(--border);
-  border-radius: 0 0 8px 8px;
-  background: transparent; color: var(--accent-text);
-  font-size: calc(14px * var(--ui-chrome, 1)); font-weight: 600; text-align: left; cursor: pointer;
-}
-.np-popover-action:hover { background: var(--bg-elev); }
+/* The zone picker's title and rooms: public/zone-picker.css (2.0.9-t8). */
 
 /* --- Zone grouping sheet (built by openLibSheet, so it inherits .lib-sheet) - */
 .group-row {
@@ -4393,9 +4340,8 @@ body.show-quality .album-quality { display: block; }
 .import-save { width: 100%; margin-top: 8px; }
 .sheet-row { display: block; width: 100%; margin-bottom: 8px; text-align: left; }
 
-/* "Random Album", as the first tile of the Not-played row. Borrows
-   .album wholesale so it sizes with the carousel on every screen; only the
-   art square is different. */
+/* A tile built on .album with an action in its art square (New Dynamic
+   Playlist; Home's Random Album until 2.0.9-t1, now in time-machine.css). */
 .unheard-art {
   display: flex; align-items: center; justify-content: center;
   background: var(--accent-soft);
@@ -4405,19 +4351,6 @@ body.show-quality .album-quality { display: block; }
 .home-unheard-tile .album-title { color: var(--accent-text); }
 .home-unheard-tile:hover .unheard-art { background: var(--accent); }
 .home-unheard-tile:hover .unheard-glyph { color: var(--on-accent); }
-/* The disc (Mandarin's): it turns slowly all the time, on its own centre in
-   the middle of the tile. Tapping it speeds THIS animation up rather than
-   swapping in a faster one — playUnheard ramps its playbackRate — so the disc
-   accelerates from where it is instead of jumping to another angle. */
-/* Two turns and then it rests (v1.8.83, Mandarin v0.6.10): a disc turning
-   for ever on Home was the one thing on the screen that never stopped moving.
-   It turns again while an album is being found (discTurns in app.js). */
-.unheard-disc { display: block; width: 52%; aspect-ratio: 1; color: var(--accent);
-  transform-origin: 50% 50%; animation: unheard-spin 8s linear 2 forwards; }
-.unheard-disc svg { display: block; width: 100%; height: 100%; }
-.home-unheard-tile:hover .unheard-disc { color: var(--on-accent); }
-@media (prefers-reduced-motion: reduce) { .unheard-disc { animation: none; } }
-@keyframes unheard-spin { to { transform: rotate(360deg); } }
 /* Share sheet — the blob is the payload, so it gets the room and the monospace
    face; everything above it is the honest accounting of what went in. */
 .share-sum { font-weight: 600; margin: 4px 0 6px; }
@@ -4945,10 +4878,6 @@ body.show-quality .album-quality { display: block; }
   .modal.np-mode .modal-home .ico-close { display: block; }
 }
 
-/* Random Album and Album of the day, under the greeting with no heading
-   (v1.8.75). Laid out by .home-carousel like every row, one row always. */
-.home-today { margin-bottom: 30px; }
-
 /* No label matches the Labels search (v1.8.77). */
 .labels-empty {
   grid-column: 1 / -1;
@@ -5133,7 +5062,6 @@ body.show-quality .album-quality { display: block; }
 }
 [data-palette] .unheard-glyph { color: var(--accent-text); }
 [data-palette="graphite"] .pick-art { box-shadow: inset 0 0 0 1px rgba(255,255,255,.06); }
-[data-palette] .home-today { margin-bottom: 32px; }
 
 /* Now playing's seek bar, where the track has no waveform: the mini player's
    level meter — brass segments over faint ones (--seek-rest is read by

@@ -307,6 +307,8 @@
   // mode (a live re-read must not rebuild the list mid-selection).
   let historySelectMode = false;
   let historySelected = [];
+  // The tracks to come chosen in the Queue tab (queue-select.js, 2.0.9-t16), made when first asked for: qSel().
+  let queueSelect = null;
   // Album view: previous / next (v1.8.66). The tile the open album was opened
   // from, and how to find it again; pendingNavTile is set by a tile's click for
   // exactly as long as its opener runs. Up here because closeModal() clears
@@ -491,7 +493,7 @@
     const held = livePressAt && (Date.now() - livePressAt) < LIVE_PRESS_MAX_MS;
     return !!held ||
            (Date.now() - liveLastInput) < LIVE_IDLE_MS ||
-           albumSelectMode || trackSelectMode || historySelectMode;
+           albumSelectMode || trackSelectMode || historySelectMode || !!(qSel() && qSel().selecting());
   }
   // Run each job once the screen is idle. Keyed, so a burst of changes while
   // the user is busy runs each job once when they stop, not once per change.
@@ -765,30 +767,26 @@
       default:         return [];
     }
   }
-  // The two random rows are a DRAW, fixed by a seed so that re-reading them
-  // shows the same albums with current facts (seededPick on the server). They
-  // are drawn afresh on a Home visit once HOME_ROWS_TTL_MS old — that TTL is
-  // what stops every Back tap costing a new set of covers.
+  // The Not played row is a DRAW, fixed by a seed so that re-reading it shows the same albums with current facts
+  // (seededPick on the server), drawn afresh on a Home visit once HOME_ROWS_TTL_MS old. Random albums is the one
+  // daily draw its wall shares (public/random-draw.js): it changes on Refresh or at midnight, never on a visit.
   const HOME_ROWS_TTL_MS = 5 * 60 * 1000;
   const newHomeSeed = () => Math.floor(Math.random() * 1e9) + 1;
-  const homeSeeds = { unplayed: newHomeSeed(), random: newHomeSeed() };
-  let homeRowsRolledAt = 0;
-  function rerollHomeRandomRows() {
-    homeSeeds.unplayed = newHomeSeed();
-    homeSeeds.random = newHomeSeed();
-    homeRowsRolledAt = Date.now();
-  }
+  const randomDraw = window.RouenRandomDraw;
+  const homeSeeds = { unplayed: newHomeSeed() };
+  let homeRowsRolledAt = 0;   // the Not played row's draw
   // Settled BEFORE anything loads the two rows — by a Home visit, and by the
   // cold open's repaint, because the first live answer can reach the rows
   // before bootstrap gets as far as showHome(). Deciding it in only one of the
   // two drew the rows twice on an old copy: once with its seeds, once anew.
   function rerollHomeRandomRowsIfDue() {
-    if (!homeRowsRolledAt || (Date.now() - homeRowsRolledAt) >= HOME_ROWS_TTL_MS) rerollHomeRandomRows();
+    if (!homeRowsRolledAt || (Date.now() - homeRowsRolledAt) >= HOME_ROWS_TTL_MS) { homeSeeds.unplayed = newHomeSeed(); homeRowsRolledAt = Date.now(); }
+    randomDraw.rollIfDue();
   }
   function homeRowStamp(id) {
     const s = liveStamp(homeRowDeps(id));
     if (id === "library") return libSortKey() + "#" + s;
-    if (id === "unplayed" || id === "random") return "seed=" + homeSeeds[id] + "#" + s;
+    if (id === "unplayed" || id === "random") return "seed=" + (id === "random" ? randomDraw.seed() : homeSeeds.unplayed) + "#" + s;
     return s;
   }
   // id -> { held: the stamp of what the row shows, inflight: the stamp being
@@ -854,6 +852,7 @@
   function refreshHomeRows() {
     // The strip under the greeting is not a row and cannot be switched off.
     if (homeToday && !homeRowFresh("today")) runHomeRow("today", loadHomeToday);
+    if (homeToday && window.RouenTimeMachine) window.RouenTimeMachine.load();   // its counts, on every visit
     for (const row of HOME_ROWS) {
       if (!homeRowOn(row.id)) continue;   // off means the work does not run
       if (row.isFresh()) continue;
@@ -900,20 +899,7 @@
     return !!(sectionEl && sectionEl.querySelector(".album, .pick-card, .home-genre-tile"));
   }
 
-  // The greeting above Home: the part of the day, and the date.
-  function paintGreeting() {
-    const d = new Date(), h = d.getHours();
-    const t = document.getElementById("home-greeting-text");
-    const dt = document.getElementById("home-greeting-date");
-    if (t) t.textContent = h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
-    if (dt) {
-      try { dt.textContent = d.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long" }); }
-      catch (e) { dt.textContent = ""; }   // an engine without Intl options: no date rather than a wrong one
-    }
-  }
-  paintGreeting();
-  setInterval(paintGreeting, 60 * 1000);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) paintGreeting(); });
+  // The greeting above Home: public/home-top.js (moved out in 2.0.9-t4, with its switch).
 
   function applyHomeLayout() {
     if (!homeSections) return;
@@ -960,6 +946,7 @@
       if (!r.ok) return;
       const j = await r.json();
       if (j && Array.isArray(j.rows) && j.rows.length) homeLayout = j.rows;
+      if (window.RouenHomeTop) window.RouenHomeTop.apply(j);   // the greeting and Album of the day switches
     } catch (e) {
       // Offline or pre-upgrade server: keep the default order. A Home screen
       // in the wrong order is recoverable; one that never renders is not.
@@ -1051,16 +1038,9 @@
     setTopbarNav(false, false, true);   // Home: search box, no Back/Refresh
     const m = document.querySelector("main");
     if (m) m.scrollTop = 0;
-    // The unplayed + random rows keep their DRAW for 5 minutes: every Back tap
-    // lands here, and a fresh draw each time re-fetched ~60 cover images through
-    // the Roon Core — the single biggest repeated cost in the app. After that a
-    // visit draws them afresh.
-    //
-    // It never did, from the day the rows became a table until v1.8.65. The
-    // stamp was set BEFORE the rows were asked whether they were fresh, and the
-    // freshness check read that same stamp — so a visit after the five minutes
-    // renewed the stamp, and every row holding tiles then answered "fresh". The
-    // draw is its own step now, and freshness is the stamp model above.
+    // Every Back tap lands here, and a fresh draw each time re-fetched ~60 covers through the Core: Not played keeps
+    // its DRAW for 5 minutes, Random albums its daily one (random-draw.js). The draw is settled first, its own step
+    // (v1.8.65: a stamp renewed before the freshness check made every row holding tiles answer "fresh").
     rerollHomeRandomRowsIfDue();
     refreshHomeRows();
   }
@@ -1111,7 +1091,7 @@
     if (window.RouenPlaylistHead && window.RouenPlaylistHead.back()) return;   // a playlist's page: back to its list
     showHome();
   });
-  if (topbarRefresh) topbarRefresh.addEventListener("click", () => loadRandom());
+  if (topbarRefresh) topbarRefresh.addEventListener("click", () => redrawRandom());
 
   // (The Home rows' TTL, HOME_ROWS_TTL_MS, is declared with their seeds above.)
 
@@ -1149,47 +1129,6 @@
     const tile = buildAlbumTile(a, () => openAlbum(a, { source: "home", filter: null }));
     if (extraClass) tile.classList.add(extraClass);
     return tile;
-  }
-
-  // The action that used to live in the side menu, as the first tile of the
-  // "Not played" row. It reuses .album so the grid/carousel sizing, the hover
-  // state and the art aspect ratio all come for free — only the inside of the
-  // art square differs.
-  function buildUnheardTile() {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "album home-unheard-tile";
-    btn.id = "home-unheard-tile";
-    btn.setAttribute("aria-label", "Random Album");
-    btn.title = "Choose a random album you haven’t heard in 12 months";
-
-    const art = document.createElement("div");
-    art.className = "album-art-wrap unheard-art";
-    const glyph = document.createElement("span");
-    // A disc turning slowly on its own centre all the time, faster while the
-    // album is being chosen (the .spinning state playUnheard sets).
-    glyph.className = "unheard-glyph unheard-disc";
-    glyph.setAttribute("aria-hidden", "true");
-    glyph.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">' +
-      '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="3.2"/><circle cx="12" cy="12" r="0.9" fill="currentColor" stroke="none"/>' +
-      '<path d="M6.6 8.4A6.6 6.6 0 0 1 9.4 5.9"/><path d="M17.4 15.6A6.6 6.6 0 0 1 14.6 18.1"/></svg>';
-    art.appendChild(glyph);
-    btn.appendChild(art);
-
-    const meta = document.createElement("div");
-    meta.className = "album-meta";
-    const t = document.createElement("div");
-    t.className = "album-title";
-    t.textContent = "Random Album";
-    meta.appendChild(t);
-    btn.appendChild(meta);
-
-    // One implementation, two triggers: the request, the zone check and the
-    // spin all live in playUnheard, which spins whichever control was pressed.
-    btn.addEventListener("click", () => {
-      if (window.__playUnheard) window.__playUnheard(btn);
-    });
-    return btn;
   }
 
   // Album of the day's day on THIS device's clock, in the server's format
@@ -1256,17 +1195,22 @@
     }
   }
 
-  // The strip under the greeting: Random Album, then Album of the day when
-  // there is one (none once it has been played, until the next 00:01).
+  // The strip under the greeting: two rows of small tiles, Random Album and Audio
+  // Time Machine's (time-machine.js, 2.0.9-t1, dev/design/time-machine.md §4), then
+  // Album of the day at its right edge when there is one (none once played, until
+  // the next 00:01). The tiles' box is kept, so Random Album's disc keeps its turn.
+  // Album of the day switched off (home-top.js, home-switches.md): never asked for, and the tiles take its width.
+  const aotdOn = () => !window.RouenHomeTop || window.RouenHomeTop.aotdOn();
   function renderHomeToday(aotd) {
-    if (!homeToday) return;
-    const entries = [{ key: "unheard", build: buildUnheardTile }];
-    if (aotd) entries.push({ key: "aotd:" + albumTileKey(aotd), build: () => buildAotdTile(aotd) });
+    if (!homeToday || !window.RouenTimeMachine) return;
+    const entries = [{ key: "tm", build: window.RouenTimeMachine.box }];
+    if (aotd && aotdOn()) entries.push({ key: "aotd:" + albumTileKey(aotd), build: () => buildAotdTile(aotd) });
     paintRow(homeToday, entries);
   }
   async function loadHomeToday(isCurrent) {
     if (!homeToday) return false;
-    if (!rowHasContent(homeToday)) renderHomeToday(null);   // Random Album needs no answer
+    if (!rowHasContent(homeToday) || !aotdOn()) renderHomeToday(null);   // Random Album needs no answer
+    if (!aotdOn()) return true;
     try {
       const r = await fetch("/api/home/album-of-the-day", { cache: "no-store" });
       if (!isCurrent() || !r.ok) return false;
@@ -1302,7 +1246,7 @@
   async function loadHomeRandom(isCurrent) {
     if (!homeRandom) return false;
     if (!rowHasContent(homeRandom)) homeRandom.innerHTML = '<div class="home-carousel-empty">Loading…</div>';
-    const seed = homeSeeds.random;
+    const seed = randomDraw.seed();
     try {
       const r = await fetch("/api/random-albums?count=30&seed=" + seed);
       if (!isCurrent()) return false;
@@ -1319,7 +1263,7 @@
       if (!isCurrent()) return false;
       const albums = (j && j.albums) || [];
       renderHomeRandom(albums);
-      if (albums.length) saveHomeCache({ random: albums, randomAt: homeRowsRolledAt, randomSeed: seed });
+      if (albums.length) saveHomeCache({ random: albums, randomSeed: seed });
       return true;
     } catch (e) {
       if (!isCurrent()) return false;
@@ -1424,185 +1368,23 @@
   // with itself: the day the picks are BUILT for is the server's, so the
   // server's midnight is exactly when the row can change.)
 
-  function smartPickAddLabel(added) { return added ? "✓ Added" : "＋ Add"; }
-
-  // "Not for me" — permanent, and only ever from an explicit tap. Silence is
-  // never treated as rejection: the whole premise is albums the user would not
-  // otherwise reach for, so a pick they simply ignored has to be allowed back.
-  async function blockSmartPick(pick, card) {
-    try {
-      const r = await fetch("/api/smart-picks/block", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ artist: pick.artist })
-      });
-      const j = await r.json();
-      if (j && j.ok) {
-        if (card && card.parentNode) card.parentNode.removeChild(card);
-        showToast("Won't suggest " + pick.artist + " again", "ok");
-      } else {
-        showToast((j && j.error) || "Couldn't save that", "error");
-      }
-    } catch (e) {
-      showToast("Failed: " + e.message, "error");
-    }
-  }
-
   // The Play / waiting / Add button, shared by a Smart Pick and a Listen later entry:
   // public/album-actions.js (moved out in v1.9.41, when Add became an add to the library itself).
   function pickPrimaryButton(item, title, artist, addLabel) { return window.RouenLibraryAdd.pickButton(item, title, artist, addLabel); }
 
-  function smartPickLaterLabel(on) { return on ? "✓ Listen later" : "＋ Listen later"; }
-  function smartPickLaterButton(pick) {
-    let on = !!pick.later;
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "pick-block pick-later";
-    const paint = () => {
-      btn.textContent = smartPickLaterLabel(on);
-      btn.classList.toggle("is-on", on);
-      btn.setAttribute("aria-pressed", String(on));
-    };
-    paint();
-    btn.addEventListener("click", async () => {
-      btn.disabled = true;
-      const got = await setListenLater({
-        title: pick.album || "", artist: pick.artist || "",
-        service: pick.service || "", album_id: pick.album_id || "",
-        image: pick.image || "", source: "picks"
-      }, !on);
-      btn.disabled = false;
-      if (got === null) return;   // not saved — already reported
-      on = got;
-      paint();
-      showToast(on ? "Put aside in Listen later" : "Taken off Listen later", "ok");
-    });
-    return btn;
+  // A Smart Pick's card, on Home and on the Smart Picks screen: public/smart-picks-card.js (2.0.9-t14, with its cover:
+  // Roon's own first). The picks can arrive before it has run, so both screens wait for it (pickCardReady).
+  const pickCardReady = new Promise((done) => {
+    document.body.appendChild(Object.assign(document.createElement("script"),
+      { src: "smart-picks-card.js", async: false, onload: done, onerror: done }));
+  });
+  let pickCards = null;
+  function pickCardsNow() {
+    if (!pickCards) pickCards = window.RouenPickCard.create({ showToast, setListenLater, showSmartPicks, loadArt, tileImgSize,
+      primaryButton: pickPrimaryButton, paintRow, homeRowOn });
+    return pickCards;
   }
-
-  // Where a tap on a pick goes: its album view, in the library or not (2.0.6-t14, public/streaming.js RouenStreaming.find;
-  // a search for it in 2.0.6-t12, the service's page before).
-  const pickFinder = () => /** @type {any} */ (window).RouenStreaming || null;
-  function openPick(pick) { const f = pickFinder(); return !!(f && f.find(pick)); }
-
-  // One pick. `full` adds the reason line and the action buttons — the Home
-  // carousel stays a plain tile so it reads like the rows around it.
-  function smartPickCard(pick, full) {
-    const card = document.createElement("div");
-    card.className = "pick-card" + (full ? " pick-card-full" : "");
-    const art = document.createElement("div");
-    art.className = "pick-art";
-    if (pick.image) {
-      const img = document.createElement("img");
-      img.loading = "lazy";
-      img.alt = "";
-      img.src = pick.image;
-      art.appendChild(img);
-    }
-    card.appendChild(art);
-
-    const meta = document.createElement("div");
-    meta.className = "pick-meta";
-    const artist = document.createElement("div");
-    artist.className = "pick-artist";
-    artist.textContent = pick.artist;
-    meta.appendChild(artist);
-    const album = document.createElement("div");
-    album.className = "pick-album";
-    album.textContent = pick.album || "";
-    meta.appendChild(album);
-    if (full && pick.reason) {
-      const why = document.createElement("div");
-      why.className = "pick-reason";
-      why.textContent = pick.reason;
-      meta.appendChild(why);
-    }
-    // Where a tap goes, said before it is tapped (v1.8.35's rule): the album view (2.0.6-t14).
-    const finder = pickFinder();
-    if (full && finder && finder.canFind(pick)) {
-      const to = document.createElement("div");
-      to.className = "pick-opens";
-      to.textContent = finder.findLabel(pick);
-      meta.appendChild(to);
-    }
-    card.appendChild(meta);
-
-    // The cover and the details open the album (or the service); the action
-    // buttons below keep their own jobs.
-    // Only where there is somewhere to go: with every service switched off a
-    // pick not in the library stays plain text rather than a dead button.
-    if (full && finder && finder.canFind(pick)) {
-      for (const el of [art, meta]) {
-        el.classList.add("pick-open");
-        el.setAttribute("role", "button");
-        el.tabIndex = 0;
-        el.addEventListener("click", () => openPick(pick));
-        el.addEventListener("keydown", (e) => {
-          if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openPick(pick); }
-        });
-      }
-    }
-
-    if (full) {
-      const actions = document.createElement("div");
-      actions.className = "pick-actions";
-
-      // Three states, and which one a pick is in is entirely about whether Roon
-      // has it yet:
-      //
-      //   PLAY     — Roon has imported it, so it has an offset and every
-      //              ordinary play route works. This is where the picks should
-      //              be by morning when adding automatically is on.
-      //   WAITING  — favourited on the service but not imported yet. Roon
-      //              decides when, so there is nothing to press.
-      //   ADD      — not in the streaming library. Where every pick sits when
-      //              automatic adding is off.
-      const primary = pickPrimaryButton(pick, pick.album, pick.artist, smartPickAddLabel(false));
-      if (primary) actions.appendChild(primary);
-
-      // Listen later (v1.8.67): the other place a pick can go — put aside
-      // without touching the streaming library. Two-way, unlike Add: taking
-      // a pick back off the list costs nothing and changes nothing elsewhere.
-      actions.appendChild(smartPickLaterButton(pick));
-
-      const nope = document.createElement("button");
-      nope.type = "button";
-      nope.className = "pick-block";
-      nope.textContent = "Not for me";
-      nope.addEventListener("click", () => blockSmartPick(pick, card));
-      actions.appendChild(nope);
-      card.appendChild(actions);
-    } else {
-      // On Home the whole tile opens the full screen, where the reason and the
-      // actions live. A tile that did nothing on tap would read as broken.
-      card.setAttribute("role", "button");
-      card.tabIndex = 0;
-      // A pick Roon already has behaves like any other album tile; one it does
-      // not opens on the default streaming service (v1.8.77). Only with no
-      // service to go to does it fall back to the Smart Picks screen.
-      const open = () => { if (!openPick(pick)) showSmartPicks(); };
-      card.addEventListener("click", open);
-      card.addEventListener("keydown", (e) => {
-        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); }
-      });
-    }
-    return card;
-  }
-
-  function renderHomePicks(picks) {
-    if (!homePicks) return false;
-    const sec = homePicks.closest(".home-section");
-    if (!picks || !picks.length) {
-      // Nothing built yet. Hide the section rather than show an empty row —
-      // the first build runs in the background and may take a minute.
-      if (sec) sec.classList.add("hidden");
-      return false;
-    }
-    if (sec) sec.classList.toggle("hidden", !homeRowOn("picks"));   // never un-hide a row the layout switched off
-    // Keyed on everything the card shows, so a pick that changed (added to a
-    // service, now in the library) is rebuilt and the rest are kept.
-    paintRow(homePicks, picks.map(p => ({ key: "pick:" + JSON.stringify(p), build: () => smartPickCard(p, false) })));
-    return true;
-  }
+  function renderHomePicks(picks) { return homePicks ? pickCardsNow().homeRow(homePicks, picks) : false; }
 
   async function loadHomeSmartPicks(isCurrent) {
     if (!homePicks) return false;
@@ -1610,6 +1392,7 @@
       const r = await fetch("/api/smart-picks");
       if (!isCurrent() || !r.ok) return false;   // 503 while pairing / 500 — asked again on the next visit or change
       const j = await r.json();
+      await pickCardReady;
       if (!isCurrent()) return false;
       const picks = (j && j.picks) || [];
       if (picks.length) {
@@ -1666,6 +1449,7 @@
     } catch (e) {
       j = null;
     }
+    await pickCardReady;
     if (!smartPicksOnScreen() || mySeq !== smartPicksSeq) return;   // user moved on
     // A re-read that fails leaves the screen as it is; the next change retries.
     if (live && (!j || j.error)) return;
@@ -1700,7 +1484,7 @@
     // the node, survives a re-read.
     const m = document.querySelector("main");
     const top = m ? m.scrollTop : 0;
-    paintRow(wrap, picks.map(p => ({ key: "pick:" + JSON.stringify(p), build: () => smartPickCard(p, true) })));
+    paintRow(wrap, picks.map(p => ({ key: "pick:" + JSON.stringify(p), build: () => pickCardsNow().card(p, true) })));
     if (live && m && m.scrollTop !== top) m.scrollTop = top;
   }
   onLive(() => {
@@ -5452,16 +5236,12 @@
     // Order and enablement first: painting into the default order and then
     // reordering is a visible flash on every cold open.
     applyHomeLayout();
-    // The random rows' DRAW comes back with them — their seeds and when they
-    // were drawn — so within the TTL the re-read asks for the same albums and a
-    // reopen changes only facts that moved; after it, showHome draws again. The
-    // OLDER of the two times, so a stale sibling cannot ride a fresh one. A copy
-    // saved before v1.8.65 has no seeds, and its rows are simply drawn afresh.
-    if (typeof c.unplayedSeed === "number" && typeof c.randomSeed === "number" &&
-        typeof c.unplayedAt === "number" && typeof c.randomAt === "number") {
+    // The Not played row's DRAW comes back with it — its seed and when it was drawn — so within the TTL the re-read
+    // asks for the same albums and a reopen changes only facts that moved; after it, showHome draws again. Random
+    // albums keeps its own (public/random-draw.js); its saved tiles are painted only if they are that draw's.
+    if (typeof c.unplayedSeed === "number" && typeof c.unplayedAt === "number") {
       homeSeeds.unplayed = c.unplayedSeed;
-      homeSeeds.random = c.randomSeed;
-      homeRowsRolledAt = Math.min(c.unplayedAt, c.randomAt);
+      homeRowsRolledAt = c.unplayedAt;
     }
     rerollHomeRandomRowsIfDue();
     let painted = false;
@@ -5476,7 +5256,7 @@
       renderHomeUnplayed(c.unplayed.albums);
       painted = rowHasContent(homeUnplayed) || painted;
     }
-    if (c.random   && homeRandom)   { renderHomeRandom(c.random);                              painted = rowHasContent(homeRandom)   || painted; }
+    if (c.random   && homeRandom && c.randomSeed === randomDraw.seed()) { renderHomeRandom(c.random);                              painted = rowHasContent(homeRandom)   || painted; }
     // Only when it was cached in the order that is current NOW. For this row a
     // copy in another order is not "slightly old", it is the WRONG ORDER, and
     // painting it would flash the previous sort on every cold open. A copy
@@ -5544,20 +5324,6 @@
     banner.textContent = msg;
     banner.classList.toggle("error", !!isError);
     banner.classList.remove("hidden");
-  }
-
-  // ----- Scan progress bar -----
-  function updateScanBar(progress) {
-    const bar  = document.getElementById("scan-progress-bar");
-    const fill = document.getElementById("scan-progress-fill");
-    if (!bar || !fill) return;
-    if (progress === null || progress === undefined) {
-      bar.classList.add("hidden");
-      fill.style.width = "0%";
-    } else {
-      bar.classList.remove("hidden");
-      fill.style.width = Math.round((progress || 0) * 100) + "%";
-    }
   }
 
   // ----- Skeletons -----
@@ -5996,8 +5762,9 @@
     }
   }
 
-  // The random wall's DRAW (v1.8.65). Every loadRandom() is a new one — that is
-  // what Refresh, a new filter and a resize all mean — and while it is on screen
+  // The random wall's DRAW (v1.8.65). The whole library's is the one daily draw Home's row shows (random-draw.js):
+  // only Refresh (redrawRandom) or midnight draws it anew. Under a decade every loadRandom() is a new one — Refresh,
+  // a new filter and a resize all mean that there — and while it is on screen
   // it is re-read with the same seed when the library moves, so the same albums
   // stay put with current facts. Only the draws made from the snapshot take a
   // seed (the whole library, or a decade). A genre or tag wall is drawn by Roon
@@ -6041,7 +5808,8 @@
       albumCount = computeAlbumCount();
       renderSkeletons(albumCount);
       markRandomDraw();
-      randomWallSeed = newHomeSeed();
+      randomDraw.rollIfDue();
+      randomWallSeed = activeFilter ? newHomeSeed() : randomDraw.seed();
     }
     // A draw is abandoned when a newer draw starts. A re-read also when a newer
     // re-read starts or anything else takes the grid — and it never counts as
@@ -6095,6 +5863,13 @@
       if (!live && seq === randomWallSeq) refreshBtn.disabled = false;
     }
   }
+  /** Refresh: the whole library's draw drawn anew (Home's row follows it), or a filter's wall drawn again. */
+  function redrawRandom() { if (!activeFilter) randomDraw.roll(); loadRandom(); }
+  // Midnight with the page open: the new day's draw, where it shows.
+  randomDraw.armMidnight(() => {
+    if (homeOnScreen()) refreshHomeRows();
+    else if (randomWallOnScreen() && !activeFilter) { randomWallSeed = randomDraw.seed(); loadRandom({ live: true }); }
+  });
   onLive(() => {
     if (!randomWallOnScreen() || !randomWallSeeded() || randomWallStamp === liveStamp(["library"])) return;
     liveWhenIdle("random-wall", () => {
@@ -6106,6 +5881,7 @@
   async function loadZones() {
     try {
       const r = await fetch("/api/zones");
+      if (!r.ok) return false;   // the list as it was, rather than none (2.0.9-t20)
       const j = await r.json();
       zones = j.zones || [];
       const prev = localStorage.getItem("rra-zone");
@@ -6124,9 +5900,13 @@
       }
       selectedZoneId = (prev && zones.some(z => z.zone_id === prev)) ? prev : zones[0].zone_id;
       zoneSel.value = selectedZoneId;
-    } catch (e) { /* status banner handles */ }
+    } catch (e) { return false; /* status banner handles */ }
+    return true;
   }
-  zoneSel.addEventListener("change", async () => {
+  window.__rouenLoadZones = loadZones;   // phone-local.js reads the zones again in place (2.0.9-t20)
+  zoneSel.addEventListener("change", async (e) => {
+    // phone-local.js's re-read, a change marked quiet: not a choice; loadZones has set selectedZoneId already.
+    if (e instanceof CustomEvent && e.detail && e.detail.quiet) return;
     const newZoneId  = zoneSel.value;
     const prevZoneId = selectedZoneId;
 
@@ -6136,132 +5916,14 @@
     selectedZoneId = newZoneId;
     localStorage.setItem("rra-zone", selectedZoneId);
 
-    if (!prevZoneId || !newZoneId || prevZoneId === newZoneId) return;
-
-    let playing = false;
-    try {
-      const r = await fetch(`/api/album/now-playing?zone=${encodeURIComponent(prevZoneId)}`, { cache: "no-store" });
-      if (r.ok) {
-        const j = await r.json();
-        playing = !!(j && j.album && j.album.title);
-      }
-    } catch (e) { /* treat as nothing playing */ }
-    if (!playing) return;
-
-    const nameOf = (id, fb) => (zones.find(z => z.zone_id === id) || {}).display_name || fb;
-    const move = await confirmDialog(
-      `Move what's playing in ${nameOf(prevZoneId, "the other zone")} to ${nameOf(newZoneId, "this zone")}?`
-    );
-    if (!move) return;
-
-    try {
-      const r = await fetch("/api/transfer-zone", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ from_zone: prevZoneId, to_zone: newZoneId })
-      });
-      if (!r.ok) {
-        const j = await r.json().catch(() => ({}));
-        const msg = (j.error || "").toString();
-        if (msg && !/no.*(queue|playing|track)/i.test(msg)) console.warn("[zone transfer]", msg);
-      }
-      loadZones();
-    } catch (e) {
-      console.warn("[zone transfer] network error", e);
-    }
+    // Bringing the music along, if the zone left is playing: zone-move.js (dev/design/queue-transfer.md §1).
+    window.RouenZoneMove.offer({ from: prevZoneId, to: newZoneId, zones, confirm: confirmDialog, toast: showToast,
+      done: loadZones });
   });
 
-  // ----- Device picker (now-playing screen) -----
-  // Replaces the old share button. Lists available zones and switches the
-  // active zone by driving the existing topbar selector, so playback, the
-  // mini-transport, and the now-playing screen all stay in sync.
-  const npDeviceBtn     = document.getElementById("np-device");
-  const npDevicePopover = document.getElementById("np-device-popover");
-  const npDeviceList    = document.getElementById("np-device-list");
-
-  async function renderDeviceList() {
-    if (!npDeviceList) return;
-    let list = zones;
-    try {
-      const r = await fetch("/api/zones", { cache: "no-store" });
-      if (r.ok) { const j = await r.json(); if (Array.isArray(j.zones)) { zones = j.zones; list = j.zones; } }
-    } catch (e) { /* fall back to cached zones */ }
-
-    npDeviceList.innerHTML = "";
-    if (!list.length) {
-      const empty = document.createElement("div");
-      empty.className = "np-device-empty";
-      empty.textContent = "No zones available";
-      npDeviceList.appendChild(empty);
-      return;
-    }
-    for (const z of list) {
-      const item = document.createElement("button");
-      item.type = "button";
-      item.className = "np-device-item" + (z.zone_id === selectedZoneId ? " is-current" : "");
-      item.dataset.zone = z.zone_id;
-      fillZoneRow(item, z);
-      item.addEventListener("click", (e) => {
-        e.stopPropagation();
-        npDevicePopover.classList.add("hidden");
-        npDeviceBtn.setAttribute("aria-expanded", "false");
-        if (z.zone_id === selectedZoneId) return;
-        zoneSel.value = z.zone_id;
-        zoneSel.dispatchEvent(new Event("change"));   // reuse the existing switch flow
-        if (typeof window.__refreshTransport === "function") window.__refreshTransport();
-      });
-      npDeviceList.appendChild(item);
-    }
-  }
-
-  if (npDeviceBtn && npDevicePopover) {
-    npDeviceBtn.addEventListener("click", async (e) => {
-      e.stopPropagation();
-      const vp = document.getElementById("np-vol-popover");
-      const vb = document.getElementById("np-volbtn");
-      if (vp) vp.classList.add("hidden");
-      if (vb) vb.setAttribute("aria-expanded", "false");
-      const willShow = npDevicePopover.classList.contains("hidden");
-      if (willShow) await renderDeviceList();
-      npDevicePopover.classList.toggle("hidden", !willShow);
-      npDeviceBtn.setAttribute("aria-expanded", String(willShow));
-    });
-  }
-
-  const npGroupOpen = document.getElementById("np-group-open");
-  if (npGroupOpen) {
-    npGroupOpen.addEventListener("click", (e) => {
-      e.stopPropagation();
-      if (npDevicePopover) npDevicePopover.classList.add("hidden");
-      if (npDeviceBtn) npDeviceBtn.setAttribute("aria-expanded", "false");
-      openGroupSheet();
-    });
-  }
-
-  const npPowerOpen = document.getElementById("np-power-open");
-  if (npPowerOpen) {
-    npPowerOpen.addEventListener("click", (e) => {
-      e.stopPropagation();
-      if (npDevicePopover) npDevicePopover.classList.add("hidden");
-      if (npDeviceBtn) npDeviceBtn.setAttribute("aria-expanded", "false");
-      openDevicePowerSheet();
-    });
-  }
-
-  // Roon's all-zone actions, in the sheet that is already about which zones.
-  // Looked up at click time rather than at wiring time: the side menu's
-  // closure defines __allZoneActions, and the two run in either order.
-  for (const act of ["pause-all", "mute-all", "unmute-all"]) {
-    const btn = document.getElementById("np-" + act);
-    if (!btn) continue;
-    btn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      if (npDevicePopover) npDevicePopover.classList.add("hidden");
-      if (npDeviceBtn) npDeviceBtn.setAttribute("aria-expanded", "false");
-      const fn = window.__allZoneActions && window.__allZoneActions[act];
-      if (fn) fn();
-    });
-  }
+  // ----- Device picker (now-playing screen): public/np-device.js (moved out of here unchanged, 2.0.9-t20) -----
+  window.RouenNpDevice.create({ zones: () => zones, setZones: (z) => { zones = z; }, selected: () => selectedZoneId,
+    select: zoneSel, fillRow: fillZoneRow, openGroup: openGroupSheet, openPower: openDevicePowerSheet });
 
   // ----- Modal -----
   let currentSource = "random";
@@ -6271,23 +5933,8 @@
   // the blur always matches the art shown. Same URL as #modal-img, so the
   // browser serves it from cache (no second fetch). Pass null to hide.
   const modalAmbient = document.getElementById("modal-ambient");
-  function setModalAmbient(url) {
-    if (!modalAmbient) return;
-    if (url) {
-      // The glow is blurred anyway, so feed it a TINY cover (96px) instead of
-      // the 800px big art: Safari otherwise keeps a full-size blurred layer
-      // composited behind the scrolling modal body. Upscaling the small image
-      // does most of the smoothing (the CSS blur radius is tuned to match).
-      // Only /api/image URLs carry a size param; anything else passes through.
-      modalAmbient.src = url.includes("/api/image/")
-        ? url.replace(/([?&])size=\d+/, "$1size=96")
-        : url;
-      modalAmbient.classList.remove("hidden");
-    } else {
-      modalAmbient.removeAttribute("src");
-      modalAmbient.classList.add("hidden");
-    }
-  }
+  // The glow behind the album view (public/album-cover.js, 2.0.9-t11).
+  function setModalAmbient(url) { window.RouenAlbumCover.ambient(modalAmbient, url); }
   // The transport poll (separate closure) re-points the big art when the
   // playing track changes album; it uses this bridge to keep the Queue tab's
   // ambient glow on the same album.
@@ -6478,16 +6125,11 @@
     document.getElementById("album-bio-text").dataset.clipped = "true";
     setModalQuality(album);   // tile data may already carry it
     // A suggestion's own picture (2.0.6-t14) until Roon's arrives with the album (fetchAlbumDetail).
+    // Hidden until it has loaded, so the album opened before never shows under this one's title (album-cover.js, 2.0.9-t11).
     const cover = album.image_key ? `/api/image/${encodeURIComponent(album.image_key)}?size=800` : album.image_url || null;
-    if (cover) {
-      modalImg.src = cover;
-      modalImg.style.display = "";
-      setModalAmbient(modalImg.src);
-    } else {
-      modalImg.removeAttribute("src");
-      modalImg.style.display = "none";
-      setModalAmbient(null);
-    }
+    window.RouenAlbumCover.show(modalImg, cover);
+    modalImg.style.display = cover ? "" : "none";
+    setModalAmbient(cover);
     modal.classList.remove("hidden");
     document.body.style.overflow = "hidden";
     paintAlbumSteps();
@@ -6585,8 +6227,9 @@
       if (j.album.title)    modalTitle.textContent = j.album.title;
       if (j.album.subtitle) setModalArtist(j.album.subtitle);
       if (j.album.image_key) {
-        modalImg.src = `/api/image/${encodeURIComponent(j.album.image_key)}?size=800`;
-        setModalAmbient(modalImg.src);
+        const cover = `/api/image/${encodeURIComponent(j.album.image_key)}?size=800`;
+        window.RouenAlbumCover.show(modalImg, cover);
+        setModalAmbient(cover);
       }
     }
     const wrap = document.querySelector(".track-list-wrap");
@@ -6816,94 +6459,13 @@
     paint();
   }
 
-  // Send the selection, in the order it was picked.
-  async function runHistoryMulti(kind, rows) {
-    if (!historySelected.length) return;
-    const picks = historySelected.map(i => rows[i]).filter(Boolean);
-    const verb = kind === "queue" ? "Add" : "Play";
-    const what = picks.length === 1 ? `"${picks[0].track}"` : `${picks.length} tracks`;
-    if (!await confirmDialog(
-      `${verb} ${what} ${kind === "queue" ? "to the end of the queue" : "next"}?`)) return;
-
-    for (const b of document.querySelectorAll(".q-hist-act")) b.disabled = true;
-    showToast(`Adding ${picks.length} track${picks.length === 1 ? "" : "s"}…`,
-              null, TOAST_REPORT_MS);
-    try {
-      const r = await fetch("/api/queue/history-multi", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          zone_or_output_id: queueZoneId(),
-          kind,
-          // Selection order. The server decides what order to SEND them in so
-          // they land this way round — see playNextSendOrder.
-          tracks: picks.map(h => ({ track: h.track, artist: h.artist, album: h.album })),
-        }),
-      });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) {
-        showToast(j.error || `Couldn't add those: HTTP ${r.status}`, "error", TOAST_REPORT_MS);
-        return;
-      }
-      // Every part of a partial result is worth saying: which went, which the
-      // library could not find, which Roon refused.
-      let msg = `${kind === "queue" ? "Queued" : "Playing"} ${j.queued} track${j.queued === 1 ? "" : "s"}`;
-      // Name them. "1 not in your library" leaves the user to work out WHICH of
-      // their picks it meant, and the answer decides whether it is a real
-      // absence or something to report.
-      const named = (list, what) => {
-        if (!list || !list.length) return "";
-        const shown = list.slice(0, 3).map(t => `“${t}”`).join(", ");
-        return `, ${shown}${list.length > 3 ? ` and ${list.length - 3} more` : ""} ${what}`;
-      };
-      const missed = (j.unresolved || []).length;
-      const failed = (j.failed || []).length;
-      msg += named(j.unresolved, "not in your library");
-      msg += named(j.failed, "refused by Roon");
-      showToast(msg, (missed || failed) ? "error" : null, TOAST_REPORT_MS);
-      historySelectMode = false;
-      historySelected = [];
-      // Now, not when the reload lands: the send has finished and the controls
-      // have to say so immediately, or they sit there lit over nothing.
-      repaintHistory();
-      setTimeout(loadQueue, 600);
-    } catch (e) {
-      showToast("Couldn't reach the extension", "error");
-    } finally {
-      for (const b of document.querySelectorAll(".q-hist-act")) b.disabled = false;
-    }
-  }
-
-  // Add a played track back, after the current one.
-  async function playHistoryNext(h) {
-    const name = h.track || "this track";
-    if (!await confirmDialog(`Play "${name}" next?`)) return;
-    try {
-      const r = await fetch("/api/queue/play-history-next", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          // Re-read at tap time, exactly as the live rows do: these rows belong
-          // to whichever zone the screen is showing now.
-          zone_or_output_id: queueZoneId(),
-          track: h.track, artist: h.artist, album: h.album
-        })
-      });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) {
-        // "Not in your library" is an outcome, not a fault — a stream, or an
-        // album since removed. Saying which stops it reading as a bug.
-        showToast(j.unresolved
-          ? `Can't play "${name}" again — it isn't in your library`
-          : "Couldn't play that: " + (j.error || `HTTP ${r.status}`), "error");
-        return;
-      }
-      showToast(`Playing "${j.track || name}" next`);
-      setTimeout(loadQueue, 600);
-    } catch (e) {
-      showToast("Couldn't reach the extension", "error");
-    }
-  }
+  // The sends (queue-history-send.js, moved out in 2.0.9-t16): the selection, in the order it was picked; or one row.
+  let historySender = null;
+  const historySend = () => historySender || (historySender = window.RouenQueueHistorySend.create({ zoneId: queueZoneId,
+    confirm: confirmDialog, toast: showToast, reportMs: TOAST_REPORT_MS, reload: () => loadQueue(),
+    done: () => { historySelectMode = false; historySelected = []; repaintHistory(); } }));
+  function runHistoryMulti(kind, rows) { return historySend().many(kind, historySelected.map(i => rows[i]).filter(Boolean)); }
+  function playHistoryNext(h) { return historySend().one(h); }
 
   // Orphans a queue read that a newer one has overtaken. Without it two reads
   // in flight at once (a zone change as the tab opens) each cleared the list
@@ -6932,6 +6494,7 @@
       // empty selection shows an action bar over rows nobody has picked yet.
       historySelectMode = false;
       historySelected = [];
+      if (qSel()) qSel().reset();
       empty.classList.add("hidden");
     }
     try {
@@ -6948,7 +6511,7 @@
       // A re-read rebuilds the rows, and a selection points at rows. It only
       // STARTS outside one (liveBusy), but "Select" can be tapped while it is in
       // the air — then it waits for the selection to end rather than wiping it.
-      if (silent && historySelectMode) { window.__queueMoved(); return; }
+      if (silent && (historySelectMode || (qSel() && qSel().selecting()))) { window.__queueMoved(); return; }
       historySelectMode = false;
       historySelected = [];
       // Built off-screen when it replaces a list the user is looking at, and
@@ -6973,6 +6536,7 @@
       // Above the "Now playing" divider, because that is where it happened.
       renderQueueHistory(out, history);
 
+      const toCome = [];
       for (let i = 0; i < items.length; i++) {
         const it = items[i];
         if (i === 0) {
@@ -7002,7 +6566,9 @@
         li.appendChild(art); li.appendChild(tx); li.appendChild(len);
 
         if (i !== 0) {
+          toCome.push({ li, item: it });
           li.addEventListener("click", async () => {
+            if (qSel() && qSel().selecting()) return;   // a tap picks the row instead (queue-select.js)
             const trackName = it.title || "this track";
             // confirmDialog, not window.confirm: a native confirm can be left
             // open when the app is backgrounded and then resolves on reopen,
@@ -7045,6 +6611,7 @@
 
         out.appendChild(li);
       }
+      if (qSel()) qSel().mount(out, toCome);
       if (silent) {
         const body = modal ? modal.querySelector(".modal-body") : null;
         const top = body ? body.scrollTop : 0;
@@ -7061,6 +6628,12 @@
   // Called by the now-playing poll when the zone says its queue has moved.
   function queueTabOpen() {
     return !!(modal && !modal.classList.contains("hidden") && modal.classList.contains("tab-queue"));
+  }
+  function qSel() {
+    if (!queueSelect && window.RouenQueueSelect) {
+      queueSelect = window.RouenQueueSelect.create({ zoneId: queueZoneId, isOpen: queueTabOpen, reload: () => loadQueue({ silent: true }) });
+    }
+    return queueSelect;
   }
   window.__queueMoved = () => {
     if (!queueTabOpen()) return;
@@ -7505,9 +7078,10 @@
     // An album opened by its name alone (a suggestion, streaming.js find, 2.0.6-t14): Roon's cover, once Roon has named it.
     if (!album.image_key && j.album && j.album.image_key) {
       album.image_key = j.album.image_key;
-      modalImg.src = `/api/image/${encodeURIComponent(album.image_key)}?size=800`;
+      const cover = `/api/image/${encodeURIComponent(album.image_key)}?size=800`;
+      window.RouenAlbumCover.show(modalImg, cover);
       modalImg.style.display = "";
-      setModalAmbient(modalImg.src);
+      setModalAmbient(cover);
     }
 
     // Only accept server title if it matches what we expected — guards against
@@ -8162,7 +7736,7 @@
     let abort         = null;  // in-flight fetch controller
     let debounceTimer = null;
     let retryTimer    = null;
-    let extTimer      = null;  // delayed external (Pitchfork) search
+    let extTimer      = null;  // delayed external (streaming, Pitchfork) search
     let active        = false; // currently showing search results?
 
     function setStatus(msg) { statusEl.textContent = msg || ""; }
@@ -8302,11 +7876,11 @@
       }
     }
 
-    // ---- Global search: external source (Pitchfork) ----
-    // Best-effort and additive: its section is appended below the library
-    // results when it arrives; any failure just means the section doesn't
+    // ---- Global search: external sources (streaming services through Roon, Pitchfork) ----
+    // Best-effort and additive: their sections are appended below the library
+    // results when they arrive; any failure just means a section doesn't
     // appear. (Rouen's own Qobuz and TIDAL sections went in v1.9.72-t77 with
-    // its own service browsers.) External sections live in ONE wrapper
+    // its own service browsers; 2.0.9 finds them through Roon.) External sections live in ONE wrapper
     // (display:contents, so the grid lays out its children directly) —
     // run(q)'s innerHTML resets would otherwise destroy already-rendered
     // externals; extReappend re-attaches the wrapper.
@@ -8328,7 +7902,8 @@
         if (mySeq !== seq) return;
         const wrap = document.createElement("div");
         wrap.className = "ext-search-wrap";
-        if (!extPitchforkSection(wrap, j.pitchfork)) return;
+        // Your streaming services' albums and Pitchfork's reviews: public/search-external.js (moved out in 2.0.9).
+        if (!window.RouenSearchExternal || !window.RouenSearchExternal.sections(wrap, j, stopSearch)) return;
         extWrap = wrap;
         extWrapSeq = mySeq;
         // Externals may arrive while a "No matches for X" banner shows —
@@ -8337,55 +7912,6 @@
         if (extAllowBannerClear) setBanner(null);
         grid.appendChild(wrap);
       } catch (e) { /* best-effort — external sections just don't appear */ }
-    }
-
-    function extHeader(frag, label) {
-      const hdr = document.createElement("div");
-      hdr.className = "search-section-header";
-      hdr.textContent = label;
-      frag.appendChild(hdr);
-    }
-
-    function extRow(cover, title, sub, onClick) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "ext-search-row";
-      const img = document.createElement("img");
-      img.className = "ext-search-art"; img.loading = "lazy"; img.alt = "";
-      if (cover) {
-        img.src = cover;
-        // Dead cover URL → blank placeholder box, not the broken-image glyph.
-        img.addEventListener("error", () => { img.removeAttribute("src"); img.style.visibility = "hidden"; });
-      } else {
-        img.style.visibility = "hidden";
-      }
-      const tx = document.createElement("div"); tx.className = "ext-search-meta";
-      const t  = document.createElement("div"); t.className = "ext-search-title"; t.textContent = title;
-      const s  = document.createElement("div"); s.className = "ext-search-sub";   s.textContent = sub || "";
-      tx.appendChild(t); tx.appendChild(s);
-      btn.appendChild(img); btn.appendChild(tx);
-      btn.addEventListener("click", onClick);
-      return btn;
-    }
-
-    // Pitchfork section: tapping a review deep-links to its detail view.
-    function extPitchforkSection(frag, items) {
-      if (!items || !items.length) return 0;
-      extHeader(frag, "Pitchfork reviews");
-      for (const it of items) {
-        const row = extRow(it.cover, it.album, it.artist, () => {
-          stopSearch();
-          if (window.__openPitchforkReview) window.__openPitchforkReview(it);
-        });
-        if (it.score != null) {
-          const sc = document.createElement("span");
-          sc.className = "ext-search-score" + (it.isBestNewMusic ? " is-bnm" : "");
-          sc.textContent = Number(it.score).toFixed(1);
-          row.appendChild(sc);
-        }
-        frag.appendChild(row);
-      }
-      return items.length;
     }
 
     function onInput() {
@@ -8490,7 +8016,7 @@
   })();
 
   // ----- Boot -----
-  refreshBtn.addEventListener("click", loadRandom);
+  refreshBtn.addEventListener("click", () => redrawRandom());
 
   // ----- Filter sheet (All / Genre / Tag) -----
   (() => {
@@ -8769,7 +8295,7 @@
       closeLabelLogoSheet();
       exitLabelSelectMode();
       exitAlbumSelectMode();
-      updateScanBar(null);
+      if (window.__labelsStatus) window.__labelsStatus.hide();   // public/labels-status.js
       if (labelUnmergeSheet) labelUnmergeSheet.classList.add("hidden");
     }
     window.__exitLabels       = exitLabels;
@@ -8965,6 +8491,8 @@
       setBanner(null);
       setCountText("Labels");
       if (!isRepoll) { renderSkeletons(computeAlbumCount()); _lastLabelCount = -1; }
+      // The scan said plainly at the head of the list (public/labels-status.js, labels.md §5).
+      if (!isRepoll && window.__labelsStatus) window.__labelsStatus.show(grid, () => mode === "list" && labelsActive);
       try {
         const r = await fetch("/api/filters/labels").finally(() => { if (seq === labelsListSeq) labelsFirstLoad = false; });
         const j = await r.json();
@@ -8972,16 +8500,10 @@
         if (!r.ok) throw new Error(j.error || ("HTTP " + r.status));
         const minAlbums = labelMin();
         const labels = (j.labels || []).filter(lb => (lb.albumCount || 1) >= minAlbums);
-        const pct = Math.round((j.progress || 0) * 100);
         if (!labels.length) {
           if (!isRepoll) grid.innerHTML = "";
           if (j.scanning) {
-            const msg = pct > 0
-              ? "Scanning for record labels… " + pct + "% complete."
-              : "Building library index…";
-            setBanner(msg, false);
-            updateScanBar(j.scanning ? (j.progress || 0) : null);
-            // Re-poll every 4 s while the scan is running
+            // The scan's own card says how far it has come (public/labels-status.js). Re-poll every 4 s while it runs
             setTimeout(() => { if (mode === "list") showLabelsList(true); }, 4000);
           } else {
             setBanner("No labels found yet — the background scan looks up labels via iTunes and MusicBrainz. This can take a few minutes for large libraries.", false);
@@ -9006,7 +8528,6 @@
           return;
         }
         setCountText("Labels");
-        updateScanBar(j.scanning ? (j.progress || 0) : null);
         // Only re-render tiles on first load or when the scan finishes.
         // During an active scan, just update the count text so the grid stays
         // stable — no flash every 5 s as new labels trickle in.
@@ -9515,6 +9036,7 @@
     for (const r of HOME_ROWS) out[r.id] = r.title;
     return out;
   };
+  window.__homeTodayChanged = () => runHomeRow("today", loadHomeToday);
   window.__applyHomeLayout = (rows) => {
     if (Array.isArray(rows) && rows.length) homeLayout = rows;
     applyHomeLayout();
@@ -11046,8 +10568,8 @@
 /* v1.7.88. The top bar overlays the scroller now, so album art passes under
    it and shows through the veil. The cost of taking it out of the flow is that
    <main> has to reserve its height itself, and that height is not a constant:
-   it grows with the status-bar inset, with the scan-progress strip appearing,
-   and with the search row opening.
+   it grows with the status-bar inset and with the search row opening (the
+   scan-progress strip it also grew with went in 2.0.9-t27).
    So it is MEASURED rather than guessed. style.css carries a fallback for the
    frame before this runs (and for no-JS); this replaces it with the real
    number and keeps it current. .filter-bar sticks to the same variable, which
@@ -11135,385 +10657,6 @@ function toastBottomAbovePill() {
 // The ⓘ beside a setting (its note as a toast): public/settings-info.js, moved out in v2.0.3-t12.
 document.body.appendChild(Object.assign(document.createElement("script"), { src: "settings-info.js", async: false }));
 
-/* ------------------------------------------------------------------ */
-/*  Share card overlay                                                 */
-/* ------------------------------------------------------------------ */
-(() => {
-  const overlay   = document.getElementById("share-overlay");
-  const frame     = document.getElementById("share-frame");
-  const actions   = document.getElementById("share-actions");
-  const linksEl   = document.getElementById("share-links");
-  const similarEl = document.getElementById("share-similar");
-  const similarLs = document.getElementById("share-similar-list");
-  const hintEl    = document.getElementById("share-hint");
-  const errEl     = document.getElementById("share-err");
-  const modalBtn  = document.getElementById("modal-share-btn");
-
-  function close() {
-    // Anything still in flight for the record that was on screen is no longer
-    // wanted: without this a card or a suggestions row can arrive after the
-    // sheet has been shut and paint into it.
-    shareSeq++;
-    RouenShareMake.finish(liveTiming, "closed");
-    overlay.classList.add("hidden");
-    frame.innerHTML =
-      `<div class="share-placeholder"><div class="share-spinner"></div><div>Generating card…</div></div>`;
-    actions.innerHTML = "";
-    if (linksEl) { linksEl.innerHTML = ""; linksEl.classList.add("hidden"); }
-    if (similarEl && similarLs) { similarLs.innerHTML = ""; similarEl.classList.add("hidden"); }
-    lastActs = [];
-    hintEl.textContent = "";
-    errEl.textContent  = "";
-  }
-  overlay.addEventListener("click", (e) => {
-    if (e.target.closest && e.target.closest("[data-share-close]")) close();
-  });
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !overlay.classList.contains("hidden")) close();
-  });
-
-  // What the card shows, its cover and its logo, the font it waits for and its timings: public/share-card-make.js
-  // (v2.0.3-t5). The card being made now, so a shut sheet or another album's card ends its timings.
-  const { cardFields, coverUrlOf, prewarmCover, LOGO_URL } = RouenShareMake;
-  let liveTiming = null;
-  // Draw the card and put it on screen — as an object URL, with no base64
-  // copy of a large PNG to build first. Only while this open is current.
-  let cardUrl = null;
-  async function paintCard(f, coverUrl, title, artist, seq, timing) {
-    const blob = await ShareCard.render({
-      // The Rouen tile in the card's bottom-right corner (v1.8.82).
-      coverUrl, wordmarkUrl: null, logoUrl: LOGO_URL, title, artist,
-      releaseRaw: f.releaseRaw, review: f.reviewText,
-      reviewSource: f.reviewSource, score: f.score, bestNewMusic: f.bestNew
-    }, timing);
-    if (seq !== shareSeq) return;
-    if (cardUrl) URL.revokeObjectURL(cardUrl);
-    cardUrl = URL.createObjectURL(blob);
-    frame.innerHTML = "";
-    const img = document.createElement("img");
-    img.src = cardUrl; img.alt = "Share card";
-    frame.appendChild(img);
-    window.RouenShareActions.build({ actions, hintEl, errEl }, blob, title, artist);
-  }
-
-  /*
-   * The pill's room under the sheet (v1.8.82, Mandarin v0.7.9), only while
-   * the pill is on screen: it floats over the overlay, so the panel is centred
-   * above it. On Now playing it is hidden, and the sheet takes the full
-   * height. A desktop's card can be MOVED (v1.8.81): one dragged into the top
-   * half of the screen is not under the sheet's foot, and measuring "the room
-   * above it" there would squash the sheet to nothing, so it takes none.
-   */
-  function fitShareReserve() {
-    const mt = document.getElementById("mini-transport");
-    let reserve = 0;
-    if (mt && !mt.classList.contains("hidden")) {
-      const r = mt.getBoundingClientRect();
-      if (r.height > 0 && r.top < window.innerHeight && r.top >= window.innerHeight / 2) {
-        reserve = Math.max(0, Math.ceil(window.innerHeight - r.top - 20 + 8));
-      }
-    }
-    overlay.style.setProperty("--share-reserve", reserve + "px");
-  }
-  window.addEventListener("resize", () => { if (!overlay.classList.contains("hidden")) fitShareReserve(); });
-
-  // Public entry point — called from album modal share button + mini transport
-  async function open(input) {
-    const title  = input.title  || "";
-    const artist = input.artist || "";
-    if (!title) return;
-
-    /*
-     * WHICH OPEN THIS IS. Stamped here, at the top, and not where each
-     * asynchronous piece is issued — because two opens can finish their awaits
-     * OUT OF ORDER and the later stamp then belongs to the earlier record.
-     *
-     * Found by the test rather than by reading: open, close, open again, and
-     * the suggestions row came back showing acts for the first record under
-     * the second one's card. The stamp used to be taken where the suggestion
-     * fetch was issued (`++similarSeq` at the end of open), so whichever open
-     * got there first owned the newest number — and the first open is not
-     * always the first to get there. ensureFont() alone is enough to reorder
-     * them: it really loads the font once and resolves instantly afterwards.
-     *
-     * Everything this open paints is now gated on still being the current one,
-     * the card included — a superseded open painting its card over the live
-     * one is the same bug wearing a different hat.
-     */
-    const mySeq = ++shareSeq;
-    // Its timings, for the server's log; another album's card still being made is given up on.
-    RouenShareMake.finish(liveTiming, "replaced");
-    const timing = liveTiming = RouenShareMake.begin();
-
-    actions.innerHTML = "";
-    if (linksEl) { linksEl.innerHTML = ""; linksEl.classList.add("hidden"); }
-    if (similarEl && similarLs) { similarLs.innerHTML = ""; similarEl.classList.add("hidden"); }
-    lastActs = [];
-    hintEl.textContent = "";
-    errEl.textContent  = "";
-    frame.innerHTML =
-      `<div class="share-placeholder"><div class="share-spinner"></div><div>Generating card…</div></div>`;
-    overlay.classList.remove("hidden");
-    fitShareReserve();
-
-    try {
-      // THE CARD FIRST, THEN THE SUGGESTIONS (v1.8.82, Mandarin v0.7.6). The
-      // font, the extras and the cover are all asked for at once rather than
-      // one after another, and the cover is the one ALREADY ON SCREEN — the
-      // same address as the album view's and Now playing's picture, so it is
-      // the browser's copy, not a download or a resize on the server. The
-      // three acts (loadSimilar, below) are asked for only once the card is up.
-      const coverUrl = coverUrlOf(input.image_key);
-      prewarmCover(input.image_key);
-      const [, j] = await Promise.all([RouenShareMake.ensureFont(timing), RouenShareMake.extras(title, artist, timing)]);
-      if (mySeq !== shareSeq) return;
-
-      const f = cardFields(j);
-      await paintCard(f, coverUrl, title, artist, mySeq, timing);
-      if (mySeq !== shareSeq) return;
-      RouenShareMake.finish(timing, "drawn");
-      renderLinks(f.links);
-      // The card's own Qobuz chip lands on the download store for exactly the
-      // same reason the suggestions did, so it gets the same upgrade.
-      upgradeQobuzChip(title, artist, mySeq);
-      // AFTER the card, and deliberately not awaited: this costs up to five
-      // Deezer calls and the card must not wait behind it. A generation stamp
-      // rather than a plain flag, because the sheet can be reopened on another
-      // record while this is still out — and three acts for the previous album
-      // under the new one's card is worse than none at all.
-      loadSimilar(artist, mySeq);
-    } catch (e) {
-      if (mySeq !== shareSeq) return;   // a superseded open's failure is not news
-      RouenShareMake.finish(timing, "failed", e);
-      frame.innerHTML = `<div class="share-placeholder">Could not generate the card.</div>`;
-      errEl.textContent = (e && e.message) ? e.message : String(e);
-    }
-  }
-  window.__openShareCard = open;
-  window.__closeShareCard = close;   // a suggestion's album view (streaming.js find) opens under the card
-  // The row builder, published for the Discover screen: one copy of where a suggestion's tap goes.
-  window.__goRow = (/** @type {any[]} */ ...a) => window.RouenShareMake.row(...a);   // share-card-make.js (2.0.6-t14)
-
-  /*
-   * The services and review sites under the card.
-   *
-   * Every url is built server-side by lib/share-links.js and arrives on the
-   * extras response the card already waits for, so there is no second request
-   * and nothing renders twice. The labels are constants from that module —
-   * never anything off the record, which is what keeps one six-line chip from
-   * setting the height of the whole grid.
-   *
-   * rel="noreferrer" as well as noopener: these are search pages on other
-   * people's sites, and there is no reason to tell them which library sent the
-   * visitor.
-   */
-  // Bumped by every open() and by close(), so anything still in flight can ask
-  // whether it is still wanted. See the note at the top of open().
-  let shareSeq = 0;
-
-  /*
-   * THE DEFAULT SERVICE — where a suggestion goes when the record is not in
-   * the library.
-   *
-   * PER DEVICE, IN localStorage, which is the Share Card app's choice and the
-   * right one: the phone and the tablet across the house can reasonably differ,
-   * and a display preference is not worth a server write. Every touch of
-   * storage is guarded — it throws outright in a private window — and the
-   * fallback is the first service that is switched on rather than a hardcoded
-   * name, so a user who has turned Qobuz off is never sent to it.
-   *
-   * SET BY HOLDING A SERVICE CHIP, the gesture the Share Card app uses, and
-   * also from Settings -> Share Card. The gesture is the discoverable one once
-   * you know it; the setting is the discoverable one before that.
-   */
-  const SHARE_PREF_KEY = "musicd-share-service";
-
-  function preferredService(available) {
-    const list = available || [];
-    let stored = null;
-    try { stored = localStorage.getItem(SHARE_PREF_KEY); }
-    catch (e) { /* private browsing — the fallback below stands */ }
-    // A remembered service that is now switched off (or was removed from the
-    // build) must not win: it would send a tap somewhere the user cannot see.
-    if (stored && (!list.length || list.indexOf(stored) > -1)) return stored;
-    return list.length ? list[0] : "qobuz";
-  }
-
-  window.__preferredService = preferredService;
-
-  function setPreferredService(id) {
-    if (!id) return;
-    try { localStorage.setItem(SHARE_PREF_KEY, id); }
-    catch (e) { /* the choice lasts this session, which beats none */ }
-    markPreferredChip();
-    renderLinks(lastLinks);       // the tick moves
-    renderSimilar(lastActs);      // and so does the service a suggestion's search begins from (2.0.6-t12)
-    if (window.__showToast) {
-      const svc = (lastLinks && lastLinks.services || []).find(x => x.id === id);
-      window.__showToast((svc ? svc.name : id) + " is now the default", "ok");
-    }
-  }
-
-  /** Exactly one chip carries the tick, so the old one has to lose it. */
-  function markPreferredChip() {
-    if (!linksEl) return;
-    const chips = linksEl.querySelectorAll("a[data-service]");
-    const ids = Array.prototype.map.call(chips, c => c.dataset.service);
-    const chosen = preferredService(ids);
-    for (const chip of chips) {
-      const mine = chip.dataset.service === chosen;
-      chip.classList.toggle("is-default", mine);
-      chip.setAttribute("aria-pressed", mine ? "true" : "false");
-    }
-  }
-
-  /*
-   * A HOLD, NOT A TAP, AND THE TAP STILL HAS TO WORK.
-   *
-   * There is no long-press event, so it is a timer armed on touchstart and
-   * cancelled by a move or a lift. When it fires, the click that follows on
-   * both platforms has to be swallowed, or choosing a service would also open
-   * it. contextmenu covers the desktop right-click and is what iOS raises when
-   * the callout is suppressed — preventing it is what stops a held chip
-   * showing a link preview instead of choosing.
-   */
-  const HOLD_MS = 500;
-  function holdToPrefer(chip, id) {
-    let timer = null, held = false;
-    const cancel = () => { if (timer) clearTimeout(timer); timer = null; };
-    chip.addEventListener("touchstart", () => {
-      held = false; cancel();
-      timer = setTimeout(() => { held = true; setPreferredService(id); }, HOLD_MS);
-    }, { passive: true });
-    chip.addEventListener("touchmove",   cancel, { passive: true });
-    chip.addEventListener("touchend",    cancel);
-    chip.addEventListener("touchcancel", cancel);
-    chip.addEventListener("click", (e) => {
-      if (!held) return;
-      held = false;
-      e.preventDefault();      // the hold already did something
-    });
-    chip.addEventListener("contextmenu", (e) => {
-      e.preventDefault();
-      setPreferredService(id);
-    });
-  }
-
-  // What is currently on screen, so a change of default can repaint both rows
-  // without asking the server again.
-  let lastLinks = null;
-  let lastActs  = [];
-
-  /*
-   * "If you like this" — three acts, each with one record.
-   *
-   * Never blocks the card and never reports a failure: a suggestion row is the
-   * page's business, and an error message where three names should be is worse
-   * than the row simply not being there.
-   */
-  async function loadSimilar(artist, seq) {
-    if (!similarEl || !similarLs || !artist) return;
-    let acts = [];
-    try {
-      const r = await fetch("/api/similar?artist=" + encodeURIComponent(artist));
-      if (!r.ok) return;
-      const j = await r.json();
-      acts = (j && j.acts) || [];
-    } catch (e) { return; }      // no row, no message
-    if (seq !== shareSeq) return;   // the sheet moved on, or closed
-    lastActs = acts;
-    renderSimilar(acts);
-  }
-
-  /*
-   * The card's Qobuz chip: a Qobuz search link lands on their DOWNLOAD STORE
-   * and never opens the app; only an album id does (lib/qobuz-deeplink.js).
-   * Upgraded after the chip is drawn, never before; a failure leaves the
-   * search link. (The suggestions and Discover's releases were upgraded the
-   * same way until 2.0.6-t12, when they began to open Roon's search inside
-   * Rouen instead of a link.)
-   */
-  async function upgradeQobuzChip(title, artist, seq) {
-    if (!linksEl || !title) return;
-    const svc = (lastLinks && lastLinks.services || []).find(x => x.id === "qobuz");
-    if (!svc || !svc.url || svc.url.indexOf("open.qobuz.com") === 0) return;
-    try {
-      const params = new URLSearchParams({ album: title, artist: artist || "" });
-      const r = await fetch("/api/qobuz-link?" + params);
-      if (!r.ok) return;
-      const j = await r.json();
-      if (!j || !j.url || seq !== shareSeq) return;
-      const before = svc.url;
-      svc.url = j.url;
-      const chip = linksEl.querySelector('a[href="' + cssEscapeUrl(before) + '"]');
-      if (chip) chip.href = j.url;
-    } catch (e) { /* the search link is still there */ }
-  }
-
-  /** Quotes and backslashes, so a URL can sit inside an attribute selector. */
-  function cssEscapeUrl(value) {
-    return String(value).replace(/["\\]/g, "\\$&");
-  }
-
-  // The suggestions' rows: share-card-make.js (moved out in 2.0.6-t14).
-  function renderSimilar(acts) {
-    if (!similarEl || !similarLs) return;
-    window.RouenShareMake.similar(similarLs, acts);
-    similarEl.classList.toggle("hidden", !similarLs.children.length);
-  }
-
-
-  function renderLinks(links) {
-    if (!linksEl) return;
-    lastLinks = links || null;
-    linksEl.innerHTML = "";
-    const all = [
-      ...((links && links.services) || []).map(l => ({ link: l, review: false })),
-      ...((links && links.reviews)  || []).map(l => ({ link: l, review: true  })),
-    ];
-    for (const { link, review } of all) {
-      if (!link || !link.url) continue;
-      const a = document.createElement("a");
-      a.className = "share-link" + (review ? " is-review" : "");
-      a.href = link.url;
-      a.target = "_blank";
-      a.rel = "noopener noreferrer";
-      // textContent, not innerHTML: the label is a constant today, and this is
-      // what keeps it harmless if it ever stops being one.
-      a.textContent = link.chip || link.name || link.id;
-      // Only a SERVICE can be the default — a review site is not somewhere to
-      // hear a record, so holding one does nothing.
-      if (!review) {
-        a.dataset.service = link.id;
-        holdToPrefer(a, link.id);
-      }
-      linksEl.appendChild(a);
-    }
-    // An empty row is a gap under the card, not a row.
-    linksEl.classList.toggle("hidden", !linksEl.children.length);
-    markPreferredChip();
-  }
-
-  // Wire the share button inside the album modal
-  if (modalBtn) {
-    modalBtn.addEventListener("click", () => {
-      // On the now-playing screen read the live zone state directly via
-      // window.__getCurrentNp() (not a mirrored global) so the card always
-      // reflects the current track, not the album that was playing when the
-      // modal first opened, regardless of which modal tab is active.
-      const npModal = document.getElementById("album-modal");
-      const isNp = npModal && npModal.classList.contains("np-mode");
-      const np = isNp && window.__getCurrentNp && window.__getCurrentNp();
-      if (np) {
-        open({ title: np.line3 || "", artist: np.line2 || "", image_key: np.image_key });
-        return;
-      }
-      const a = window.__currentAlbum;
-      if (!a) return;
-      open({ title: a.title || "", artist: a.subtitle || "", image_key: a.image_key });
-    });
-  }
-})();
 
 /* ------------------------------------------------------------------ */
 /*  Self-update: poll status, show a toast, install on tap            */
@@ -12722,14 +11865,13 @@ document.body.appendChild(Object.assign(document.createElement("script"), { src:
   // the globals below, so a row can never appear in one and not the other.
   const homeRowsList = document.getElementById("home-rows-list");
   let homeRowsDraft = [];
-  let rowDrag = null;   // the drag under way, if any — one at a time
 
   function renderHomeRowsList() {
     if (!homeRowsList) return;
     // Never redraw under a finger. A save from the drag before can answer
     // while the next one is under way; rebuilding then would pull the row out
     // of the hand. The drag's own save redraws when it is let go.
-    if (rowDrag) return;
+    if (window.RouenRowDrag && window.RouenRowDrag.dragging()) return;
     homeRowsList.innerHTML = "";
     const titles = window.__homeRowTitles ? window.__homeRowTitles() : {};
     for (const row of homeRowsDraft) {
@@ -12784,124 +11926,12 @@ document.body.appendChild(Object.assign(document.createElement("script"), { src:
     }
   }
 
-  // Hold the grip, then drag. Pointer events so one code path covers touch and
-  // mouse. The row FOLLOWS the finger (a transform, so nothing reflows under
-  // it), its neighbours reorder as it passes their middles, the page scrolls by
-  // itself when the finger nears an edge, and letting go saves — the draft is
-  // read back out of the DOM, so the two can never disagree.
-  //
-  // v1.8.77: the move/up listeners live on the WINDOW for the life of a drag,
-  // never on the grip, and the dragged row itself is never moved. They were on
-  // the grip, behind setPointerCapture — and the row was moved with
-  // insertBefore, which takes the grip out of the document for an instant. A capturing element that leaves the document
-  // loses its capture, so after the FIRST swap the grip heard nothing more:
-  // the row stopped following, and pointerup (the save) never arrived. A
-  // second tap on the grip was what finally fired it, which is why a row only
-  // "stuck" when its handle was tapped again, and reverted otherwise.
-  function rowScroller(el) {
-    for (let p = el && el.parentElement; p; p = p.parentElement) {
-      const oy = getComputedStyle(p).overflowY;
-      if ((oy === "auto" || oy === "scroll") && p.scrollHeight > p.clientHeight) return p;
-    }
-    return null;
-  }
-
+  // The grip's drag: row-drag.js (moved out of here unchanged in 2.0.9-t2). Letting go keeps the order the rows show.
   function attachRowDrag(li, grip) {
-    grip.addEventListener("pointerdown", (e) => {
-      if (!homeRowsList) return;
-      if (e.pointerType === "mouse" && e.button !== 0) return;
-      // A drag whose release never arrived (the app sent to the background
-      // with a finger down, and no pointercancel) must not lock every grip
-      // for the rest of the session: a new press finishes it first.
-      if (rowDrag) rowDrag.finish();
-      e.preventDefault();
-      const r = li.getBoundingClientRect();
-      const d = rowDrag = {
-        li, id: e.pointerId, y: e.clientY,
-        grabDY: e.clientY - r.top,          // where on the row the finger is
-        scroller: rowScroller(homeRowsList),
-        timer: null,
-      };
-      li.classList.add("is-dragging");
-
-      // Lay the row under the finger: drop the transform, reorder against the
-      // neighbours' middles, then offset the row from wherever it now sits to
-      // where the finger says it is.
-      const place = () => {
-        li.style.transform = "";
-        const items = [...homeRowsList.querySelectorAll(".home-row-item")];
-        const y = d.y;
-        const mine = items.indexOf(li);
-        let to = mine;
-        for (let i = 0; i < items.length; i++) {
-          if (items[i] === li) continue;
-          const o = items[i].getBoundingClientRect();
-          const mid = o.top + o.height / 2;
-          if (i < mine && y - d.grabDY < mid && to > i) to = i;
-          if (i > mine && y - d.grabDY + li.offsetHeight > mid) to = i;
-        }
-        // The NEIGHBOURS move, never the dragged row: taking the row out of
-        // the document, even for the instant insertBefore needs, ends the
-        // touch's implicit capture on iOS.
-        if (to < mine) {
-          const anchor = li.nextSibling;
-          for (let k = to; k < mine; k++) homeRowsList.insertBefore(items[k], anchor);
-        } else if (to > mine) {
-          for (let k = mine + 1; k <= to; k++) homeRowsList.insertBefore(items[k], li);
-        }
-        const top = li.getBoundingClientRect().top;
-        li.style.transform = "translateY(" + (y - d.grabDY - top) + "px)";
-      };
-
-      // Near an edge of the scroller, keep scrolling for as long as the finger
-      // stays there — the drag goes on until it is let go, however long the list.
-      const EDGE = 56;
-      const autoScroll = () => {
-        d.timer = null;
-        if (rowDrag !== d || !d.scroller) return;
-        const box = d.scroller.getBoundingClientRect();
-        let step = 0;
-        if (d.y < box.top + EDGE) step = -Math.ceil((box.top + EDGE - d.y) / 4);
-        else if (d.y > box.bottom - EDGE) step = Math.ceil((d.y - (box.bottom - EDGE)) / 4);
-        if (!step) return;
-        const before = d.scroller.scrollTop;
-        d.scroller.scrollTop = before + step;
-        if (d.scroller.scrollTop !== before) place();
-        d.timer = setTimeout(autoScroll, 16);
-      };
-
-      const move = (ev) => {
-        if (ev.pointerId !== d.id) return;
-        ev.preventDefault();
-        // Settings closed mid-drag (Escape): every rect now reads 0, and
-        // placing against them would shove the row to the end. Stop here.
-        if (homeRowsList.offsetParent === null) { finish(); return; }
-        d.y = ev.clientY;
-        place();
-        if (!d.timer) autoScroll();
-      };
-      const end = (ev) => { if (ev.pointerId === d.id) finish(); };
-      const finish = d.finish = () => {
-        if (rowDrag !== d) return;
-        window.removeEventListener("pointermove", move);
-        window.removeEventListener("pointerup", end);
-        window.removeEventListener("pointercancel", end);
-        window.removeEventListener("blur", finish);
-        document.removeEventListener("visibilitychange", finish);
-        if (d.timer) clearTimeout(d.timer);
-        rowDrag = null;
-        li.style.transform = "";
-        li.classList.remove("is-dragging");
-        const order = [...homeRowsList.querySelectorAll(".home-row-item")].map(x => x.dataset.row);
-        homeRowsDraft.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
-        saveHomeRows();
-      };
-      window.addEventListener("pointermove", move, { passive: false });
-      window.addEventListener("pointerup", end);
-      window.addEventListener("pointercancel", end);
-      // Losing the window ends the drag where it stands, as letting go would.
-      window.addEventListener("blur", finish);
-      document.addEventListener("visibilitychange", finish);
+    window.RouenRowDrag.attach(homeRowsList, li, grip, ".home-row-item", (rows) => {
+      const order = rows.map(x => x.dataset.row);
+      homeRowsDraft.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+      saveHomeRows();
     });
   }
 
@@ -13706,83 +12736,10 @@ document.body.appendChild(Object.assign(document.createElement("script"), { src:
       // Then still again at the end of the turn it is on: back where it began.
       discTurns(disc, 0);
     }
-    if (album) showPick(album);
+    // Shown in the Random Album sheet (random-pick-sheet.js, moved out of here in 2.0.9-t1).
+    if (album && window.RouenPick) window.RouenPick.show(album);
   }
 
-  // ----- The chosen album, and what to do with it (v1.9.3) ---------------
-  const pickOv     = document.getElementById("random-pick-overlay");
-  const pickArt    = document.getElementById("random-pick-art");
-  const pickTitle  = document.getElementById("random-pick-title");
-  const pickArtist = document.getElementById("random-pick-artist");
-  let picked = null;
-  function showPick(album) {
-    if (!pickOv) return;
-    picked = album;
-    pickTitle.textContent = album.title || "Untitled";
-    pickArtist.textContent = album.subtitle || "";
-    pickArt.textContent = "";
-    pickArt.classList.toggle("no-image", !album.image_key);
-    if (album.image_key) {
-      const img = document.createElement("img");
-      img.alt = "";
-      img.addEventListener("error", () => { img.remove(); pickArt.classList.add("no-image"); });
-      img.src = "/api/image/" + encodeURIComponent(album.image_key) + "?size=600";
-      pickArt.appendChild(img);
-    }
-    for (const b of pickOv.querySelectorAll("[data-kind]")) b.disabled = false;
-    pickOv.classList.remove("hidden");
-  }
-  function closePick() {
-    if (!pickOv) return;
-    pickOv.classList.add("hidden");
-    picked = null;
-  }
-  async function sendPick(kind) {
-    const album = picked;
-    if (!album) return;
-    const zone = zoneSelect && zoneSelect.value;
-    if (!zone) { if (window.__showToast) window.__showToast("Select a zone first"); return; }
-    // One send per choice: a second tap while the first is on its way would
-    // add the album twice.
-    for (const b of pickOv.querySelectorAll("[data-kind]")) b.disabled = true;
-    try {
-      const r = await fetch("/api/play", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        // Identity travels with the offset, so a library change since the
-        // pick is relocated or refused, never played blind.
-        body: JSON.stringify({ offset: album.offset, title: album.title || "", subtitle: album.subtitle || "",
-                               image_key: album.image_key || null, zone_or_output_id: zone, kind })
-      });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.error || ("HTTP " + r.status));
-      const said = { play_now: "Playing", play_next: "Playing next", queue: "Queued" }[kind];
-      if (window.__showToast) window.__showToast(said + ": " + (album.title || "random album"));
-      if (picked === album) closePick();
-    } catch (e) {
-      if (window.__showToast) window.__showToast(e.message || "Could not start playback", "error");
-      for (const b of pickOv.querySelectorAll("[data-kind]")) b.disabled = false;
-    }
-  }
-  if (pickOv) {
-    for (const b of pickOv.querySelectorAll("[data-kind]")) {
-      b.addEventListener("click", () => sendPick(b.dataset.kind));
-    }
-    const close = document.getElementById("random-pick-close");
-    if (close) close.addEventListener("click", closePick);
-    pickOv.addEventListener("click", (e) => {
-      if (e.target.classList && e.target.classList.contains("confirm-backdrop")) closePick();
-    });
-    // Captured on the window, ahead of the album view's and the side menu's own
-    // Escape handlers on the document: one Escape closes the popup on top and
-    // nothing under it.
-    window.addEventListener("keydown", (e) => {
-      if (e.key !== "Escape" || pickOv.classList.contains("hidden")) return;
-      e.stopImmediatePropagation();
-      e.preventDefault();
-      closePick();
-    }, true);
-  }
   // The disc's turns (Mandarin v0.6.10): Infinity to keep it going (and start
   // it if it had come to rest), 0 to stop at the end of the current turn. The
   // animation stays the same one throughout, so the angle never jumps.

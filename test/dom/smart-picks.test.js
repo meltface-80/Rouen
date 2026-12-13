@@ -379,3 +379,33 @@ test("Smart Picks degrades honestly when there is nothing to show (v1.7.41)",
       assert.doesNotMatch(r.banner_text, /Connect Qobuz/);
     });
   });
+
+// ---------------------------------------------------------------------------
+// The full DOM run, 2026-12-12 (2.0.9-t14): the Home row above showed none of its five picks. smart-picks-card.js is
+// added by app.js as it starts, and the picks can arrive before it has run: the card was asked of a module not yet
+// there. Here the module is held back a second and a half, longer than the picks take; both screens still show them.
+const LATE = `
+var __append = Node.prototype.appendChild;
+Node.prototype.appendChild = function (el) {
+  if (el && el.tagName === "SCRIPT" && /smart-picks-card\\.js$/.test(el.getAttribute("src") || "")) {
+    var self = this;
+    setTimeout(function () { __append.call(self, el); }, 1500);
+    return el;
+  }
+  return __append.call(this, el);
+};`;
+
+test("a pick that arrives before its card's module waits for it, on Home and on the Smart Picks screen", () => {
+  if (!harness.available) return;
+  const r = harness.renderPage({ name: "smart-picks-late", windowSize: "390x844", stub: LATE + stub(), driver: `
+    T("early", !!window.RouenPickCard);
+    window.__showSmartPicks();   // at once, before the module is there; Home asks for its picks on its own meanwhile
+    for (var j = 0; j < 120 && document.querySelectorAll("#album-grid .pick-card-full").length < 5; j++) await window.__sleep(25);
+    T("screen", document.querySelectorAll("#album-grid .pick-card-full").length);
+    T("home", document.querySelectorAll("#home-picks .pick-card").length);
+  ` });
+  harness.assertNoPageError(assert, r);
+  assert.equal(r.early, false, "the module was not held back: this test proves nothing");
+  assert.equal(r.home, 5, "THE one: Home showed " + r.home + " of the five picks");
+  assert.equal(r.screen, 5, "the Smart Picks screen showed " + r.screen + " of the five picks");
+});

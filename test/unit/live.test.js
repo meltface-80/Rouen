@@ -36,11 +36,12 @@ function revisions(over) {
     settingsStore: { version: () => 6 },   // lib/settings.js since v1.9.22
     labelsEnabled: true,
     labelsIndex: { builtAt: 2000, map: new Map([["a", {}], ["b", {}]]) },
+    labelEditsVersion: 9,
     picksVersion: 7,
     discoverVersion: 8,
     laterVersion: 10,
     smartDayKey: () => "2026-09-27",
-    aotdDayKey: () => "2026-09-27",
+    aotd: { revision: () => "2026-09-27" },
   }, over || {});
   return loadIndexFunctions(["liveRevisions"], inj).liveRevisions();
 }
@@ -78,8 +79,8 @@ test("liveRevisions: one revision per kind of data, moving with it and nothing e
       discover: { discoverVersion: 9 },
       later:    { laterVersion: 11 },
       day:      { smartDayKey: () => "2026-09-28" },
-      // Album of the day's date, which turns at 00:01 rather than midnight.
-      aotd:     { aotdDayKey: () => "2026-09-28" },
+      // Album of the day's date, which turns at 00:01 rather than midnight ("off" while switched off).
+      aotd:     { aotd: { revision: () => "2026-09-28" } },
     };
     for (const [key, over] of Object.entries(cases)) {
       const moved = revisions(over);
@@ -95,6 +96,8 @@ test("liveRevisions: one revision per kind of data, moving with it and nothing e
     assert.notEqual(revisions({ labelsIndex: { builtAt: 2000, map: new Map([["a", {}]]) } }).labels, base.labels);
     assert.notEqual(revisions({ labelsIndex: { builtAt: 2001, map: new Map([["a", {}], ["b", {}]]) } }).labels,
       base.labels);
+    // 2.0.9-t25: a walk of Roon's labels that moves albums between labels, the count of labels unchanged
+    assert.notEqual(revisions({ labelEditsVersion: 10 }).labels, base.labels, "Roon's labels changed and no screen heard");
   });
 });
 
@@ -121,7 +124,7 @@ function viewAt(playsVersion, cache, stats, viewer = "*") {
      "libAddedWindows"],
     {
       labelsEnabled: true,
-      ...require("../../lib/album-quality"), releaseFacts: createReleaseFacts(), compareCatalogue, TYPE_NAMES, albumKeys: () => [],
+      ...require("../../lib/album-quality"), formatFacetDefs: require("../../lib/album-format-facets").formatFacetDefs, releaseFacts: createReleaseFacts(), compareCatalogue, TYPE_NAMES, albumKeys: () => [],
       albumYearCache: new Map([["alpha||a", "1990"], ["bravo||b", "2000"], ["charlie||c", "2010"]]),
       albumDateCache: new Map(), albumSeenCache: new Map(),
       albumGenreCache: new Map(), albumFileCache: new Map(),
@@ -274,7 +277,7 @@ function withRevisions(names, inj) {
     albumIndex: { builtAt: 1 }, libraryMetaVersion: 0, libraryDateVersion: 0,
     playsVersion: 0, settingsStore: createSettingsStore({ file: "/nowhere/settings.json", dir: "/nowhere", fs: noDisk }),
     picksVersion: 0, discoverVersion: 0, laterVersion: 0, labelsEnabled: false, labelsIndex: { builtAt: 0, map: new Map() },
-    smartDayKey: () => "2026-09-27", aotdDayKey: () => "2026-09-27",
+    labelEditsVersion: 0, smartDayKey: () => "2026-09-27", aotd: { revision: () => "2026-09-27" },
   }, inj));
 }
 
