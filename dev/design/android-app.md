@@ -916,12 +916,16 @@ which is docked to the bottom bar and not translucent".
   - With a zone that has nothing playing, it shows the zone's name over "Nothing playing" and "Pick an album to play
     here".
 - **Docked in the app**, as Mandarin's app has it (its bug list item 102). The app's User-Agent ends
-  `RouenAndroid/<version>` (§4.8), and `mini-bar.js` marks `<html>` with `rouen-app`. `touchnav.css` then puts the bar:
+  `RouenAndroid/<version>` (§4.8), and `mini-bar.js` marks `<html>` with `rouen-app` and `rouen-dock`. `touchnav.css`
+  then puts the bar, wherever `rouen-dock` is:
   - edge to edge, straight on top of the row along the foot;
   - solid in the row's colour, with a hairline along its top;
   - square, with no shadow, and the track's progress along its top.
 
-  A browser keeps the floating pill. `test/dom/mini-bar-always.test.js`.
+  Rouen Lite docks it the same way, told apart by its bridge (`rouen-lite.md` §3), and so does a tablet's browser
+  (2.0.10-t2; the owner, 2026-12-13: "Webpage on tablet has a floating mini transport bar. Must be the docked style"):
+  a touch screen 720px wide and 500px tall or more, kept as it turns. A phone's browser, upright or on its side, keeps
+  the floating pill. `test/dom/mini-bar-always.test.js`.
 ### 4.19 Downloads, the phone's own music, and offline (decided 2026-10-30)
 
 > **Changed by `phone-page.md` (2026-12-12).** The page is the app's own copy online too, kept as Rouen's version, and a

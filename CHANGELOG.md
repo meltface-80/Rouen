@@ -6,6 +6,16 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.10-t2] — 2026-12-13
+
+### Changed
+
+- **The mini player is docked in Rouen Lite and on a tablet's browser**, as in the Rouen app: the full width of the
+  screen, straight on top of the row along the foot, solid, square. Rouen Lite still had the floating bar, because the
+  docked style was keyed to the Rouen app's own User-Agent, which Rouen Lite's WebView doesn't send; the page now tells
+  Rouen Lite apart by the bridge the app gives it. A tablet is a touch screen 720px wide and 500px tall or more, followed
+  as it turns. A phone's browser, upright or on its side, keeps the floating bar.
+
 ## [2.0.10-t1] — 2026-12-13
 
 ### Changed

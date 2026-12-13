@@ -94,6 +94,10 @@ as every piece of work is (CLAUDE.md), so it carries every release from v2.0.5 o
 - **The app's screen** is Rouen's page in a WebView, on `http://127.0.0.1:3399`, shown once the server answers
   ("Starting Rouen Lite…" until then, for up to three minutes; why, if Node ended). Other devices use
   `http://<device's address>:3399`, which the service's notification says. Back leaves the page running.
+- **The mini player is docked** on the row along the foot, solid, as in Rouen for Android, not the floating pill a
+  browser has (2.0.10-t2; the owner, 2026-12-13: "Rouen Lite still has a floating mini transport bar. Match Rouen Lite
+  to Rouen android app"). The page tells the app apart by its bridge, `window.RouenLite`, since its User-Agent is
+  WebView's own (`public/mini-bar.js`, `html.rouen-dock`); a browser on another device using Rouen Lite keeps the pill.
 - **What tells the server it is Lite:** `ROUEN_LITE=1` in its environment: the extension's id and name (§2.1), the
   data folder, and the features Lite leaves out (§4).
 
