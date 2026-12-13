@@ -45,8 +45,19 @@ test("a parent whose object hasn't come yet is not guessed, and is read when it 
   const graph = graphOf(objs);
   genresOf(graph, { fields: { [LIST]: ref(10) } });
   assert.equal(genreParentOf("Cool U"), undefined);
+  // The list let go once read (albums.js): the parent is read again when the genre is asked for, not only by a new list.
   graph.set(4n, { loaded: true, typeName: G, fields: { [NAME]: "Jazz U" } });
-  graph.set(11n, { loaded: true, typeName: `Sooloos.Broker.Api.DataList<${G}>`, fields: { $items: [ref(5)] } });
-  genresOf(graph, { fields: { [LIST]: ref(11) } });
   assert.equal(genreParentOf("Cool U"), "Jazz U");
+});
+
+test("a name two of Roon's genres share keeps the parent first noted", () => {
+  const graph = graphOf({
+    1: { [NAME]: "Film V" }, 2: { [NAME]: "Stage V" },
+    3: { [NAME]: "Soundtrack V", [PARENT]: ref(1) }, 4: { [NAME]: "Soundtrack V", [PARENT]: ref(2) },
+    9: { $typeName: `Sooloos.Broker.Api.DataList<${G}>`, $items: [ref(3)] },
+    10: { $typeName: `Sooloos.Broker.Api.DataList<${G}>`, $items: [ref(4)] },
+  });
+  genresOf(graph, { fields: { [LIST]: ref(9) } });
+  genresOf(graph, { fields: { [LIST]: ref(10) } });
+  assert.equal(genreParentOf("Soundtrack V"), "Film V");
 });

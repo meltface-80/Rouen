@@ -168,7 +168,8 @@ genres in a tree: each `GenreLite` names its `Parent` (a `GenreLite` by referenc
 (`Roon_Broker_Api_GenreLite_Proxy`). The library read is already sent each album's `GenreLite`s, so
 `lib/roon-direct/album-facts.js` notes each one's parent, and its parent's, up the tree, as it reads an album's genres
 (`genreParentOf`): no call, nothing new on the wire, kept for the process. A parent whose object hasn't come is not
-guessed. The page's genres each carry `parent`, and a parent no album of the library carries is listed with no albums,
+guessed, and is read again when the genre is next asked for; a name two of Roon's genres share keeps the parent first
+noted. A tick or an arrow redraws the list and gives the control that had focus its focus again. The page's genres each carry `parent`, and a parent no album of the library carries is listed with no albums,
 so its subgenres sit under it. The dropdown (`public/time-machine-genres.js`) lists the genres at the top; one with
 subgenres has an arrow that shows them under it, set in, and theirs under them, each level most albums first (a
 genre the library lacks counted by those under it). Ticking or unticking a genre does the same to every genre under

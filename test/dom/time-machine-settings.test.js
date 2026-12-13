@@ -253,8 +253,10 @@ test("Settings → Audio Time Machine: the genres in Roon's tree, subgenres unde
   arrow("Bebop").click(); await window.__sleep(100);
   var left = function (n) { return Math.round(box(n).getBoundingClientRect().left); };
   T("set_in", [rows(), left("Bebop") - left("Jazz"), left("Hard Bop") - left("Bebop")]);
-  box("Hard Bop").click(); await window.__sleep(100);
+  box("Hard Bop").focus(); box("Hard Bop").click(); await window.__sleep(100);
   T("one_out", ["Jazz", "Bebop", "Hard Bop"].map(state));
+  var f = document.activeElement;
+  T("focus_kept", [f && f.tagName, f && f.closest(".tm-genre-line") && f.closest(".tm-genre-line").querySelector(".tm-genre").textContent]);
   box("Jazz").click(); await window.__sleep(100);
   T("dash_ticked", ["Jazz", "Bebop", "Hard Bop"].map(state));
   box("Jazz").click(); await window.__sleep(100);
@@ -278,6 +280,7 @@ test("Settings → Audio Time Machine: the genres in Roon's tree, subgenres unde
   });
   await t.test("a tick goes down the tree, a subgenre ticked goes up it, mixed shows a dash", () => {
     assert.deepEqual(r.one_out, ["dash", "dash", "off"]);
+    assert.deepEqual(r.focus_kept, ["INPUT", "Hard Bop"], "a tick sent a keyboard's focus away from its box");
     assert.deepEqual(r.dash_ticked, ["on", "on", "on"]);
     assert.deepEqual(r.all_out, [["off", "off", "off"], 6]);
     assert.deepEqual(r.up_ticked, ["on", "on", "on"]);

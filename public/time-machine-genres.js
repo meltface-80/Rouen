@@ -62,6 +62,11 @@
    */
   function paint(list, genres, names, out, change) {
     const top = list.scrollTop;
+    // The control that had focus, given it again once drawn: a tick or an arrow redraws the list, and a keyboard or a
+    // screen reader would otherwise be sent back to the page's top.
+    const had = /** @type {HTMLElement | null} */ (document.activeElement && list.contains(document.activeElement) ? document.activeElement : null);
+    const hadLine = had && had.closest(".tm-genre-line");
+    const focus = hadLine ? { genre: /** @type {HTMLElement} */ (hadLine).dataset.genre, arrow: had.classList.contains("tm-genre-open") } : null;
     list.textContent = "";
     /** Some genres ticked or not. @param {Node[]} nodes @param {boolean} on */
     const set = (nodes, on) => {
@@ -74,6 +79,7 @@
       const wrap = Object.assign(document.createElement("div"), { className: "tm-genre-node" });
       const line = Object.assign(document.createElement("div"), { className: "tm-genre-line" });
       line.style.setProperty("--tm-depth", String(depth));
+      line.dataset.genre = node.name.toLowerCase();
       const label = Object.assign(document.createElement("label"), { className: "tm-genre" });
       const on = !isOut(out, node.name);
       const mixed = below(node).some((n) => !isOut(out, n.name) !== on);
@@ -110,6 +116,11 @@
     };
     for (const node of treeOf(genres, names)) draw(node, 0, list);
     list.scrollTop = top;
+    if (focus) {
+      const line = [].find.call(list.querySelectorAll(".tm-genre-line"), (/** @type {HTMLElement} */ l) => l.dataset.genre === focus.genre);
+      const el = line && /** @type {HTMLElement} */ (line).querySelector(focus.arrow ? ".tm-genre-open" : "input");
+      if (el) /** @type {HTMLElement} */ (el).focus({ preventScroll: true });
+    }
   }
 
   /** @type {any} */ (window).RouenTMGenres = { paint, treeOf };
