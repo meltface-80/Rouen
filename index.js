@@ -372,12 +372,11 @@ try {
 // Your zones, by id: the server's own first, the official API's beside them (lib/zone-live.js, native-remote.md
 // §18.3). One object for the life of the process; each zone's handling below runs from its hooks.
 const zoneLive = createZoneLive({
-  log: (line) => { console.log("[zones] " + line); },
+  log: (line) => { console.log("[zones] " + line); }, twin: coverTwin,
   hooks: {
     reset() {
       if (!outputsFeedLive) outputs = {};
-      // Reset transition tracking — treat every zone as newly seen.
-      Object.keys(zonePrevState).forEach(k => delete zonePrevState[k]);
+      Object.keys(zonePrevState).forEach(k => delete zonePrevState[k]);   // transitions reset: every zone newly seen
     },
     added(z) {
       (z.outputs || []).forEach(o => { outputs[o.output_id] = o; });
@@ -7887,6 +7886,7 @@ const covers = createCovers({ dir: path.join(__dirname, "data", "art-cache"), co
   index: () => albumIndex, official: getImage, native: () => (roonCoreHost() ? roonImages : null), debug: DEBUG });
 covers.mount(app);
 function prewarmAlbumArt() { return covers.prewarm(); }
+function coverTwin(/** @type {string} */ k) { return covers.officialKeyFor(k); }   // a server cover key's official twin (lib/zone-live.js)
 
 // Album detail: requires ?offset=N
 // Smart playlists — saved library views. No Roon involvement at all, so these
