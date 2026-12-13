@@ -33,7 +33,7 @@ function world(o = {}) {
     today: () => TODAY, settings: () => settings, save: (p) => Object.assign(settings, p),
     playsAround: (windows, who) => { asked.push({ windows, who }); return new Map(o.plays || []); },
     firstPlay: () => (o.plays && o.plays.length ? new Date(2025, 0, 1).getTime() : null), who: () => ({ id: "2", legacy: false }),
-    rnd: () => 0,
+    rnd: () => 0, ...(o.parentOf ? { parentOf: o.parentOf } : {}),
   });
   const call = (path, query = {}) => {
     let out = null, status = 200;
@@ -107,7 +107,7 @@ test("Settings: the page's state — the settings, the library's genres most alb
   const w = world();
   const p = w.call("/api/settings/time-machine").body;
   assert.deepEqual(p.settings.tiles.map((t) => t.id), ["otd", "turning", "drift", "ago", "spin"]);
-  assert.deepEqual(p.genres, [{ name: "Rock", count: 7 }, { name: "Christmas", count: 1 }]);
+  assert.deepEqual(p.genres, [{ name: "Rock", count: 7, parent: null }, { name: "Christmas", count: 1, parent: null }]);
   assert.deepEqual(p.days, { known: 5, total: 8 }, "an album with a day is one dated YYYY-MM-DD");
   assert.deepEqual(p.drift, { at: "1965-01-01", line: "January 1965" });
   assert.equal("lookingUp" in p, false, "no Look up (the owner, 2026-12-11): Roon's dates come first");
@@ -223,4 +223,14 @@ test("Presets: a kept preset unreadable in part is read as the settings it can g
   assert.deepEqual(loaded.marks, [10, 25, 40, 50], "an unreadable setting is its default");
   assert.equal(loaded.tiles.length, 5);
   assert.equal(w.post("/api/settings/time-machine/preset", { slot: 3 }).status, 404);
+});
+
+// Roon's genre tree (§6, 2.0.9): each genre with its parent, a parent no album carries listed with none, so the page can
+// show the parents and their subgenres under them; a genre named its own parent, or one unknown, stays at the top.
+test("Settings: each genre with its parent in Roon's tree, a parent the library lacks listed with no albums", () => {
+  const PARENTS = { rock: "Pop/Rock", christmas: "Holiday", holiday: "Seasonal", "pop/rock": null, seasonal: "Seasonal" };
+  const w = world({ parentOf: (g) => PARENTS[g.toLowerCase()] });
+  const p = w.call("/api/settings/time-machine").body;
+  assert.deepEqual(p.genres, [{ name: "Rock", count: 7, parent: "Pop/Rock" }, { name: "Christmas", count: 1, parent: "Holiday" },
+    { name: "Holiday", count: 0, parent: "Seasonal" }, { name: "Pop/Rock", count: 0, parent: null }, { name: "Seasonal", count: 0, parent: null }]);
 });

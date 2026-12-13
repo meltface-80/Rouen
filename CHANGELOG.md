@@ -15,7 +15,8 @@ scroll as rows. Everything since v2.0.8.
 
 - **Audio Time Machine on Home:** five tiles, each an album in one tap: On This Day, Turning (10, 25, 40, 50 this
   week), Time Drift, A Year Ago, Spin a Year. Settings → Audio Time Machine orders them and chooses the years, genres
-  and birthdays, with six presets.
+  and birthdays, with six presets. Its genres are in Roon's own tree: the main genres listed, each one's subgenres
+  under an arrow, and a tick on a genre goes to its subgenres too.
 - **The queue follows your phone** (Rouen for Android): leaving home, the last zone's queue moves to your phone,
   paused; coming home, it moves back. Settings → Audio Devices turns it off and picks the home zone.
 - **Choose several tracks in the queue** to remove them, play them next, or move them to the end.

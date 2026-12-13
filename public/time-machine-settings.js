@@ -2,7 +2,7 @@
 /*
  * time-machine-settings.js — Settings → Setup → Audio Time Machine (dev/design/time-machine.md §6, 2.0.9-t2), Mandarin's
  * page and words: Home's tiles in their order, each on or off (dragged by the grip, row-drag.js); the years and genres
- * the tiles keep to (the genres ticked in a dropdown, saved on Save); widening; Time Drift's start, step and where it has
+ * the tiles keep to (the genres ticked in a dropdown, in Roon's tree, time-machine-genres.js, saved on Save); widening; Time Drift's start, step and where it has
  * got to; the birthdays Turning marks; how many albums know their release day; the presets above them all
  * (time-machine-presets.js, 2.0.9-t3). Kept on the server for every
  * device (/api/settings/time-machine, lib/time-machine/routes.js); each change is sent as it is made, and Home's tiles
@@ -195,19 +195,9 @@
     $("tm-genres-drop").classList.toggle("hidden", !open);
     $("tm-genres-btn").setAttribute("aria-expanded", String(open));
     if (!open) return;
-    const list = $("tm-genres-list");
-    list.textContent = "";
-    for (const g of names) {
-      const row = document.createElement("label");
-      row.className = "tm-genre";
-      const cb = Object.assign(document.createElement("input"), { type: "checkbox", checked: ticked(/** @type {string[]} */ (genresOut), g) });
-      cb.addEventListener("change", () => {
-        const out = /** @type {string[]} */ (genresOut).filter((x) => x.toLowerCase() !== g.toLowerCase());
-        genresOut = cb.checked ? out : out.concat([g]);
-      });
-      row.append(cb, Object.assign(document.createElement("span"), { className: "tm-genre-name", textContent: g }));
-      list.appendChild(row);
-    }
+    // In Roon's tree, the genres at the top first (time-machine-genres.js, 2.0.9).
+    /** @type {any} */ (window).RouenTMGenres.paint($("tm-genres-list"), state.genres || [], names, genresOut,
+      (/** @type {string[]} */ out) => { genresOut = out; paintGenres(); });
   }
 
   function paint() {

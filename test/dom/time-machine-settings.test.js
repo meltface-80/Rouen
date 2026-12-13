@@ -223,3 +223,69 @@ test("Settings → Audio Time Machine: no genres from Roon is said, and there is
   harness.assertNoPageError(assert, r);
   assert.deepEqual(r.none, ["No genres from Roon", true, "Roon sent no genres with your albums, so there are none to choose from yet.", false, true, 0]);
 });
+
+// Roon's genre tree (the owner, 2026-12-13: "only list parent genres, sub genres don't show unless tapping an expand
+// arrow"; §6, 2.0.9): the genres at the top, each level most albums first (a parent the library lacks by those under
+// it); an arrow shows a genre's subgenres, set in; a tick ticks those under it, a subgenre ticked ticks those above it,
+// mixed shows a dash; Save sends them all.
+test("Settings → Audio Time Machine: the genres in Roon's tree, subgenres under an arrow, a tick down the tree", async (t) => {
+  if (!harness.available) { t.skip("no chromium binary available"); return; }
+  const TREE = Object.assign({}, PAGE, { genres: [{ name: "Rock", count: 900, parent: "Pop/Rock" }, { name: "Jazz", count: 300, parent: null },
+    { name: "Bebop", count: 40, parent: "Jazz" }, { name: "Christmas", count: 12, parent: null }, { name: "Hard Bop", count: 10, parent: "Bebop" },
+    { name: "Pop/Rock", count: 0, parent: null }] });
+  const stub = STUB.replace(JSON.stringify(PAGE), JSON.stringify(TREE));
+  const driver = `
+  await window.__sleep(600);
+  var still = document.createElement("style"); still.textContent = ".settings-sheet { animation: none !important; }"; document.head.appendChild(still);
+  document.getElementById("settings-toggle").click(); await window.__sleep(300);
+  document.querySelector('.settings-nav-item[data-pane="setup"]').click(); await window.__sleep(300);
+  document.querySelector('.settings-nav-item[data-pane="timemachine"]').click(); await window.__sleep(500);
+  document.getElementById("tm-genres-btn").click(); await window.__sleep(200);
+  function rows() { return [].map.call(document.querySelectorAll("#tm-genres-list .tm-genre"), function (r) { return r.textContent; }); }
+  function line(n) { return [].filter.call(document.querySelectorAll("#tm-genres-list .tm-genre-line"), function (l) { return l.querySelector(".tm-genre").textContent === n; })[0]; }
+  function box(n) { return line(n).querySelector("input"); }
+  function state(n) { var b = box(n); return b.indeterminate ? "dash" : b.checked ? "on" : "off"; }
+  function arrow(n) { return line(n).querySelector(".tm-genre-open"); }
+  T("top", [rows(), ["Pop/Rock", "Jazz", "Christmas", "Comedy"].map(state), ["Pop/Rock", "Jazz", "Christmas", "Comedy"].map(function (n) { return !!arrow(n); }),
+    arrow("Jazz").getAttribute("aria-expanded"), arrow("Jazz").getAttribute("aria-label")]);
+  arrow("Jazz").click(); await window.__sleep(100);
+  T("jazz_open", [rows(), arrow("Jazz").getAttribute("aria-expanded"), !!arrow("Bebop")]);
+  arrow("Bebop").click(); await window.__sleep(100);
+  var left = function (n) { return Math.round(box(n).getBoundingClientRect().left); };
+  T("set_in", [rows(), left("Bebop") - left("Jazz"), left("Hard Bop") - left("Bebop")]);
+  box("Hard Bop").focus(); box("Hard Bop").click(); await window.__sleep(100);
+  T("one_out", ["Jazz", "Bebop", "Hard Bop"].map(state));
+  var f = document.activeElement;
+  T("focus_kept", [f && f.tagName, f && f.closest(".tm-genre-line") && f.closest(".tm-genre-line").querySelector(".tm-genre").textContent]);
+  box("Jazz").click(); await window.__sleep(100);
+  T("dash_ticked", ["Jazz", "Bebop", "Hard Bop"].map(state));
+  box("Jazz").click(); await window.__sleep(100);
+  T("all_out", [["Jazz", "Bebop", "Hard Bop"].map(state), rows().length]);
+  box("Hard Bop").click(); await window.__sleep(100);
+  T("up_ticked", ["Jazz", "Bebop", "Hard Bop"].map(state));
+  box("Jazz").click(); await window.__sleep(100);
+  document.getElementById("tm-genres-save").click(); await window.__sleep(300);
+  var s = window.__posts.filter(function (p) { return p[0] === "settings"; });
+  T("saved", [s[s.length - 1], document.getElementById("tm-genres-words").textContent]);`;
+  const r = harness.renderPage({ name: "time-machine-settings-tree", stub, driver, windowSize: "390x844", budgetMs: 20000 });
+  harness.assertNoPageError(assert, r);
+  await t.test("the genres at the top only, a parent the library lacks first by those under it, arrows where there are subgenres", () => {
+    assert.deepEqual(r.top, [["Pop/Rock", "Jazz", "Christmas", "Comedy"], ["on", "on", "off", "off"], [true, true, false, false],
+      "false", "Show 1 subgenre of Jazz"]);
+  });
+  await t.test("the arrow shows the subgenres under their genre, each level set in", () => {
+    assert.deepEqual(r.jazz_open, [["Pop/Rock", "Jazz", "Bebop", "Christmas", "Comedy"], "true", true]);
+    assert.deepEqual(r.set_in.slice(0, 1), [["Pop/Rock", "Jazz", "Bebop", "Hard Bop", "Christmas", "Comedy"]]);
+    assert.ok(r.set_in[1] >= 20 && r.set_in[2] >= 20, "each level not set in: " + JSON.stringify(r.set_in));
+  });
+  await t.test("a tick goes down the tree, a subgenre ticked goes up it, mixed shows a dash", () => {
+    assert.deepEqual(r.one_out, ["dash", "dash", "off"]);
+    assert.deepEqual(r.focus_kept, ["INPUT", "Hard Bop"], "a tick sent a keyboard's focus away from its box");
+    assert.deepEqual(r.dash_ticked, ["on", "on", "on"]);
+    assert.deepEqual(r.all_out, [["off", "off", "off"], 6]);
+    assert.deepEqual(r.up_ticked, ["on", "on", "on"]);
+  });
+  await t.test("Save sends every genre left out", () => {
+    assert.deepEqual(r.saved, [["settings", { leaveOut: ["Christmas", "Comedy", "Jazz", "Bebop", "Hard Bop"] }], "All but 5"]);
+  });
+});

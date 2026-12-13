@@ -138,8 +138,14 @@
 .tm-genres-btn[aria-expanded="true"] { border-color: var(--accent); }
 .tm-genres-drop { margin-top: 8px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg-elev-2); overflow: hidden; }
 .tm-genres-list { max-height: 340px; overflow-y: auto; overscroll-behavior: contain; }
-.tm-genre { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 14px; border-bottom: 1px solid var(--border); color: var(--text); cursor: pointer; }
-.tm-genre:last-child { border-bottom: 0; }
+/* Roon's genre tree (2.0.9, time-machine-genres.js): each level set in; a genre with subgenres has an arrow to show them. */
+.tm-genre-line { display: flex; align-items: center; border-top: 1px solid var(--border); padding-left: calc(var(--tm-depth, 0) * 24px); }
+.tm-genres-list > .tm-genre-node:first-child > .tm-genre-line { border-top: 0; }
+.tm-genre { display: flex; flex: 1; min-width: 0; align-items: center; gap: 12px; min-height: 44px; padding: 0 14px; color: var(--text); cursor: pointer; }
+.tm-genre-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tm-genre-open { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin-right: 4px; padding: 0; border: 0; background: none; color: var(--text-dim); cursor: pointer; }
+.tm-genre-open svg { transition: transform .15s ease; }
+.tm-genre-open[aria-expanded="true"] svg { transform: rotate(90deg); }
 .tm-genre input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); flex: none; }
 .tm-genre input:not(:checked) + .tm-genre-name { color: var(--text-dim); }
 .tm-genres-foot { display: flex; justify-content: flex-end; gap: 10px; padding: 10px 12px; border-top: 1px solid var(--border); background: var(--bg-elev); }
