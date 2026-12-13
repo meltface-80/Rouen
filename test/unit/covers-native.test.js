@@ -98,8 +98,11 @@ test("the server's way failing, or a key it has no twin for, the official image 
   const t = store({});
   assert.equal((await t.c.fetchCover("off2", 400)).body.toString(), "OFF:off2", "an official key nothing pairs");
   assert.deepEqual(t.calls.native, []);
-  await assert.rejects(store({ nativeMissing: ["zzzzzzzz"] }).c.fetchCover("zzzzzzzz", 400), /404/,
-    "the server's key, not on the server and with no twin: refused with the server's reason");
+  const u = store({ nativeMissing: ["zzzzzzzz"] });
+  assert.equal((await u.c.fetchCover("zzzzzzzz", 400)).body.toString(), "OFF:zzzzzzzz",
+    "the server's key, not on the server and with no twin: offered to the official service by itself");
+  await assert.rejects(store({ nativeMissing: ["zzzzzzzz"], officialMissing: ["zzzzzzzz"] }).c.fetchCover("zzzzzzzz", 400),
+    "neither has it: refused");
 });
 
 test("not paired: the server's own covers still come; an official key does not", async () => {
@@ -149,4 +152,65 @@ test("/api/image: a cover from the server, the disk store, 404 when nothing has 
       { set() {}, send: (b) => resolve(b.toString()), status: (n) => ({ end: () => resolve(n) }) });
   });
   assert.equal(body, "OWN:aaaaaaaa", "not paired, the server's own cover is still served");
+});
+
+test("a server trickling bytes is cut off by the whole fetch's bound, not only by a silence", { timeout: 3000 }, async () => {
+  const get = (url, cb) => {
+    const req = new EventEmitter();
+    req.setTimeout = () => req;
+    let tick;
+    req.destroy = (e) => { clearInterval(tick); req.emit("error", e); };
+    setImmediate(() => {
+      const res = new EventEmitter();
+      res.statusCode = 200; res.headers = {}; res.resume = () => {};
+      cb(res);
+      // unref: a fetch never cut off fails the test by its timeout, not by holding the run open for ever.
+      tick = setInterval(() => res.emit("data", Buffer.from("x")), 10);
+      tick.unref();
+    });
+    return req;
+  };
+  const t0 = Date.now();
+  await assert.rejects(createImages({ host: () => "h", port: () => 9330, get, timeoutMs: 120 }).fetch("aaaaaaaa", 500), /didn't send/);
+  assert.ok(Date.now() - t0 < 1000, "cut off at its bound");
+});
+
+test("/api/image: a server's key with an official twin is stored once, under the twin prewarm keeps", async () => {
+  const routes = {};
+  const s = store({ covers: [["aaaaaaaa", "off1"]], albums: [{ image_key: "off1" }] });
+  s.c.mount({ get: (p, h) => { routes[p] = h; } });
+  const ask = (key) => new Promise((resolve) => {
+    routes["/api/image/:image_key"]({ params: { image_key: key }, query: { size: "400" } },
+      { set() {}, send: (b) => resolve(b.toString()), status: (n) => ({ end: () => resolve(n) }) });
+  });
+  assert.equal(await ask("aaaaaaaa"), "OWN:aaaaaaaa");
+  await new Promise((r) => { setTimeout(r, 30); });
+  assert.deepEqual(fs.readdirSync(s.dir).filter((f) => f.endsWith(".jpg")), [Buffer.from("off1").toString("base64url") + ".jpg"]);
+  assert.equal(await ask("off1"), "OWN:aaaaaaaa", "the twin's request is served from the same copy");
+  assert.equal(s.calls.native.length, 1, "fetched once");
+  await s.c.prewarm();
+  assert.equal(s.calls.native.length, 1, "prewarm keeps it: nothing pruned, nothing fetched again");
+});
+
+test("/api/image: not paired, a cover only the official service could give is unavailable (503), not missing", async () => {
+  const routes = {};
+  const s = store({ core: false, nativeMissing: ["zzzzzzzz"] });
+  s.c.mount({ get: (p, h) => { routes[p] = h; } });
+  const st = await new Promise((resolve) => {
+    routes["/api/image/:image_key"]({ params: { image_key: "off9" }, query: { size: "120" } },
+      { set() {}, send() { resolve(200); }, status: (n) => ({ end: () => resolve(n) }) });
+  });
+  assert.equal(st, 503);
+});
+
+test("/api/image: a server's key is served from its twin's prewarmed tile with the server and the Core both away", async () => {
+  const routes = {};
+  const s = store({ covers: [["aaaaaaaa", "off1"]], core: false, native: false });
+  fs.writeFileSync(path.join(s.dir, Buffer.from("off1").toString("base64url") + ".jpg"), "DISK");
+  s.c.mount({ get: (p, h) => { routes[p] = h; } });
+  const got = await new Promise((resolve) => {
+    routes["/api/image/:image_key"]({ params: { image_key: "aaaaaaaa" }, query: { size: "400" } },
+      { set() {}, send: (b) => resolve(b.toString()), status: (n) => ({ end: () => resolve(n) }) });
+  });
+  assert.equal(got, "DISK");
 });

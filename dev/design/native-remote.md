@@ -3004,8 +3004,11 @@ of the album the library paired it with (`albumIndex.covers`, read backwards). W
 official key has no twin, the official image service, by the official key (a server's key by its official twin,
 §12.17). So every cover with a server's key comes from the server, paired or not, and `/api/image` serves the
 server's own keys as they come: Roon's smart playlists' covers and Listen Later's are no longer translated (and left
-out when no library album had them); the translator stays only for the fallback. Not paired with the official API,
-the server's own covers still load (its web server answers without the pairing); official keys do not.
+out when no library album had them); the translator stays only for the fallback. Not paired with the official API but
+given the server's address (`ROON_CORE_IP`), the server's own covers still load (its web server answers without the
+pairing); official keys do not, and `/api/image` answers 503 for them, as before. A server's key whose album the
+library paired is stored, in memory and on disk, under its official twin: the key prewarm keeps, so each cover is
+held once. The fetch is bounded as a whole (8 s), not only its silences.
 
 Not yet: a cover the server names in a reply Rouen doesn't yet read natively (the queue's, now playing's) keeps the
 official key the official feed gives, served as above by its twin when the library paired it. Each goes native with
