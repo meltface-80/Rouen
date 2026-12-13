@@ -11,7 +11,10 @@
 //   - in the app (its User-Agent says RouenAndroid/), edge to edge, its foot on the row's top edge, square, solid in
 //     the row's colour, no shadow; a browser on a phone keeps the floating pill;
 //   - in Rouen Lite (its page has window.RouenLite, its User-Agent WebView's own), docked as in the app (2.0.10-t2;
-//     the owner, 2026-12-13: "Rouen Lite still has a floating mini transport bar. Match Rouen Lite to Rouen android app").
+//     the owner, 2026-12-13: "Rouen Lite still has a floating mini transport bar. Match Rouen Lite to Rouen android app");
+//   - a tablet's browser (a touch screen 720px wide and 500px tall or more) docked too (2.0.10-t2; the owner,
+//     2026-12-13: "Webpage on tablet has a floating mini transport bar. Must be the docked style"); a phone's browser,
+//     upright or on its side, keeps the pill.
 // Positions compared in one assertion are read from the same page in the same pass (dev/lessons.md).
 // ---------------------------------------------------------------------------
 
@@ -152,5 +155,35 @@ test("2.0.10-t2: in Rouen Lite, the mini player is docked as in the Android app,
     assert.ok(opaque(r.look.bg), r.look.bg);
     assert.equal(r.look.shadow, "none");
     assert.equal(r.look.borderTop, "1px");
+  });
+});
+
+test("2.0.10-t2: a tablet's browser docks the mini player as the apps do", { skip: !harness.available }, async (t) => {
+  const r = harness.renderPage({ name: "mini-docked-tablet", windowSize: "820x1180", chromeArgs: [TOUCH],
+    stub: stub({ zones: [PLAYING], zone: PLAYING, chosen: "z1" }), driver: DRIVER });
+  harness.assertNoPageError(assert, r);
+  await t.test("not an app, docked all the same", () => {
+    assert.equal(r.app, false);
+    assert.equal(r.dock, true);
+  });
+  await t.test("THE one: edge to edge, its foot on the row's top edge, square and solid", () => {
+    assert.equal(r.hidden, false);
+    assert.equal(r.geo.left, 0);
+    assert.equal(r.geo.right, r.geo.width);
+    assert.ok(Math.abs(r.geo.bottom - r.geo.navTop) < 1, JSON.stringify(r.geo));
+    assert.equal(r.look.radius, "0px");
+    assert.ok(opaque(r.look.bg), r.look.bg);
+    assert.equal(r.look.shadow, "none");
+  });
+});
+
+test("2.0.10-t2: a phone's browser on its side keeps the floating pill (wide, but not a tablet)", { skip: !harness.available }, async (t) => {
+  const r = harness.renderPage({ name: "mini-pill-landscape", windowSize: "844x390", chromeArgs: [TOUCH],
+    stub: stub({ zones: [PLAYING], zone: PLAYING, chosen: "z1" }), driver: DRIVER });
+  harness.assertNoPageError(assert, r);
+  await t.test("not docked; rounded and clear of the row", () => {
+    assert.equal(r.dock, false);
+    assert.notEqual(r.look.radius, "0px");
+    assert.ok(r.geo.bottom < r.geo.navTop, JSON.stringify(r.geo));
   });
 });

@@ -21,12 +21,19 @@
  * html.rouen-dock. Rouen Lite's page docks it too (2.0.10-t2; the owner, 2026-12-13: "Rouen Lite still has a floating
  * mini transport bar. Match Rouen Lite to Rouen android app"): told apart by its bridge, window.RouenLite
  * (android/lite MainActivity.kt), since its User-Agent is WebView's own; it is not rouen-app, which is Rouen for
- * Android's alone (its phone's downloads, home-downloads.js). Set here, before app.js paints anything.
+ * Android's alone (its phone's downloads, home-downloads.js). A tablet's browser docks it too (2.0.10-t2; the owner,
+ * 2026-12-13: "Webpage on tablet has a floating mini transport bar. Must be the docked style"): a touch screen 720px
+ * wide and 500px tall or more, kept as the tablet turns; a phone's browser, upright or on its side, keeps the pill.
+ * Set here, before app.js paints anything.
  */
 (() => {
   const app = /\bRouenAndroid\//.test(navigator.userAgent || "");
+  const inApp = app || !!(/** @type {any} */ (window)).RouenLite;
+  const tablet = window.matchMedia ? window.matchMedia("(hover: none) and (min-width: 720px) and (min-height: 500px), (pointer: coarse) and (min-width: 720px) and (min-height: 500px)") : null;
+  const dock = () => document.documentElement.classList.toggle("rouen-dock", inApp || !!(tablet && tablet.matches));
   document.documentElement.classList.toggle("rouen-app", app);
-  document.documentElement.classList.toggle("rouen-dock", app || !!(/** @type {any} */ (window)).RouenLite);
+  dock();
+  if (tablet && tablet.addEventListener) tablet.addEventListener("change", dock);
 
   const KEY = "rra-transport";
 
