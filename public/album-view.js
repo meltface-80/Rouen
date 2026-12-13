@@ -16,6 +16,8 @@
  *   window.__setupBioToggle(text, toggle)        a review's Show more, shown only when the review is clipped — and
  *                                                checked again when the screen crosses into or out of the three
  *                                                columns, where the review is never clipped (a tablet turned round)
+ *   window.__recheckBioToggle()                  the album's review checked again now it is shown: a phone's About
+ *                                                tab (album-phone.js), hidden when the review came, measured nothing
  *   RouenAlbumView.resetScroll(modal)            every scroller of the view to its top: the body, and in three
  *                                                columns the tracks and the review, which scroll on their own
  *   RouenAlbumView.scrollOf(modal)               where the body and the tracks are scrolled to
@@ -48,12 +50,15 @@
   // Shared with the artist-albums view (app.js's separate IIFE): the same clamp and expand everywhere a bio renders.
   W.__setupBioToggle = (/** @type {HTMLElement} */ textEl, /** @type {HTMLElement} */ toggleEl) =>
     requestAnimationFrame(() => checkBio(textEl, toggleEl));
+  /** The album's review checked again; `keepOpen`: one opened with Show more stays open. @param {boolean} [keepOpen] */
+  const recheck = (keepOpen) => {
+    const text = document.getElementById("album-bio-text"), toggle = document.getElementById("album-bio-toggle");
+    if (keepOpen === true && text && text.dataset.clipped === "false") return;
+    if (text && toggle && text.textContent && text.textContent.trim()) checkBio(text, toggle);
+  };
+  W.__recheckBioToggle = () => recheck(true);
   if (W.matchMedia) {
     const three = W.matchMedia(THREE);
-    const recheck = () => {
-      const text = document.getElementById("album-bio-text"), toggle = document.getElementById("album-bio-toggle");
-      if (text && toggle && text.textContent && text.textContent.trim()) checkBio(text, toggle);
-    };
     // Safari before 14 (iOS 13 and older) has only addListener: addEventListener threw there and stopped this file,
     // and with it every album opened (v1.9.70-t11, test/dom/album-view-old-safari.test.js).
     if (three.addEventListener) three.addEventListener("change", recheck);

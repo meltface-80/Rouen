@@ -96,6 +96,11 @@ const PHONE = LOOK + `
   $('#album-tabs [data-tab="about"]').click(); await frames();
   T("about", { tabs: tabs(), parts: parts(), head: words($("#album-about-head")),
     bits: Array.prototype.map.call(document.querySelectorAll("#album-about-head > .album-about-bit"), words) });
+  // The review, clipped on About, has its Show more (the owner, 2026-12-13: "not complete and have no way to view more").
+  var bioText = $("#album-bio-text"), bioToggle = $("#album-bio-toggle");
+  T("more", { shown: seen(bioToggle), words: words(bioToggle), clipped: bioText.scrollHeight > bioText.clientHeight + 4 });
+  bioToggle.click(); await frames();
+  T("opened", { words: words(bioToggle), whole: bioText.scrollHeight <= bioText.clientHeight + 4 });
   // The label on About is the label's albums, as the subtitle's is.
   var was = window.__showLabelAlbums; window.__showLabelAlbums = function (name) { window.__labels.push(name); };
   $("#album-about-head .modal-artist-link").click(); await window.__sleep(400);
@@ -194,6 +199,11 @@ test("a phone: Mandarin's album screen, with Tracks, Credits and About (v2.0.3-t
   await t.test("About's line: the label, the catalogue number, the score and BNM; the label opens its albums", () => {
     assert.equal(R.about.head, "Harvest·SHVL 804·10.0BNM");
     assert.deepEqual(R.about.bits, ["Harvest", "·SHVL 804", "·10.0BNM"], "each · with the part after it, so a wrapped line never ends on one");
+  });
+  await t.test("THE one: a review cut short on About has its Show more, and Show more shows the whole of it", () => {
+    assert.equal(R.more.clipped, true, "the stand-in review should be long enough to be cut short");
+    assert.deepEqual([R.more.shown, R.more.words], [true, "Show more"], "the review was cut with no way to read the rest");
+    assert.deepEqual([R.opened.words, R.opened.whole], ["Show less", true]);
     assert.deepEqual(R.label.asked, ["Harvest"]);
     assert.equal(R.label.closed, true, "as the subtitle's label does: the album closes for the label's page");
   });
