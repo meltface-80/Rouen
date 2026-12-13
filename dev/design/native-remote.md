@@ -3010,6 +3010,72 @@ pairing); official keys do not, and `/api/image` answers 503 for them, as before
 library paired is stored, in memory and on disk, under its official twin: the key prewarm keeps, so each cover is
 held once. The fetch is bounded as a whole (8 s), not only its silences.
 
-Not yet: a cover the server names in a reply Rouen doesn't yet read natively (the queue's, now playing's) keeps the
+Not yet: a cover the server names in a reply Rouen doesn't yet read natively (the queue's) keeps the
 official key the official feed gives, served as above by its twin when the library paired it. Each goes native with
 its build (§18.1).
+
+### 18.3 Zone state from the server's own zones (2.0.9)
+
+**What.** The zone list, what plays, its state, position, volume and mute, the allowed controls and the play settings,
+read from the objects the server pushes on the native connection — the Transport's `Zones` list, each `Zone`, its
+`Endpoint`s, its `Queue`, `NowPlaying` (a `TransportItem`) and that item's track (`TransportTrack` → `TrackLite` →
+`AlbumLite`, the credits' `PerformerLite`s, the album's `Image`). No method is called; nothing new is sent.
+
+**The shape is the server's own.** The official zone is built inside the server from these very objects
+(`Roon.Broker.RoonApi.TransportService_3.ZoneToJson` and `EndpointToJson`), so Rouen turns them the same way and every
+reader of `zones` (Radio, scrobbles, the history, the waveform's peek, the wall, `/api/zones`, `/api/zone-state`, the
+shortcuts, HQPlayer's zones, native transport's belief) reads what it always read:
+- `zone_id` and `output_id`: the `ZoneId` and `EndpointId` as hex (`Sooid.Encode`; the zone's proven, §14.2).
+- `display_name`: the zone's `Name`, else its first available output's, else "Unnamed"; " + N" for N more outputs.
+- `outputs`: the endpoints whose `IsAvailable` is true; each with `can_group_with_output_ids` from `LinkCandidates`,
+  and a `volume` unless its `VolumeControlType` is None, Fixed or TemporarilyUnavailable: `type` "db"
+  (DigitalAttenuationDb), "incremental" (with nothing else), else "number"; `min`, `max`, `value`, `step` from the
+  `…VolumeDouble` members, `is_muted`; the limits when `SupportsVolumeLimits`.
+- `state`: `ZoneState` (Playing 0, Loading 1, Paused 2, Stopped 3) lower-cased. The allowed flags as sent; pause also
+  allowed for a channel playing or loading.
+- `queue_items_remaining`: `Count` − `CurrentItemIndex` (0 with no current item); `queue_time_remaining`:
+  `LengthSecondsRemaining` − the position. A `Queue` named and never pushed says neither, and the official zone's stand.
+- `settings`: `loop` "loop" / "loop_one" / "disabled" (`LoopMode`), `shuffle`, `auto_radio` (`AutoSwim`).
+- `now_playing`, for a track (`Mode` Track and no `AudioInput`), as `Roon.Broker.Transport.Zone` composes its
+  `LastStatus.NowPlaying`: line 1 the track's `Title`; line 2 the names of its credits of type MainPerformer,
+  Conductor and Ensemble — and Composer where the album's `Genres` hold "Jazz", "Classical" or "vocal" (the server's
+  own spelling) — each once, joined " / "; line 3 the album's `Title`; one line "Title - line 2". `length` the track's
+  `LengthSeconds` (0 when left out, its default); `seek_position` the zone's `SeekPosition`. The track is the item's
+  `TransportTrack` whose `IsCurrent` is true (its adapter writes it only when true), else its first.
+- `image_key`: the album `Image`'s own key is the server's, and other readers (album matching, the share card) know
+  the official key; so it is said as the official twin the library paired with it (§18.2), else as the official
+  now playing's when that is the same track (its line 1 and line 3), else as the server's own (`/api/image` serves
+  either). The official artist images stand for the same track.
+  The server's localized names (a credit's `LocalizedName` for the item's chosen languages) are not applied; the plain
+  `Name` is.
+
+**Native first, the official feed beside it** (`lib/zone-live.js`). One map, the one every reader holds:
+- A zone's fields are the server's own wherever it says them; what it can't say stays the official zone's: the svg
+  icon, artist images, an output's source controls (their `Status` enum is not in the catalogue).
+- Its now playing is the server's own when it could be read whole. When it can't — a channel's or an audio input's
+  (their lines come from objects not read here), or a track or album named and never pushed — it is the official
+  zone's, whole, never a mix of the two. A track is named-and-never-pushed when its `TransportItem`, its
+  `TransportTrack`, its `TrackLite` or `AlbumLite`, a `PerformerLite` that would be on line 2, the album's `Genres`
+  list (whether composers count) or its `Image` is. Nothing playing natively is nothing playing.
+- The zones are the official feed's and the Transport's own list (when held whole); a zone goes when neither has it.
+  Not the graph's every `Zone`: a zone remade is a new object with the same id and the old is never forgotten (§15.5).
+- The per-zone handling runs from hooks as it did from the official feed: a zone first seen (never a Radio start), a
+  zone changed in anything but its position, a zone gone. The position moves every second and is kept in the map
+  without a hook, as the official SDK's `zones_seek_changed` always was.
+- An output whose `VolumeControlType` now says no volume has none, whatever the official zone last said.
+- The native connection gone: the official feed alone, exactly as before. A read of it failing keeps the last good
+  read (no flapping between the two). Unpaired, the map empties and fills again at the server's next push, without
+  every zone first seen again at once.
+- Stale: a connection still up but no longer pushing would hold every zone where it was. When the official feed says
+  zones changed (or were added) and no object a zone is read from was pushed in the second before or the three
+  seconds after, the server's own zones are stale: the official zones stand whole until the server's own push again.
+- A read runs on a push of a `Transport`, `Zone` or `Endpoint` (a zone or an output can be new) or of any object the
+  last read named (its queue, item, track, album, credits, image, lists); the library's pages do not set it off. The
+  Transport is found once and kept while it is the same object.
+- A whole push of a `Queue` (its `Zone` always written) or a `TransportTrack` (its `Track`) drops the members it left
+  out, as a `Zone`'s and an `Endpoint`'s do (§15.4): a count run out reads 0, a track no longer current reads so.
+
+**Proof.** The members and enums are the decompiled server's and the catalogue's; §14.2 and §16.5 saw them on the
+owner's server. The composition is untried on a real server until the owner's: a zone or a line said wrongly natively
+shows there first, and the official feed stands behind it.
+

@@ -62,6 +62,7 @@ const { createStage1, fileCache } = require("./lib/roon-direct/stage1");
 const { createSettingsStore } = require("./lib/settings");
 const { createLogin } = require("./lib/login");
 const { createLink } = require("./lib/roon-direct/link");
+const { createZoneLive } = require("./lib/zone-live");
 const { emergencyOff } = require("./lib/roon-direct/always-on");
 const { createCovers } = require("./lib/covers");
 const { createImages } = require("./lib/roon-direct/images");
@@ -275,7 +276,6 @@ const updater = createUpdater(updaterOptions({ pkg, env: process.env, dir: __dir
 // Roon extension setup
 // ---------------------------------------------------------------------------
 let core      = null;
-let zones     = {};
 
 /*
  * The last few now_playing payloads Roon sent, exactly as they arrived.
@@ -369,6 +369,45 @@ try {
   }
 } catch (e) { /* unreadable legacy config — start unpaired; user authorises once */ }
 
+// Your zones, by id: the server's own first, the official API's beside them (lib/zone-live.js, native-remote.md
+// §18.3). One object for the life of the process; each zone's handling below runs from its hooks.
+const zoneLive = createZoneLive({
+  log: (line) => { console.log("[zones] " + line); }, twin: coverTwin,
+  hooks: {
+    reset() {
+      if (!outputsFeedLive) outputs = {};
+      Object.keys(zonePrevState).forEach(k => delete zonePrevState[k]);   // transitions reset: every zone newly seen
+    },
+    added(z) {
+      (z.outputs || []).forEach(o => { outputs[o.output_id] = o; });
+      handleRadioZone(z, true); // isInitial=true: never auto-start on a zone first seen
+      scrobbleUpdate(z);
+    },
+    changed(z) {
+      (z.outputs || []).forEach(o => { outputs[o.output_id] = o; });
+      // Before the radio decision, so the log shows the state that drove it.
+      logZoneTransition(z);
+      recordNpSample(z);   // /api/debug/zone-dump; no-op unless the track changed
+      handleRadioZone(z); scrobbleUpdate(z);
+      // Warm the NEXT track's waveform while this one plays (gated on the track changing inside wfPrefetchNext).
+      wfPrefetchNext(z).catch(() => { /* best effort; the endpoint retries */ });
+    },
+    removed(zid) { zoneGone(zid); },
+  },
+});
+const zones = zoneLive.map;
+/** A zone gone from both feeds: what Rouen kept for it goes too. @param {string} zid */
+function zoneGone(zid) {
+  // Only when the outputs feed isn't live: a grouped-away zone's output is still a real output.
+  const z = zones[zid];
+  if (z && !outputsFeedLive) (z.outputs || []).forEach(o => delete outputs[o.output_id]);
+  delete zonePrevState[zid]; // zone offline — reset so it won't auto-start if it returns
+  delete zoneLogPrev[zid];   // and so its return reads as a first sighting, not a transition
+  // A zone_id can come back (regrouping, a Core reboot): no episode, and nothing it played, carried over.
+  forgetRadioZone(zid);
+  scrobbleZoneGone(zid);   // what it was playing is over: counted as far as it was heard
+  zoneHistory.delete(zid);
+}
 // Rouen, or Rouen Lite (lib/lite.js, dev/design/rouen-lite.md §2.1): Lite is an extension of its own in Roon.
 const ROUEN_IDENTITY = rouenIdentity();
 const roon = new RoonApi({
@@ -402,54 +441,10 @@ const roon = new RoonApi({
     console.log("[roon] paired with core", c.core_id,
                 "(" + (c.display_name || "unnamed") + " " + (c.display_version || "") + ")");
     _statusPair = "Paired with " + c.core_id; _statusPairErr = false; pushStatus();
+    // The zone feed: your server's own zones first, the official API's beside them (lib/zone-live.js, §18.3).
     c.services.RoonApiTransport.subscribe_zones((cmd, data) => {
-      if (cmd === "Subscribed") {
-        console.log("[roon] zone subscription established —",
-                    (data.zones || []).length, "zone(s)");
-        zones = {};
-        if (!outputsFeedLive) outputs = {};
-        // Reset transition tracking — treat every zone as newly seen.
-        Object.keys(zonePrevState).forEach(k => delete zonePrevState[k]);
-        (data.zones || []).forEach(z => {
-          zones[z.zone_id] = z;
-          (z.outputs || []).forEach(o => { outputs[o.output_id] = o; });
-          handleRadioZone(z, true); // isInitial=true: never auto-start on reconnect snapshot
-          scrobbleUpdate(z);
-        });
-      } else if (cmd === "Changed") {
-        (data.zones_added   || []).forEach(z => { zones[z.zone_id] = z;
-          (z.outputs || []).forEach(o => { outputs[o.output_id] = o; }); handleRadioZone(z, true); scrobbleUpdate(z); });
-        (data.zones_changed || []).forEach(z => { zones[z.zone_id] = z;
-          (z.outputs || []).forEach(o => { outputs[o.output_id] = o; });
-          // Before the radio decision, so the log shows the state that drove it.
-          logZoneTransition(z);
-          recordNpSample(z);   // /api/debug/zone-dump; no-op unless the track changed
-          handleRadioZone(z); scrobbleUpdate(z);
-          // Warm the NEXT track's waveform while this one plays. Gated on the
-          // track actually changing inside wfPrefetchNext — this push arrives
-          // many times a second. Fire-and-forget: nothing here waits on it, and
-          // a failure means the next track is decoded on demand instead.
-          wfPrefetchNext(z).catch(() => { /* best effort; the endpoint retries */ });
-        });
-        (data.zones_removed || []).forEach(zid => {
-          const z = zones[zid];
-          // Only when the outputs feed isn't live — see outputsFeedLive above:
-          // a grouped-away zone's output is still a real output.
-          if (z && !outputsFeedLive) (z.outputs || []).forEach(o => delete outputs[o.output_id]);
-          delete zones[zid];
-          delete zonePrevState[zid]; // zone offline — reset so it won't auto-start if it returns
-          delete zoneLogPrev[zid];   // and so its return reads as a first sighting, not a transition
-          // A zone_id can come back (regrouping, a Core reboot). It must not
-          // inherit an episode from before, or a stranding latched then would
-          // resume a queue nobody is listening to now.
-          forgetRadioZone(zid);
-          // Same reasoning for what it played: a zone_id that comes back is a
-          // different queue, and presenting the old zone's tracks under it
-          // would offer to play next from a session that is over.
-          scrobbleZoneGone(zid);   // what it was playing is over: counted as far as it was heard
-          zoneHistory.delete(zid);
-        });
-      }
+      if (cmd === "Subscribed") console.log("[roon] zone subscription established —", (data.zones || []).length, "zone(s)");
+      zoneLive.official(cmd, data);
     });
     // A second, long-lived subscription for outputs. The zone feed above only
     // ever mentions an output as a member of a zone, so it cannot report a
@@ -492,7 +487,7 @@ const roon = new RoonApi({
     if (svcTimer.unref) svcTimer.unref();
   },
   core_unpaired: function () {
-    core = null; zones = {}; outputs = {}; outputsFeedLive = false;
+    core = null; zoneLive.officialGone(); outputs = {}; outputsFeedLive = false;
     Object.keys(zonePrevState).forEach(k => delete zonePrevState[k]);
     // Radio working state goes with it. A stranding latched before the drop
     // would otherwise survive the reconnect and press play on a queue Roon
@@ -1544,9 +1539,10 @@ choices.nativeWith({ optIn: () => { roonDirect.optIn(); }, optOut: () => { roonD
 // core_paired, written above, tells it through this: the handler only ever
 // runs after start-up, but sits in the file before roonDirect exists.
 function roonDirectPaired() { roonDirect.paired(); }
-function roonDirectLinkUp() { roonDirect.linkUp(); }
-function roonDirectLinkDown(why, planned) { roonDirect.linkDown(why, planned); }
-function roonDirectLinkBroken(why) { roonDirect.linkBroken(why); }
+// The zones read from the server's own objects while its connection is open (lib/zone-live.js, §18.3).
+function roonDirectLinkUp() { roonDirect.linkUp(); const s = roonLink.session(); if (s && s.graph) zoneLive.attach(s.graph); }
+function roonDirectLinkDown(why, planned) { zoneLive.detach(); roonDirect.linkDown(why, planned); }
+function roonDirectLinkBroken(why) { zoneLive.detach(); roonDirect.linkBroken(why); }
 
 // Load persisted API keys (set via web UI settings).
 //
@@ -7890,6 +7886,7 @@ const covers = createCovers({ dir: path.join(__dirname, "data", "art-cache"), co
   index: () => albumIndex, official: getImage, native: () => (roonCoreHost() ? roonImages : null), debug: DEBUG });
 covers.mount(app);
 function prewarmAlbumArt() { return covers.prewarm(); }
+function coverTwin(/** @type {string} */ k) { return covers.officialKeyFor(k); }   // a server cover key's official twin (lib/zone-live.js)
 
 // Album detail: requires ?offset=N
 // Smart playlists — saved library views. No Roon involvement at all, so these

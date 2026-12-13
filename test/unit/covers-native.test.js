@@ -214,3 +214,10 @@ test("/api/image: a server's key is served from its twin's prewarmed tile with t
   });
   assert.equal(got, "DISK");
 });
+
+test("the official key paired with one of the server's own (a zone's now playing says it, lib/zone-live.js); none for another", () => {
+  const { c } = store({ covers: [["aaaaaaaa", "off1"]] });
+  assert.equal(c.officialKeyFor("aaaaaaaa"), "off1");
+  assert.equal(c.officialKeyFor("bbbbbbbb"), null, "not paired");
+  assert.equal(c.officialKeyFor("off1"), null, "an official key has no twin of its own");
+});
