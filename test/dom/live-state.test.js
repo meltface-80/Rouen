@@ -25,150 +25,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const harness = require("./harness");
 
-const tile = (offset, title, subtitle) => ({ offset, title, subtitle, image_key: "k" + offset });
-// The report's two lists. Ride Lonesome is in both, at the same offset, so it
-// is the SAME tile before and after — which is what reuse is checked on.
-const BEFORE = [
-  tile(10, "Ride Lonesome", "Beck"),
-  tile(11, "Hope Is the Thing with Feathers", "Rhiannon Giddens"),
-  tile(12, "You May Offend", "The Proclaimers"),
-];
-const AFTER = [
-  tile(20, "Los Ojos Del Cóndor", "Hermanos Gutiérrez"),
-  tile(21, "The Meaning of Flowers", "Agnes Obel"),
-  tile(22, "Cursum Perficio", "Anthrax"),
-  tile(23, "Pylon", "Beabadoobee"),
-  tile(10, "Ride Lonesome", "Beck"),
-];
-const RANDOM = [tile(30, "Smash", "Patricia Barber"), tile(31, "Time Stand Still", "Rush")];
-const UNPLAYED = [tile(40, "Strictly Personal", "Captain Beefheart"), tile(41, "Green", "R.E.M.")];
-
-const ZONE = (np, remaining) => ({
-  zone_id: "z1", display_name: "Living Room", state: "playing",
-  is_previous_allowed: true, is_next_allowed: true, is_seek_allowed: true,
-  settings: { shuffle: false, loop: "disabled", auto_radio: false },
-  queue_items_remaining: remaining,
-  outputs: [{ output_id: "o1", display_name: "Living Room", is_muted: false, volume: null }],
-  now_playing: { line1: np, line2: "R.E.M.", line3: "Green", artists: [], length: 200, seek_position: 5 },
-});
-
-function stub(extra) {
-  return `
-window.__rev = { snapshot: "1", library: "1.0", dates: "0", plays: "0", settings: "0",
-                 labels: "0.0.0", picks: "0", discover: "0", day: "2026-09-27" };
-window.__libList = ${JSON.stringify(BEFORE)};
-window.__asks = { lib: [], random: [], unplayed: [], queue: 0, live: 0, date: 0 };
-window.__zone = ${JSON.stringify(ZONE("Pop Song 89", 2))};
-window.__queue = { items: [
-  { queue_item_id: 1, title: "Pop Song 89", subtitle: "R.E.M.", length: 200 },
-  { queue_item_id: 2, title: "Get Up", subtitle: "R.E.M.", length: 160 },
-  { queue_item_id: 3, title: "You Are the Everything", subtitle: "R.E.M.", length: 220 }
-], history: [] };
-window.__releaseDate = "2026";
-// Per-endpoint delays, for the tests that need the network's ORDER to be the
-// real one rather than the stub's (everything answers at once otherwise).
-window.__delays = {};
-function __route(url) {
-  var q = new URLSearchParams(url.split("?")[1] || "");
-  if (url.indexOf("/api/live") > -1) {
-    window.__asks.live++;
-    return window.__json({ rev: JSON.parse(JSON.stringify(window.__rev)) });
-  }
-  if (url.indexOf("/api/library/facets") > -1)
-    return window.__json({ total: 5, dated: 5, decades: [], sources: [], hasPlays: true });
-  if (url.indexOf("/api/library/albums") > -1) {
-    var off = +q.get("offset") || 0, cnt = +q.get("count") || 60;
-    window.__asks.lib.push({ sort: q.get("sort"), count: cnt, offset: off });
-    var list = window.__libList;
-    return window.__json({ albums: list.slice(off, off + cnt), offset: off, total: list.length });
-  }
-  // Recorded as "count:seed" — the Home rows ask for 30, the walls for more,
-  // so one list tells the row and the wall apart.
-  if (url.indexOf("/api/random-albums") > -1) {
-    window.__asks.random.push(q.get("count") + ":" + q.get("seed"));
-    return window.__json({ albums: ${JSON.stringify(RANDOM)}, total: 2,
-                           filtered: !!q.get("filter_type") });
-  }
-  if (url.indexOf("/api/home/unplayed") > -1) {
-    window.__asks.unplayed.push(q.get("count") + ":" + q.get("seed"));
-    return window.__json({ albums: ${JSON.stringify(UNPLAYED)}, total: 2, months: 6 });
-  }
-  if (url.indexOf("/api/album/release-date") > -1) {
-    window.__asks.date++;
-    return window.__json({ release_date: window.__releaseDate });
-  }
-  if (url.indexOf("/api/album/extras") > -1)
-    return window.__json({ year: 2026, release_date: window.__releaseDate });
-  if (url.indexOf("/api/album") > -1)
-    return window.__json({ title: "Ride Lonesome", subtitle: "Beck", image_key: "k10",
-      actions: [{ kind: "play_now", title: "Play Now" }], tracks: [{ title: "One", subtitle: "Beck" }] });
-  if (url.indexOf("/api/queue") > -1) {
-    window.__asks.queue++;
-    var body = JSON.parse(JSON.stringify(window.__queue));
-    // A real queue read is a Core round trip. Held open when asked, so a
-    // re-read that blanks the list or says "Loading…" first stays that way
-    // long enough to be seen.
-    if (!window.__queueDelay) return window.__json(body);
-    return new Promise(function (res) {
-      setTimeout(function () { res(new Response(JSON.stringify(body),
-        { status: 200, headers: { "Content-Type": "application/json" } })); }, window.__queueDelay);
-    });
-  }
-  if (url.indexOf("/api/zone-state") > -1) {
-    // A playing zone's position moves on every read, the way Roon's does —
-    // so a queue check that keyed on it would fire on every poll.
-    if (window.__zone && window.__zone.now_playing) window.__zone.now_playing.seek_position++;
-    return window.__json({ zone: JSON.parse(JSON.stringify(window.__zone)) });
-  }
-  if (url.indexOf("/api/zones") > -1)      return window.__json({ zones: [window.__zone] });
-  if (url.indexOf("/api/filters") > -1)    return window.__json({ genres: [] });
-  if (url.indexOf("/api/home/") > -1)      return window.__json({ albums: [], label: null, album: null });
-  if (url.indexOf("/api/smart-picks") > -1) return window.__json({ picks: [] });
-  if (url.indexOf("/api/user-playlists") > -1) return window.__json({ playlists: [] });
-  if (url.indexOf("/api/status") > -1)     return window.__json({ paired: true });
-  if (url.indexOf("/api/settings") > -1)   return window.__json({});
-  return undefined;
-}
-window.__installFetch(function (url) {
-  var res = __route(url);
-  for (var k in window.__delays) {
-    if (res && url.indexOf(k) > -1) {
-      var ms = window.__delays[k];
-      return res.then(function (r) { return new Promise(function (ok) { setTimeout(function () { ok(r); }, ms); }); });
-    }
-  }
-  return res;
-});
-try {
-  localStorage.setItem("rra-zone", "z1");
-  localStorage.setItem("rra-library-view", JSON.stringify({ v: 2, sort: "year", dir: "desc", seed: 1, played: "any" }));
-  localStorage.removeItem("rra-home-cache-v1");
-} catch (e) { /* storage optional here: every test below sets what it needs */ }
-${extra || ""}
-`;
-}
-
-const HELPERS = `
-  function titlesIn(el) {
-    return Array.prototype.map.call(el.querySelectorAll(".album"), function (t) {
-      var x = t.querySelector(".album-title");
-      return x ? x.textContent : "";
-    });
-  }
-  function homeTitles() { return titlesIn(document.getElementById("home-library")); }
-  function homeTile(title) {
-    var tiles = document.getElementById("home-library").querySelectorAll(".album");
-    for (var i = 0; i < tiles.length; i++) {
-      var x = tiles[i].querySelector(".album-title");
-      if (x && x.textContent === title) return tiles[i];
-    }
-    return null;
-  }
-  function rowAsks() { return window.__asks.lib.filter(function (c) { return c.count === 30; }).length; }
-  function homeShown() { return !document.getElementById("home-view").classList.contains("hidden"); }
-  // One poll (3 s) plus the idle window (1.2 s) plus slack.
-  var LIVE_WAIT = 4700;
-`;
+const { tile, BEFORE, AFTER, RANDOM, UNPLAYED, ZONE, stub, HELPERS } = require("./live-stub");
 
 const titles = (list) => list.map(a => a.title);
 
@@ -380,10 +237,10 @@ test("the Queue tab follows the queue", async (t) => {
   });
 });
 
-test("the random rows re-read their own draw, and draw again after five minutes", async (t) => {
+test("the random rows re-read their own draw; Not played draws again after five minutes, Random albums does not", async (t) => {
   if (!harness.available) { t.skip("no chromium binary available"); return; }
   const r = harness.renderPage({
-    name: "live-random-seed", windowSize: "390x844", stub: stub(), budgetMs: 420000,
+    name: "live-random-seed", windowSize: "390x844", stub: stub(), budgetMs: 120000,
     driver: `
       ${HELPERS}
       await window.__sleep(900);
@@ -400,12 +257,19 @@ test("the random rows re-read their own draw, and draw again after five minutes"
       document.getElementById("topbar-back").click();
       await window.__sleep(900);
       T("quick_visit", window.__asks.random.slice());
-      // Out again, and back after the TTL: a new draw.
+      T("quick_visit_unplayed", window.__asks.unplayed.slice());
+      // Out again, and back five minutes later (the clock moved on, the same day): Not played is drawn anew.
       document.getElementById("home-library-title").click();
-      await window.__sleep(301000);
+      await window.__sleep(600);
+      var realNow = Date.now.bind(Date), later = realNow() + 301000;
+      if (new Date(later).getDate() !== new Date(realNow()).getDate()) later = realNow() + 1000;   // never across midnight
+      var skew = later - realNow();
+      Date.now = function () { return realNow() + skew; };
       document.getElementById("topbar-back").click();
       await window.__sleep(1500);
       T("late_visit", window.__asks.random.slice());
+      T("late_visit_unplayed", window.__asks.unplayed.slice());
+      T("skewed", skew > 300000);
     `,
   });
   harness.assertNoPageError(assert, r);
@@ -419,12 +283,17 @@ test("the random rows re-read their own draw, and draw again after five minutes"
   });
   await t.test("a visit inside five minutes draws nothing", () => {
     assert.equal(r.quick_visit.length, 2);
+    assert.equal(r.quick_visit_unplayed.length, 2);
   });
-  await t.test("THE old TTL bug: a visit after five minutes draws afresh", () => {
+  await t.test("THE old TTL bug: Not played draws afresh on a visit after five minutes", () => {
+    if (!r.skewed) return;   // the run fell a few minutes before midnight: the jump was not five minutes
     // It never did before v1.8.65: the stamp was renewed before the rows were
     // asked, and a row holding tiles then read the renewed stamp as fresh.
-    assert.equal(r.late_visit.length, 3, "the rows were not drawn again after the TTL");
-    assert.notEqual(r.late_visit[2], r.first[0], "the new draw reused the old seed");
+    assert.equal(r.late_visit_unplayed.length, 3, "the row was not drawn again after the TTL");
+    assert.notEqual(r.late_visit_unplayed[2], r.first_unplayed[0], "the new draw reused the old seed");
+  });
+  await t.test("Random albums keeps its draw past five minutes: the day's, until Refresh or midnight", () => {
+    assert.deepEqual(r.late_visit, [r.first[0], r.first[0]], "a visit drew the Random albums row again");
   });
 });
 
@@ -724,13 +593,18 @@ test("a cold open keeps a recent draw, and redraws a stale one exactly once", as
   if (!harness.available) { t.skip("no chromium binary available"); return; }
   // The order that exposes it: the saved copy is painted, THEN the first live
   // answer arrives (and refreshes the rows it can see), and only then does the
-  // pairing check let bootstrap reach showHome().
-  const cached = (ageMs) => stub(`
+  // pairing check let bootstrap reach showHome(). Not played's draw is saved
+  // with Home's copy and lasts five minutes; Random albums' is the day's
+  // (public/random-draw.js), kept on its own: drawn today, or yesterday.
+  const cached = (ageMs, randomDay) => stub(`
     window.__delays = { "/api/live": 150, "/api/status": 700 };
     try {
       var at = Date.now() - ${ageMs};
+      var today = new Date(); today.setHours(0, 0, 0, 0);
+      var drawnAt = ${randomDay === "yesterday" ? "today.getTime() - 1000" : "Math.max(today.getTime(), Date.now() - 1000)"};
+      localStorage.setItem("rra-random-draw", JSON.stringify({ seed: 777, at: drawnAt }));
       localStorage.setItem("rra-home-cache-v1", JSON.stringify({
-        random: ${JSON.stringify(RANDOM)}, randomAt: at, randomSeed: 777,
+        random: ${JSON.stringify(RANDOM)}, randomSeed: 777,
         unplayed: { aotd: null, albums: ${JSON.stringify(UNPLAYED)} }, unplayedAt: at, unplayedSeed: 888 }));
     } catch (e) { /* storage optional */ }
   `);
@@ -740,18 +614,19 @@ test("a cold open keeps a recent draw, and redraws a stale one exactly once", as
     T("random", window.__asks.random.slice());
     T("unplayed", window.__asks.unplayed.slice());
   `;
-  const fresh = harness.renderPage({ name: "live-cold-fresh", windowSize: "390x844", stub: cached(60 * 1000), driver: DRIVER });
-  const stale = harness.renderPage({ name: "live-cold-stale", windowSize: "390x844", stub: cached(6 * 60 * 1000), driver: DRIVER });
+  const fresh = harness.renderPage({ name: "live-cold-fresh", windowSize: "390x844", stub: cached(60 * 1000, "today"), driver: DRIVER });
+  const stale = harness.renderPage({ name: "live-cold-stale", windowSize: "390x844", stub: cached(6 * 60 * 1000, "yesterday"), driver: DRIVER });
   harness.assertNoPageError(assert, fresh);
   harness.assertNoPageError(assert, stale);
-  await t.test("inside five minutes: the saved draw is re-read, not redrawn", () => {
+  await t.test("inside five minutes, the same day: the saved draws are re-read, not redrawn", () => {
     assert.deepEqual(fresh.random, ["30:777"]);
     assert.deepEqual(fresh.unplayed, ["30:888"]);
   });
-  await t.test("after five minutes: one new draw, not the old one and then a new one", () => {
+  await t.test("after five minutes, and a day on: one new draw each, not the old one and then a new one", () => {
     assert.equal(stale.random.length, 1, "the rows were drawn more than once: " + JSON.stringify(stale.random));
     assert.notEqual(stale.random[0], "30:777");
     assert.equal(stale.unplayed.length, 1, JSON.stringify(stale.unplayed));
+    assert.notEqual(stale.unplayed[0], "30:888");
   });
 });
 

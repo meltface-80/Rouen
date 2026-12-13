@@ -57,6 +57,9 @@ scroll as rows. Everything since v2.0.8.
 
 ### Fixed
 
+- **Random albums stay put:** the wall its title opens shows the same albums in the same order as the Home row, and
+  Back to Home shows them again. They change only when you press Refresh, or at midnight. Before, the wall drew its
+  own set on every open and the row drew again on a visit five minutes on (two draws where there was meant to be one).
 - **An album's review on a phone had no Show more:** on the About tab the review was cut short with no way to read
   the rest. Whether it needed Show more was weighed once, when the review arrived, which is while About is hidden and
   so nothing measures as cut short (a hidden box has no height). It is weighed again each time About is shown.

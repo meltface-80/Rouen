@@ -767,30 +767,26 @@
       default:         return [];
     }
   }
-  // The two random rows are a DRAW, fixed by a seed so that re-reading them
-  // shows the same albums with current facts (seededPick on the server). They
-  // are drawn afresh on a Home visit once HOME_ROWS_TTL_MS old — that TTL is
-  // what stops every Back tap costing a new set of covers.
+  // The Not played row is a DRAW, fixed by a seed so that re-reading it shows the same albums with current facts
+  // (seededPick on the server), drawn afresh on a Home visit once HOME_ROWS_TTL_MS old. Random albums is the one
+  // daily draw its wall shares (public/random-draw.js): it changes on Refresh or at midnight, never on a visit.
   const HOME_ROWS_TTL_MS = 5 * 60 * 1000;
   const newHomeSeed = () => Math.floor(Math.random() * 1e9) + 1;
-  const homeSeeds = { unplayed: newHomeSeed(), random: newHomeSeed() };
-  let homeRowsRolledAt = 0;
-  function rerollHomeRandomRows() {
-    homeSeeds.unplayed = newHomeSeed();
-    homeSeeds.random = newHomeSeed();
-    homeRowsRolledAt = Date.now();
-  }
+  const randomDraw = window.RouenRandomDraw;
+  const homeSeeds = { unplayed: newHomeSeed() };
+  let homeRowsRolledAt = 0;   // the Not played row's draw
   // Settled BEFORE anything loads the two rows — by a Home visit, and by the
   // cold open's repaint, because the first live answer can reach the rows
   // before bootstrap gets as far as showHome(). Deciding it in only one of the
   // two drew the rows twice on an old copy: once with its seeds, once anew.
   function rerollHomeRandomRowsIfDue() {
-    if (!homeRowsRolledAt || (Date.now() - homeRowsRolledAt) >= HOME_ROWS_TTL_MS) rerollHomeRandomRows();
+    if (!homeRowsRolledAt || (Date.now() - homeRowsRolledAt) >= HOME_ROWS_TTL_MS) { homeSeeds.unplayed = newHomeSeed(); homeRowsRolledAt = Date.now(); }
+    randomDraw.rollIfDue();
   }
   function homeRowStamp(id) {
     const s = liveStamp(homeRowDeps(id));
     if (id === "library") return libSortKey() + "#" + s;
-    if (id === "unplayed" || id === "random") return "seed=" + homeSeeds[id] + "#" + s;
+    if (id === "unplayed" || id === "random") return "seed=" + (id === "random" ? randomDraw.seed() : homeSeeds.unplayed) + "#" + s;
     return s;
   }
   // id -> { held: the stamp of what the row shows, inflight: the stamp being
@@ -1042,16 +1038,9 @@
     setTopbarNav(false, false, true);   // Home: search box, no Back/Refresh
     const m = document.querySelector("main");
     if (m) m.scrollTop = 0;
-    // The unplayed + random rows keep their DRAW for 5 minutes: every Back tap
-    // lands here, and a fresh draw each time re-fetched ~60 cover images through
-    // the Roon Core — the single biggest repeated cost in the app. After that a
-    // visit draws them afresh.
-    //
-    // It never did, from the day the rows became a table until v1.8.65. The
-    // stamp was set BEFORE the rows were asked whether they were fresh, and the
-    // freshness check read that same stamp — so a visit after the five minutes
-    // renewed the stamp, and every row holding tiles then answered "fresh". The
-    // draw is its own step now, and freshness is the stamp model above.
+    // Every Back tap lands here, and a fresh draw each time re-fetched ~60 covers through the Core: Not played keeps
+    // its DRAW for 5 minutes, Random albums its daily one (random-draw.js). The draw is settled first, its own step
+    // (v1.8.65: a stamp renewed before the freshness check made every row holding tiles answer "fresh").
     rerollHomeRandomRowsIfDue();
     refreshHomeRows();
   }
@@ -1102,7 +1091,7 @@
     if (window.RouenPlaylistHead && window.RouenPlaylistHead.back()) return;   // a playlist's page: back to its list
     showHome();
   });
-  if (topbarRefresh) topbarRefresh.addEventListener("click", () => loadRandom());
+  if (topbarRefresh) topbarRefresh.addEventListener("click", () => redrawRandom());
 
   // (The Home rows' TTL, HOME_ROWS_TTL_MS, is declared with their seeds above.)
 
@@ -1257,7 +1246,7 @@
   async function loadHomeRandom(isCurrent) {
     if (!homeRandom) return false;
     if (!rowHasContent(homeRandom)) homeRandom.innerHTML = '<div class="home-carousel-empty">Loading…</div>';
-    const seed = homeSeeds.random;
+    const seed = randomDraw.seed();
     try {
       const r = await fetch("/api/random-albums?count=30&seed=" + seed);
       if (!isCurrent()) return false;
@@ -1274,7 +1263,7 @@
       if (!isCurrent()) return false;
       const albums = (j && j.albums) || [];
       renderHomeRandom(albums);
-      if (albums.length) saveHomeCache({ random: albums, randomAt: homeRowsRolledAt, randomSeed: seed });
+      if (albums.length) saveHomeCache({ random: albums, randomSeed: seed });
       return true;
     } catch (e) {
       if (!isCurrent()) return false;
@@ -5247,16 +5236,12 @@
     // Order and enablement first: painting into the default order and then
     // reordering is a visible flash on every cold open.
     applyHomeLayout();
-    // The random rows' DRAW comes back with them — their seeds and when they
-    // were drawn — so within the TTL the re-read asks for the same albums and a
-    // reopen changes only facts that moved; after it, showHome draws again. The
-    // OLDER of the two times, so a stale sibling cannot ride a fresh one. A copy
-    // saved before v1.8.65 has no seeds, and its rows are simply drawn afresh.
-    if (typeof c.unplayedSeed === "number" && typeof c.randomSeed === "number" &&
-        typeof c.unplayedAt === "number" && typeof c.randomAt === "number") {
+    // The Not played row's DRAW comes back with it — its seed and when it was drawn — so within the TTL the re-read
+    // asks for the same albums and a reopen changes only facts that moved; after it, showHome draws again. Random
+    // albums keeps its own (public/random-draw.js); its saved tiles are painted only if they are that draw's.
+    if (typeof c.unplayedSeed === "number" && typeof c.unplayedAt === "number") {
       homeSeeds.unplayed = c.unplayedSeed;
-      homeSeeds.random = c.randomSeed;
-      homeRowsRolledAt = Math.min(c.unplayedAt, c.randomAt);
+      homeRowsRolledAt = c.unplayedAt;
     }
     rerollHomeRandomRowsIfDue();
     let painted = false;
@@ -5271,7 +5256,7 @@
       renderHomeUnplayed(c.unplayed.albums);
       painted = rowHasContent(homeUnplayed) || painted;
     }
-    if (c.random   && homeRandom)   { renderHomeRandom(c.random);                              painted = rowHasContent(homeRandom)   || painted; }
+    if (c.random   && homeRandom && c.randomSeed === randomDraw.seed()) { renderHomeRandom(c.random);                              painted = rowHasContent(homeRandom)   || painted; }
     // Only when it was cached in the order that is current NOW. For this row a
     // copy in another order is not "slightly old", it is the WRONG ORDER, and
     // painting it would flash the previous sort on every cold open. A copy
@@ -5777,8 +5762,9 @@
     }
   }
 
-  // The random wall's DRAW (v1.8.65). Every loadRandom() is a new one — that is
-  // what Refresh, a new filter and a resize all mean — and while it is on screen
+  // The random wall's DRAW (v1.8.65). The whole library's is the one daily draw Home's row shows (random-draw.js):
+  // only Refresh (redrawRandom) or midnight draws it anew. Under a decade every loadRandom() is a new one — Refresh,
+  // a new filter and a resize all mean that there — and while it is on screen
   // it is re-read with the same seed when the library moves, so the same albums
   // stay put with current facts. Only the draws made from the snapshot take a
   // seed (the whole library, or a decade). A genre or tag wall is drawn by Roon
@@ -5822,7 +5808,8 @@
       albumCount = computeAlbumCount();
       renderSkeletons(albumCount);
       markRandomDraw();
-      randomWallSeed = newHomeSeed();
+      randomDraw.rollIfDue();
+      randomWallSeed = activeFilter ? newHomeSeed() : randomDraw.seed();
     }
     // A draw is abandoned when a newer draw starts. A re-read also when a newer
     // re-read starts or anything else takes the grid — and it never counts as
@@ -5876,6 +5863,13 @@
       if (!live && seq === randomWallSeq) refreshBtn.disabled = false;
     }
   }
+  /** Refresh: the whole library's draw drawn anew (Home's row follows it), or a filter's wall drawn again. */
+  function redrawRandom() { if (!activeFilter) randomDraw.roll(); loadRandom(); }
+  // Midnight with the page open: the new day's draw, where it shows.
+  randomDraw.armMidnight(() => {
+    if (homeOnScreen()) refreshHomeRows();
+    else if (randomWallOnScreen() && !activeFilter) { randomWallSeed = randomDraw.seed(); loadRandom({ live: true }); }
+  });
   onLive(() => {
     if (!randomWallOnScreen() || !randomWallSeeded() || randomWallStamp === liveStamp(["library"])) return;
     liveWhenIdle("random-wall", () => {
@@ -8022,7 +8016,7 @@
   })();
 
   // ----- Boot -----
-  refreshBtn.addEventListener("click", loadRandom);
+  refreshBtn.addEventListener("click", () => redrawRandom());
 
   // ----- Filter sheet (All / Genre / Tag) -----
   (() => {
