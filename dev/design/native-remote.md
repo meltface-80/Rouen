@@ -2774,6 +2774,37 @@ it as its code says, which only a real server signed in to Roon's metadata servi
 an answer it cannot read is a review not shown, as before. This replaces the plan above to prove a new method on the
 owner's server with a probe first: the owner asked for no more probes, and the method is Roon's own app's.
 
+### 16.9 The Home search finds your streaming services' albums, through Roon (2.0.9)
+
+**Why.** The owner, 2026-12-12: "search from the home screen should be searching my Roon library but also any streaming
+service added. And it isn't." v1.9.72-t77 took out Rouen's own TIDAL and Qobuz search sections with its own sign-ins,
+and nothing took their place: the Home search read Rouen's album index and Pitchfork's lists alone.
+
+**What it does.** `GET /api/search/external` answers with `streaming` beside `pitchfork`: up to eight albums from TIDAL
+or Qobuz, not in the library, for the words typed (`lib/search-streaming.js`). Both of Roon's searches are asked side by
+side, each under the route's deadline (10 s), one failing never emptying the other:
+- **Roon's own** (`Library::UnifiedSearch`, run live since §9.1, the call Smart Picks make, `find.js` `albumsBy`). Its
+  albums carry their source (TIDAL 128, Qobuz 256), whether they are in the library, and an id: the albums taken are
+  from a service, not in the library, with an id, in Roon's order, the same title and credit once. Nothing new is called.
+  What a search sends stays in the connection's graph until it is released or the connection ends, and the add to
+  library needs `find.js`'s own reserve: Roon's own search is asked only while the graph has 50,000 objects of room
+  (`find.js` `room()`; the owner's library, just read, leaves about 99,000).
+- **The official API's** (the browse `search` hierarchy, as `album-search.js` opens an album): its Albums give each
+  album the picture key Roon serves (a catalogue album's key from Roon's own search does not load, §12.17), matched by
+  title and credit. When Roon's own search can't be asked or doesn't answer, its albums are the answer, less those in
+  the library (Rouen's index), with no service named. One official search runs at a time on its own browse session.
+
+A query is kept five minutes; under two characters Roon is not asked. Read only: nothing is added or played.
+
+**On screen** (`public/search-external.js`, moved out of `app.js` with Pitchfork's section): below the library's
+results and above Pitchfork's, a section headed by the services it holds ("From Qobuz and TIDAL"), each row Roon's
+picture, the title, the artist and the service. A tap leaves the search and opens THE album view, as a Smart Pick's
+does (`RouenStreaming.find`, with the service and album id Roon gave): its tracks, Roon's own Play Now and Queue, and
+Add to library from its ⋯.
+
+**Not proven here.** No test reaches a real server; the calls are the ones Smart Picks and the album view already make
+on the owner's server.
+
 ## 17. Native only — the official API gone, and no switch (the owner, 2026-10-28)
 
 **The owner's words:** "Map out full reliance on native mode with existing functionality and report what's still

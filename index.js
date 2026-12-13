@@ -51,6 +51,8 @@ const { parseFilter } = require("./lib/filter-params");
 const { mountBrowseDebug } = require("./lib/debug-browse-routes");
 const { mountRoonDirectProbe, mountRoonDirect } = require("./lib/roon-direct/route");
 const { mountSearchExternal } = require("./lib/routes/search-external");
+const { mountSearchLibrary } = require("./lib/routes/search-library");
+const { createStreamingSearch } = require("./lib/search-streaming");
 const { mountIndexStatus } = require("./lib/routes/index-status");
 const { mountBrowseFilters } = require("./lib/routes/browse-filters");
 const { mountRandomPicks } = require("./lib/routes/random-picks");
@@ -11462,33 +11464,15 @@ mountArtists(app, { ready: isIndexBuilt, stamp: () => liveRevisions().library, a
 
 // GET /api/search-status ("Building search index… NN%"): lib/routes/index-status.js, mounted with the label scan's.
 
-// GET /api/search?q=...&limit=60
-app.get("/api/search", async (req, res) => {
-  if (!core) return res.status(503).json({ error: "Not paired with Roon Core yet" });
-  const q     = String(req.query.q || "");
-  const limit = Math.max(1, Math.min(100, parseInt(req.query.limit || "60", 10)));
-  if (!q.trim()) return res.json({ query: q, results: [], indexed: albumIndex.count });
-  try {
-    await ensureAlbumIndex();
-    // If the very first build is still running, ask the client to wait & retry.
-    if (albumIndex.count === 0 && albumIndex.building) {
-      return res.json({ query: q, results: [], building: true, progress: albumIndex.progress });
-    }
-    const nq      = normalize(q);
-    const results = searchAlbums(q, limit);
-    // A disabled feature does not appear in results. The label index is still
-    // populated from before it was switched off, so this has to be asked
-    // rather than inferred from emptiness.
-    const labels  = labelsEnabled ? searchLabels(nq) : [];
-    const artists = searchArtists(nq);
-    res.json({ query: q, count: results.length, indexed: albumIndex.count, results, labels, artists });
-  } catch (e) {
-    res.status(500).json({ error: e.message });
-  }
-});
+// GET /api/search?q=...&limit=60: lib/routes/search-library.js (moved out in 2.0.9).
+mountSearchLibrary(app, { paired: () => !!core, index: () => albumIndex, ensure: ensureAlbumIndex, normalize, albums: searchAlbums,
+  labels: searchLabels, labelsOn: () => labelsEnabled, artists: searchArtists });
 
-// Global search's external source, Pitchfork's review lists: lib/routes/search-external.js (moved out in 2.0.9-t14).
-mountSearchExternal(app, { pitchfork: () => pitchforkListing });
+// Global search's sources beyond the library: Pitchfork's review lists, and your streaming services' albums found through
+// Roon (lib/search-streaming.js, native-remote.md §16.9): lib/routes/search-external.js.
+const streamingSearch = createStreamingSearch({ native: () => (roonDirect.active() ? roonDirect.finder : null), browse, load,
+  zones: () => zones, inLibrary: libraryRecordOf, normalize, creditHasArtist, log: (line) => console.log(line) });
+mountSearchExternal(app, { pitchfork: () => pitchforkListing, streaming: (q) => (core ? streamingSearch.search(q) : Promise.resolve([])) });
 
 // Force a rebuild (e.g. after importing music). Returns when done.
 app.post("/api/reindex", async (req, res) => {

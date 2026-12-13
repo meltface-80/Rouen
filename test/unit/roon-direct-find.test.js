@@ -261,3 +261,11 @@ test("an artist's albums: native mode off, nothing asked", async (t) => {
   assert.deepEqual(await w.s1.finder.albumsBy("Aphex Twin"), { error: "Native mode is off." });
   assert.equal(w.core.rec.searches.length, 0);
 });
+
+test("room(): what the connection's graph has left, for the Home search to ask before it searches (2.0.9); null with no connection", () => {
+  const keyOf = () => null;
+  const at = (s) => createFinder({ link: { session: () => s }, inTurn: (fn) => fn(), keyOf, profile: () => null, known: () => new Map(), off: () => null });
+  assert.equal(at({ graph: { objects: { size: 101006 }, maxObjects: 200000 } }).room(), 98994);
+  assert.equal(at(null).room(), null);
+  assert.equal(createFinder({ inTurn: (fn) => fn(), keyOf, profile: () => null, known: () => new Map(), off: () => null }).room(), null);
+});

@@ -71,6 +71,12 @@ scroll as rows. Everything since v2.0.8.
 - **Away from home, the app no longer reloads itself to change zone.**
 - **Opening an album after another showed the one before for a moment.**
 - **Smart Picks showed blank covers** for albums whose album screen had one.
+- **The Home search found only your library.** It now also lists the albums your streaming services have for the
+  words (TIDAL, Qobuz), found through your Roon server's own search with Roon's pictures, below your library's; a tap
+  opens the album view, to play it or add it to the library. Class of error: a feature taken out (v1.9.72-t77 removed
+  Rouen's own TIDAL and Qobuz search sections with its own sign-ins) with nothing put in its place. The gate: tests
+  that the search answers with Roon's streaming albums, not the library's, and that the Home search draws and opens
+  them.
 - **Now playing's cover changed size with the track's title.**
 - **A failed label lookup no longer counts as "no label"**, and a stopped zone is no longer reported as a server
   error when switching zones.

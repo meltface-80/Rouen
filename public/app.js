@@ -7742,7 +7742,7 @@
     let abort         = null;  // in-flight fetch controller
     let debounceTimer = null;
     let retryTimer    = null;
-    let extTimer      = null;  // delayed external (Pitchfork) search
+    let extTimer      = null;  // delayed external (streaming, Pitchfork) search
     let active        = false; // currently showing search results?
 
     function setStatus(msg) { statusEl.textContent = msg || ""; }
@@ -7882,11 +7882,11 @@
       }
     }
 
-    // ---- Global search: external source (Pitchfork) ----
-    // Best-effort and additive: its section is appended below the library
-    // results when it arrives; any failure just means the section doesn't
+    // ---- Global search: external sources (streaming services through Roon, Pitchfork) ----
+    // Best-effort and additive: their sections are appended below the library
+    // results when they arrive; any failure just means a section doesn't
     // appear. (Rouen's own Qobuz and TIDAL sections went in v1.9.72-t77 with
-    // its own service browsers.) External sections live in ONE wrapper
+    // its own service browsers; 2.0.9 finds them through Roon.) External sections live in ONE wrapper
     // (display:contents, so the grid lays out its children directly) —
     // run(q)'s innerHTML resets would otherwise destroy already-rendered
     // externals; extReappend re-attaches the wrapper.
@@ -7908,7 +7908,8 @@
         if (mySeq !== seq) return;
         const wrap = document.createElement("div");
         wrap.className = "ext-search-wrap";
-        if (!extPitchforkSection(wrap, j.pitchfork)) return;
+        // Your streaming services' albums and Pitchfork's reviews: public/search-external.js (moved out in 2.0.9).
+        if (!window.RouenSearchExternal || !window.RouenSearchExternal.sections(wrap, j, stopSearch)) return;
         extWrap = wrap;
         extWrapSeq = mySeq;
         // Externals may arrive while a "No matches for X" banner shows —
@@ -7917,55 +7918,6 @@
         if (extAllowBannerClear) setBanner(null);
         grid.appendChild(wrap);
       } catch (e) { /* best-effort — external sections just don't appear */ }
-    }
-
-    function extHeader(frag, label) {
-      const hdr = document.createElement("div");
-      hdr.className = "search-section-header";
-      hdr.textContent = label;
-      frag.appendChild(hdr);
-    }
-
-    function extRow(cover, title, sub, onClick) {
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "ext-search-row";
-      const img = document.createElement("img");
-      img.className = "ext-search-art"; img.loading = "lazy"; img.alt = "";
-      if (cover) {
-        img.src = cover;
-        // Dead cover URL → blank placeholder box, not the broken-image glyph.
-        img.addEventListener("error", () => { img.removeAttribute("src"); img.style.visibility = "hidden"; });
-      } else {
-        img.style.visibility = "hidden";
-      }
-      const tx = document.createElement("div"); tx.className = "ext-search-meta";
-      const t  = document.createElement("div"); t.className = "ext-search-title"; t.textContent = title;
-      const s  = document.createElement("div"); s.className = "ext-search-sub";   s.textContent = sub || "";
-      tx.appendChild(t); tx.appendChild(s);
-      btn.appendChild(img); btn.appendChild(tx);
-      btn.addEventListener("click", onClick);
-      return btn;
-    }
-
-    // Pitchfork section: tapping a review deep-links to its detail view.
-    function extPitchforkSection(frag, items) {
-      if (!items || !items.length) return 0;
-      extHeader(frag, "Pitchfork reviews");
-      for (const it of items) {
-        const row = extRow(it.cover, it.album, it.artist, () => {
-          stopSearch();
-          if (window.__openPitchforkReview) window.__openPitchforkReview(it);
-        });
-        if (it.score != null) {
-          const sc = document.createElement("span");
-          sc.className = "ext-search-score" + (it.isBestNewMusic ? " is-bnm" : "");
-          sc.textContent = Number(it.score).toFixed(1);
-          row.appendChild(sc);
-        }
-        frag.appendChild(row);
-      }
-      return items.length;
     }
 
     function onInput() {
