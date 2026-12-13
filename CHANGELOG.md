@@ -34,6 +34,11 @@ scroll as rows. Everything since v2.0.8.
 
 ### Changed
 
+- **Your zones come from your Roon server itself**: the zone list, what's playing, play/pause, the position, volume and
+  mute are read from the zone objects your server sends Rouen's own connection, said the way your server says them to
+  Roon's extensions, with the extension feed beside them for what isn't read yet (a radio channel's or an audio
+  input's now playing, artist pictures) and on its own whenever that connection is down. Now playing's cover is your
+  server's own (native-remote.md §18.3).
 - **Covers come from your Roon server itself**, the way Roon's own apps fetch them, with the official image service as
   the fallback. Covers that never showed before now do: Roon's smart playlist tiles and Listen Later albums outside
   your library, and library albums Roon's extension list doesn't hold.
