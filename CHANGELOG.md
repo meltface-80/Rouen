@@ -34,6 +34,9 @@ scroll as rows. Everything since v2.0.8.
 
 ### Changed
 
+- **Covers come from your Roon server itself**, the way Roon's own apps fetch them, with the official image service as
+  the fallback. Covers that never showed before now do: Roon's smart playlist tiles and Listen Later albums outside
+  your library, and library albums Roon's extension list doesn't hold.
 - **The Shelf's Formats put DSD under one family, by channel layout as Roon names it:** DSD 2.0, DSD 5.0 and DSD 5.1,
   whatever the rate, in place of DSD64, DSD128 … split by rate with every multichannel album under one tile.
 - **Labels come from Roon first** (native mode), after your own edits and your files. The label scan asks the

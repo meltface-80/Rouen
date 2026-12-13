@@ -63,7 +63,8 @@ const { createSettingsStore } = require("./lib/settings");
 const { createLogin } = require("./lib/login");
 const { createLink } = require("./lib/roon-direct/link");
 const { emergencyOff } = require("./lib/roon-direct/always-on");
-const { createImageLru } = require("./lib/image-lru");
+const { createCovers } = require("./lib/covers");
+const { createImages } = require("./lib/roon-direct/images");
 const { showLibrary } = require("./lib/roon-direct/library");
 const { scoreAlbum } = require("./lib/album-score");
 const { storeReleased } = require("./lib/roon-direct/album-dates");
@@ -6400,7 +6401,7 @@ const listenLater = mountListenLater(app, {
   native: () => roonDirect.listenLater, rows: listenLaterRows, record: listenLaterLibraryRecord, matches: listenLaterMatches,
   add: listenLaterAdd, remove: listenLaterRemove, favourites: smartPickFavourites, withSource, serviceUrl: listenLaterServiceUrl,
   keyOf: albumKey, dbReady: () => !!labelsDb, writable: () => !!labelsDb && !settingsStore.frozen(),
-  cover: (k) => (albumIndex.covers ? albumIndex.covers.get(k) || null : null), owners: laterOwners, viewer: () => { const w = profiles.viewer(); return w ? w.id : null; }, linked: () => { const r = roonDirect.roonProfiles(); return !!r && roonDirect.actingFor() !== r.chosen; },
+  owners: laterOwners, viewer: () => { const w = profiles.viewer(); return w ? w.id : null; }, linked: () => { const r = roonDirect.roonProfiles(); return !!r && roonDirect.actingFor() !== r.chosen; },
 });
 // The one test of a Dynamic Playlist made as a Roon smart playlist, by hand (lib/routes/smart-make.js; §12.7).
 mountSmartMake(app, { maker: () => roonDirect.smartMaker, list: loadSmartPlaylists,
@@ -6816,8 +6817,7 @@ const smartPlaylistsRoutes = mountSmartPlaylists(app, { load: loadSmartPlaylists
   settings: { load: loadPersistedSettings, save: savePersistedSettings }, move: () => roonDirect.smartMove });
 // Roon's smart playlists, listed, read and played with native mode on (lib/routes/smart-roon.js; native-remote.md §12.3);
 // the ones Rouen moved there shown where Rouen's own stood (§12.16).
-mountSmartRoon(app, { smart: () => roonDirect.smart, moved: () => smartPlaylistsRoutes.movedIds(),
-  cover: (k) => (albumIndex.covers ? albumIndex.covers.get(k) || null : null) });
+mountSmartRoon(app, { smart: () => roonDirect.smart, moved: () => smartPlaylistsRoutes.movedIds() });
 
 // Normalise one stored record. Returns null when it can't be salvaged, so a
 // corrupt entry is dropped rather than crashing the list for the good ones.
@@ -7881,179 +7881,15 @@ function roonCoreHost() {
   return (core && core.moo && core.moo.transport && core.moo.transport.host) || ROON_CORE_IP || null;
 }
 
-// In-memory LRU for scaled cover art (lib/image-lru.js, moved out in 2.0.6-t21).
-const imageLru = createImageLru(64 * 1024 * 1024);   // ~64 MB ≈ 1500+ thumbnails
-
-// Disk-backed thumbnail store on the data volume — survives restarts, unlike
-// the in-memory LRU above. Holds ONE "tile master" per album (500px JPEG, the
-// largest size the wall tiles ever request) written by the prewarm pass that
-// runs after every library sync. /api/image serves it for any tile-sized
-// request (≤500px); bigger art (album view 800px, share card 1000px) still
-// goes to the Core on a memory miss. image_key changes when the art changes,
-// so disk entries never go stale — a rebuild prunes keys that left the index.
-const ART_DIR = path.join(__dirname, "data", "art-cache");
-const PREWARM_ART_SIZE = 500;
-try { fs.mkdirSync(ART_DIR, { recursive: true }); } catch (e) {
-  console.error("[art] cannot create art-cache dir:", e.message);
-}
-// image_key is an opaque Roon string — base64url is filesystem-safe AND
-// injective (an escape-based mapping like encodeURIComponent + '%'→'_' can
-// collide two distinct keys onto one file, serving the wrong album's art).
-function artFileName(imageKey) {
-  return Buffer.from(String(imageKey)).toString("base64url") + ".jpg";
-}
-function artFilePath(imageKey) { return path.join(ART_DIR, artFileName(imageKey)); }
-
-// Atomic write: readers race the prewarm on exactly the files it's writing
-// (the wall is first opened while the post-build prewarm runs). A plain
-// writeFile is truncate-then-append, so a concurrent read returns a torn JPEG
-// that would then be cached immutable for a week. Write-to-temp + rename makes
-// the file appear fully-formed or not at all.
-let _artTmpSeq = 0;
-async function writeArtFile(imageKey, body) {
-  const dest = artFilePath(imageKey);
-  // Unique tmp per write — two concurrent write-throughs for the same key must
-  // not interleave into one tmp file (each rename lands a complete image).
-  const tmp  = dest + "." + (++_artTmpSeq) + ".tmp";
-  await fs.promises.writeFile(tmp, body);
-  await fs.promises.rename(tmp, dest);
-}
-
-// Prewarm: fetch the tile master for every indexed album that doesn't have one
-// on disk yet. Kicked after each snapshot build (first pair, the library
-// watch's re-reads, manual Rescan) — "grab the thumbnails during sync" — so
-// wall scrolling never waits on the Core. Sequential with a small gap: art
-// shares the single multiplexed Core websocket with browse + transport, and a
-// burst here would head-of-line block the UI.
-let _artPrewarmInFlight = false;
-let _artPrewarmQueued   = false;
-async function prewarmAlbumArt() {
-  if (!core || !isIndexBuilt()) return;
-  if (_artPrewarmInFlight) {
-    // A rebuild landed mid-prewarm: the running pass will abort on the builtAt
-    // check below, but its kick has already fired — queue one re-run so the
-    // NEW snapshot still gets warmed (otherwise it waits for the next rebuild).
-    _artPrewarmQueued = true;
-    return;
-  }
-  _artPrewarmInFlight = true;
-  const snapshotAt = albumIndex.builtAt;
-  try {
-    // One directory listing serves both passes: prune tile masters whose
-    // image_key left the index (art replaced / album removed), and remember
-    // what's on disk so the fetch pass below doesn't stat once per album.
-    const keep = new Set();
-    for (const al of albumIndex.albums) { if (al.image_key) keep.add(artFileName(al.image_key)); }
-    const onDisk = new Set();
-    let pruned = 0;
-    try {
-      for (const f of await fs.promises.readdir(ART_DIR)) {
-        if (keep.has(f)) { onDisk.add(f); continue; }
-        // Failed unlink (permissions/locked): not counted as pruned, and safe
-        // to ignore — a leftover file only costs disk and is retried next pass.
-        try { await fs.promises.unlink(path.join(ART_DIR, f)); pruned++; } catch (e) {}
-      }
-    } catch (e) { /* readdir failed (dir missing) — nothing to prune */ }
-
-    const todo = [];
-    for (const al of albumIndex.albums) {
-      if (!al.image_key) continue;
-      if (onDisk.has(artFileName(al.image_key))) continue;
-      todo.push(al.image_key);
-    }
-    if (!todo.length) {
-      if (pruned) console.log("[art] prewarm: store current, pruned " + pruned + " stale thumbnails");
-      return;
-    }
-    console.log("[art] prewarm: fetching " + todo.length + " album thumbnails" +
-                (pruned ? " (pruned " + pruned + " stale)" : ""));
-    let done = 0, failed = 0;
-    for (const key of todo) {
-      // A new snapshot or an unpair mid-run: stop — the queued re-kick (or the
-      // next build) covers the new snapshot.
-      if (!core || albumIndex.builtAt !== snapshotAt) break;
-      try {
-        // The on-demand write-through may have stored this key since the listing.
-        if (fs.existsSync(artFilePath(key))) {
-          done++;
-        } else {
-          const { content_type, body } = await getImage(key, {
-            scale: "fit", width: PREWARM_ART_SIZE, height: PREWARM_ART_SIZE, format: "image/jpeg"
-          });
-          // The disk store serves everything as image/jpeg — if the Core hands
-          // back another format despite the hint, skip the file; that album
-          // just keeps using the Core path like before the store existed.
-          if (!content_type || content_type === "image/jpeg") {
-            await writeArtFile(key, body);
-            done++;
-          }
-        }
-      } catch (e) { failed++; }   // missing art / Core blip — the next prewarm retries
-      await new Promise(r => setTimeout(r, 100));
-      if (done && done % 500 === 0) console.log("[art] prewarm: " + done + "/" + todo.length);
-    }
-    console.log("[art] prewarm complete: " + done + "/" + todo.length + " fetched" +
-                (failed ? ", " + failed + " failed" : ""));
-  } finally {
-    _artPrewarmInFlight = false;
-    if (_artPrewarmQueued) {
-      _artPrewarmQueued = false;
-      prewarmAlbumArt().catch(e => { if (DEBUG) console.error("[art] prewarm re-run:", e.message); });
-    }
-  }
-}
-// Wall/Home tiles ask for 300-500px depending on device DPR (see TILE_IMG_SIZE
-// in app.js). The whole band is served from ONE 500px "tile master" per album
-// — one LRU entry and one disk file instead of a near-identical copy per size.
-// Smaller asks (96px display backdrop, 120px queue rows) stay on the exact-size
-// Core path: shipping them 500px bytes would be ~10x the transfer for art that
-// renders at thumbnail size.
-const TILE_BAND_MIN = 300;
-
-app.get("/api/image/:image_key", async (req, res) => {
-  let size = parseInt(req.query.size || "400", 10);
-  if (!Number.isFinite(size)) size = 400;   // ?size=abc must not poison keys / Core calls with NaN
-  size = Math.max(64, Math.min(1200, size));
-  const key = req.params.image_key;
-  const tileBand = size >= TILE_BAND_MIN && size <= PREWARM_ART_SIZE;
-  // Tile-band requests all canonicalize to the 500px master's cache entry.
-  const cacheKey = key + "@" + (tileBand ? PREWARM_ART_SIZE : size);
-  const serve = (entry) => {
-    res.set("Content-Type", entry.type);
-    res.set("Cache-Control", "public, max-age=604800, immutable");
-    res.send(entry.body);
-  };
-  const cached = imageLru.get(cacheKey);
-  if (cached) return serve(cached);
-  // Tile band: try the prewarmed disk store next. Works even while unpaired,
-  // so wall art survives a Core outage/restart.
-  if (tileBand) {
-    try {
-      const body = await fs.promises.readFile(artFilePath(key));
-      const entry = { body, type: "image/jpeg", bytes: body.length };
-      imageLru.put(cacheKey, entry);
-      return serve(entry);
-    } catch (e) { /* not prewarmed (yet) — fall through to the Core */ }
-  }
-  if (!core) return res.status(503).end();
-  try {
-    // Tile-band Core fetches are made AT the master size and written through to
-    // the disk store — real browsing traffic warms the store during the (long)
-    // first prewarm instead of the prewarm re-fetching the same art later.
-    const fetchSize = tileBand ? PREWARM_ART_SIZE : size;
-    const { content_type, body } = await getImage(key, {
-      scale: "fit", width: fetchSize, height: fetchSize, format: "image/jpeg"
-    });
-    const type = content_type || "image/jpeg";
-    imageLru.put(cacheKey, { body, type, bytes: body.length });
-    if (tileBand && type === "image/jpeg") {
-      writeArtFile(key, body).catch(e => { if (DEBUG) console.error("[art] write-through:", e.message); });
-    }
-    serve({ body, type });
-  } catch (e) {
-    res.status(404).end();
-  }
-});
+// Cover art — the memory cache, the disk store, its prewarm and /api/image (lib/covers.js, moved out in 2.0.9): your
+// server's own covers first, from its own web server by its own keys (lib/roon-direct/images.js, native-remote.md
+// §18.2), the official image service when that fails.
+const roonImages = createImages({ host: roonCoreHost,
+  port: () => (core && core.moo && core.moo.transport && core.moo.transport.port) || ROON_CORE_PORT });
+const covers = createCovers({ dir: path.join(__dirname, "data", "art-cache"), core: () => core, indexBuilt: isIndexBuilt,
+  index: () => albumIndex, official: getImage, native: () => (roonCoreHost() ? roonImages : null), debug: DEBUG });
+covers.mount(app);
+function prewarmAlbumArt() { return covers.prewarm(); }
 
 // Album detail: requires ?offset=N
 // Smart playlists — saved library views. No Roon involvement at all, so these
