@@ -35,8 +35,10 @@ on:
         type: boolean
         default: false
 
+# A release's own call (release: true) keeps a group of its own: sharing the push run's on main, the one started
+# second cancelled the other (v2.0.9's Lite push run on main; test/static/release-concurrency.test.js).
 concurrency:
-  group: android-${{ github.ref }}
+  group: android-${{ github.ref }}-${{ inputs.release && 'release' || 'build' }}
   cancel-in-progress: true
 
 jobs:
