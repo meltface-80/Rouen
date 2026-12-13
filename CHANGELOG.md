@@ -6,6 +6,14 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.10-t1] — 2026-12-13
+
+### Changed
+
+- **Settings → Audio Time Machine is on Settings' first page**, just under Wall Display & Shelf (Shelf in Rouen Lite),
+  in Rouen, Rouen Lite and the Rouen app alike. It was under Setup, after Home Screen. Its Back returns to the first
+  page.
+
 ## [2.0.9] — 2026-12-12
 
 The Audio Time Machine, a queue that follows your phone, labels from Roon first, and a Shelf you can turn off or

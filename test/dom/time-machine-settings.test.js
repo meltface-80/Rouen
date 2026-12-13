@@ -1,6 +1,6 @@
 "use strict";
 // ---------------------------------------------------------------------------
-// Settings → Setup → Audio Time Machine (dev/design/time-machine.md §6, 2.0.9-t2): the tiles in their order, each on or
+// Settings → Audio Time Machine (dev/design/time-machine.md §6, 2.0.9-t2; on the first page since 2.0.10-t1): the tiles in their order, each on or
 // off and dragged by the grip; the years; the genres ticked in a dropdown and saved on Save; widening; Time Drift's
 // start, step and Start again; the birthdays; the count (no Look up). Each change is sent as it is made, a refusal said.
 // ---------------------------------------------------------------------------
@@ -52,11 +52,11 @@ const DRIVER = `
   document.head.appendChild(still);
   document.getElementById("settings-toggle").click();
   await window.__sleep(300);
-  document.querySelector('.settings-nav-item[data-pane="setup"]').click();
-  await window.__sleep(300);
-  var entries = [].map.call(document.querySelectorAll('.settings-pane[data-pane="setup"] .settings-nav-item'), function (b) { return b.dataset.pane; });
-  T("entry_after_home", entries.indexOf("timemachine") === entries.indexOf("homescreen") + 1);
-  document.querySelector('.settings-nav-item[data-pane="timemachine"]').click();
+  // On Settings' first page, under Wall Display & Shelf (2.0.10-t1; the owner, 2026-12-13), no longer in Setup.
+  var entries = [].map.call(document.querySelectorAll('.settings-view[data-view="home"] .settings-nav-item'), function (b) { return b.dataset.pane; });
+  T("entry_after_shelf", entries.indexOf("timemachine") > 0 && entries.indexOf("timemachine") === entries.indexOf("display") + 1);
+  T("in_setup", !!document.querySelector('.settings-pane[data-pane="setup"] .settings-nav-item[data-pane="timemachine"]'));
+  document.querySelector('.settings-view[data-view="home"] .settings-nav-item[data-pane="timemachine"]').click();
   await window.__sleep(500);
   var pane = document.querySelector('.settings-pane[data-pane="timemachine"]');
   T("shown", !pane.classList.contains("hidden"));
@@ -149,6 +149,12 @@ const DRIVER = `
   // The count, and no Look up (the owner, 2026-12-11: Roon's dates come first).
   T("count", [document.getElementById("tm-days").textContent, !!document.getElementById("tm-look-up"),
     /Look up/.test(document.querySelector('.settings-pane[data-pane="timemachine"]').textContent)]);
+
+  // Back goes to the first page it was opened from, not to Setup.
+  pane.querySelector("[data-settings-back]").click();
+  await window.__sleep(200);
+  T("back", [!document.querySelector('.settings-view[data-view="home"]').classList.contains("hidden"),
+    !document.querySelector('.settings-pane[data-pane="setup"]').classList.contains("hidden"), pane.querySelector("[data-settings-back]").getAttribute("aria-label")]);
 `;
 
 test("Settings → Audio Time Machine: each setting shown and sent as it changes, the genres on Save", async (t) => {
@@ -156,8 +162,10 @@ test("Settings → Audio Time Machine: each setting shown and sent as it changes
   const r = harness.renderPage({ name: "time-machine-settings", stub: STUB, driver: DRIVER, windowSize: "390x844", budgetMs: 30000 });
   harness.assertNoPageError(assert, r);
 
-  await t.test("THE one: the page, after Home Screen in Setup, as the server keeps it", () => {
-    assert.equal(r.entry_after_home, true);
+  await t.test("THE one: the page, on Settings' first page under Wall Display & Shelf, as the server keeps it", () => {
+    assert.equal(r.entry_after_shelf, true);
+    assert.equal(r.in_setup, false, "still listed in Setup too");
+    assert.deepEqual(r.back, [true, false, "Back to settings"], "Back went somewhere other than the first page");
     assert.equal(r.shown, true);
     assert.deepEqual(r.tiles, ["On This Day", "Turning", "Time Drift", "A Year Ago", "Spin a Year"]);
     assert.equal(r.days, "1,234 of 2,345 albums know their release day");
@@ -212,7 +220,6 @@ test("Settings → Audio Time Machine: no genres from Roon is said, and there is
   await window.__sleep(600);
   var still = document.createElement("style"); still.textContent = ".settings-sheet { animation: none !important; }"; document.head.appendChild(still);
   document.getElementById("settings-toggle").click(); await window.__sleep(300);
-  document.querySelector('.settings-nav-item[data-pane="setup"]').click(); await window.__sleep(300);
   document.querySelector('.settings-nav-item[data-pane="timemachine"]').click(); await window.__sleep(500);
   var words = document.getElementById("tm-genres-words").textContent;
   document.getElementById("tm-genres-btn").click(); await window.__sleep(200);
@@ -238,7 +245,6 @@ test("Settings → Audio Time Machine: the genres in Roon's tree, subgenres unde
   await window.__sleep(600);
   var still = document.createElement("style"); still.textContent = ".settings-sheet { animation: none !important; }"; document.head.appendChild(still);
   document.getElementById("settings-toggle").click(); await window.__sleep(300);
-  document.querySelector('.settings-nav-item[data-pane="setup"]').click(); await window.__sleep(300);
   document.querySelector('.settings-nav-item[data-pane="timemachine"]').click(); await window.__sleep(500);
   document.getElementById("tm-genres-btn").click(); await window.__sleep(200);
   function rows() { return [].map.call(document.querySelectorAll("#tm-genres-list .tm-genre"), function (r) { return r.textContent; }); }

@@ -1,6 +1,6 @@
 // @ts-check
 /*
- * time-machine-settings.js — Settings → Setup → Audio Time Machine (dev/design/time-machine.md §6, 2.0.9-t2), Mandarin's
+ * time-machine-settings.js — Settings → Audio Time Machine (dev/design/time-machine.md §6, 2.0.9-t2), Mandarin's
  * page and words: Home's tiles in their order, each on or off (dragged by the grip, row-drag.js); the years and genres
  * the tiles keep to (the genres ticked in a dropdown, in Roon's tree, time-machine-genres.js, saved on Save); widening; Time Drift's start, step and where it has
  * got to; the birthdays Turning marks; how many albums know their release day; the presets above them all
@@ -8,7 +8,9 @@
  * device (/api/settings/time-machine, lib/time-machine/routes.js); each change is sent as it is made, and Home's tiles
  * drawn again with it.
  *
- * Its own script, so app.js is untouched: the Setup entry and the page are put in place here, after the Home Screen's.
+ * Its own script, so app.js is untouched: the entry is put on Settings' first page under Wall Display & Shelf (2.0.10-t1;
+ * the owner, 2026-12-13: "Move the audio time machine settings to the first settings page"), its Back going there, and
+ * the page beside the Home Screen's.
  */
 (function timeMachineSettings() {
   "use strict";
@@ -26,7 +28,7 @@
   /** A row: its words, and its control. @param {string} words @param {string} control */
   const row = (words, control) => `<div class="settings-row"><span class="settings-label">${words}</span>${control}</div>`;
 
-  const entry = document.querySelector('.settings-nav-item[data-pane="homescreen"]');
+  const entry = document.querySelector('.settings-view[data-view="home"] .settings-nav-item[data-pane="display"]');
   const after = document.querySelector('.settings-pane[data-pane="homescreen"]');
   if (!entry || !after) return;
   entry.insertAdjacentHTML("afterend", `
@@ -35,9 +37,9 @@
             <span class="settings-nav-txt"><span class="settings-nav-title">Audio Time Machine</span></span>
           </button>`);
   after.insertAdjacentHTML("afterend", `
-      <div class="settings-view settings-pane hidden" data-view="pane" data-pane="timemachine" data-parent="setup">
+      <div class="settings-view settings-pane hidden" data-view="pane" data-pane="timemachine">
         <div class="settings-pane-head">
-          <button class="settings-back" type="button" data-settings-back aria-label="Back to Setup">${BACK}</button>
+          <button class="settings-back" type="button" data-settings-back aria-label="Back to settings">${BACK}</button>
           <h2>Audio Time Machine</h2>
         </div>
         <p class="settings-pane-desc">The tiles beside Random Album on Home, each choosing an album from your release dates and plays</p>

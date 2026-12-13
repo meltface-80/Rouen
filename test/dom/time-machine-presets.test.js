@@ -74,8 +74,6 @@ const DRIVER = `
   document.head.appendChild(still);
   document.getElementById("settings-toggle").click();
   await window.__sleep(300);
-  document.querySelector('.settings-nav-item[data-pane="setup"]').click();
-  await window.__sleep(300);
   document.querySelector('.settings-nav-item[data-pane="timemachine"]').click();
   await window.__sleep(500);
   var ov = document.getElementById("tm-preset-overlay"), input = document.getElementById("tm-preset-name");
