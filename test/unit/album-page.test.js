@@ -66,6 +66,12 @@ test("the page from the server: the official one's shape, the official browse's 
   await quiet.page.openAlbum(0, null, null);
   await tick();
   assert.match(quiet.lines[0], /remembering the tracks failed: db closed/);
+  // A hidden copy (§19.6, the review): its page is given, its tracks not filed over the visible album's of the same name.
+  const hidden = rig();
+  hidden.albums[0].roon.hidden = true;
+  assert.equal((await hidden.page.openAlbum(0, null, null)).native, true);
+  await tick();
+  assert.deepEqual(hidden.remembered, []);
 });
 
 test("the official way, with the same arguments, whenever the server's page can't be had, and the log says why", async () => {

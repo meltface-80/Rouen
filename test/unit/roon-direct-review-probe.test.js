@@ -194,6 +194,13 @@ test("the same title and artist twice: the first is read, and that said", async 
   assert.equal(out.album.texts.Review.text, REVIEW);
 });
 
+test("a hidden copy listed first: the visible one is read, and no second copy said (native-remote.md §19.6, the review)", async () => {
+  const r = rig({ known: [{ oid: "52", title: "Rumours", artist: "Fleetwood Mac", hidden: true }, { oid: "50", title: "Rumours", artist: "Fleetwood Mac" }] });
+  const out = await r.probe.run({ title: "Rumours", artist: "Fleetwood Mac" });
+  assert.equal(out.sameTitleAndArtist, undefined);
+  assert.equal(out.album.texts.Review.text, REVIEW);
+});
+
 test("a library declaring more review-like types and members than are said: the rest counted, never dropped unsaid", async () => {
   const r = rig();
   for (let i = 0; i < 50; i++) r.graph.types.set(100 + i, { id: 100 + i, name: A + "Note" + i, members: [1, 2, 3].map((n) => ({ name: `string ${A}Note${i}::Text${n}`, propType: P.String })) });
