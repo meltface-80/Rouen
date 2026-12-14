@@ -217,3 +217,13 @@ test("2.0.10-t13 (§19.12): a service's own level from the server first; what it
   const none = rig({ native: () => null });
   assert.equal((await none.s.level({ service: "tidal", path: "[]" })).items[2].title, "What's New", "no connection: the official browse");
 });
+
+test("2.0.10-t14 (§19.13): an album's page from the server says whether the library holds it, as the official one", async () => {
+  const page = { kind: "album", menu: "Play Album", self: { title: "Kid A", subtitle: "Radiohead", hint: "list", image_key: null, pos: 1 }, actions: [], tracks: [], shown: 1 };
+  const native = { level: async () => ({ title: "Kid A", count: 1, offset: 0, items: [], page: Object.assign({}, page) }) };
+  const { s } = rig({ native: () => native, libraryOffset: (t, a) => (t === "Kid A" && a === "Radiohead" ? 41 : null) });
+  const r = await s.level({ service: "tidal", path: JSON.stringify([["What's New", 0], ["Albums", 0], ["New", 0], ["Kid A", 1]]) });
+  assert.deepEqual([r.page.library_offset, r.page.library_title, r.page.library_subtitle], [41, "Kid A (as Roon has it)", "Radiohead"]);
+  native.level = async () => ({ title: "New", count: 0, offset: 0, items: [], page: null });
+  assert.equal((await s.level({ service: "tidal", path: "[]" })).page, null, "a level: no page made up");
+});
