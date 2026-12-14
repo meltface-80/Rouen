@@ -3404,3 +3404,44 @@ name, and anything of a device's configuration.
 **Proof.** None of these nine calls has been sent by Rouen before; `SetMute` is proven (§14.3). The forms are the
 proxy's, the objects found as the zone feed finds them. Each is believed when the owner's server does it: a group
 made and split, a queue moved, every zone paused and muted, a device put in standby, toggled and woken from Rouen.
+
+### 19.9 Genres and tags (§19.3 step 6, §18.1 step 7, 2.0.10-t10)
+
+The filter sheet's Genre and Tag lists (`/api/filters/genres`, `/api/filters/tags`), Home's genre buttons
+(`/api/home/genre-groups`, moved out of `index.js` beside them), the walls they open (`/api/random-albums` with a genre
+or tag), and every album's genres for Smart Picks and the Shelf, from the server's own albums: the album index Rouen
+already holds, with no call (`lib/library-genres.js`). The official browse stays the way back for each, as it was.
+
+- **Genres:** each album's `GenreObjects` (album-facts.js `genresOf`, read with the library since v1.9.70-t7) and Roon's
+  tree above them (`GenreLite.Parent`, `genreParentOf`, 2.0.9). An album is in a genre when one of its genres is that
+  genre or under it, as the server's own album filter has it (`LibraryAlbumMatcher`: `album.Genres.WithAncestry()
+  .Contains(genre)`, read 2026-12-14); a sub-genre asked for by Home's buttons is found by its name, as the server's
+  `Library.GetGenres` finds one. The list is the genres at the top with albums, biggest first, each line "N Albums" as
+  the official list's; Home's Pop and Rock/Metal are Pop/Rock's own sub-genres, each counted with what is under it,
+  sorted by `lib/genre-groups.js` as before. A genre whose parent's object hasn't come is taken as one at the top.
+  A genre's name is its identity, as the server's own: it keeps its genres in one table by name (`Library._genres`,
+  `GetGenre(name)`), so no two share one. The genre harvest still walks when Rescan is pressed.
+- **Tags:** each album's own `Tags` (`AlbumLite::Tags`, a `DataList<TagLite>` the server sends with every album:
+  album-facts.js `tagsOf`, new), read with the album, as its genres are, and let go then (`release.js`'s 30 s for the
+  rest is well past it). An album is in a tag its tags name. The list is every tag with albums, by name.
+- **Counts:** every album of the index, the hidden ones too (§19.2 point 1). Roon's own genre count
+  (`LibraryGenreUtils.ComputeAlbumsPerformers`) leaves hidden albums out unless asked, and counts only an album that
+  names the genre itself, so a parent genre may count more here than in Roon's own Genres list. Its filter, which is
+  what a wall is, matches as here.
+- **The walls:** a genre or tag wall is drawn from the album index, as a decade's always was, and every offset is the
+  whole library's. The answer says so (`whole`), and the wall's tiles carry no filter (`public/album-filter.js`
+  `wallListOf`), so each opens and plays the server's own album (§19.4, §19.5), where until now a genre's offset was a
+  place in Roon's list for it and went the official way. A wall drawn by Roon (not read) carries its filter as before.
+- **Read** means the server's own albums are in force and at least one came with its genres (or, on its own, its tags).
+  Not read, each answers as the official browse does. The genre harvest (`harvestAlbumGenres`, a walk of every genre's
+  albums each library sync) is not walked while the genres are read, and `albumGenresOf` (Smart Picks, the Shelf's
+  fallback) answers an album's top-level genres from them, which is what the harvest gave.
+
+**Not in this step:** labels (the filter and the Labels screen keep the official browse), Roon's own Genres screen
+(`GetToplevelGenres`), and a genre or tag of a track.
+
+**Proof.** The genres are the ones the Shelf, the Library Focus and the Audio Time Machine have shown since 2.0.9, so
+the owner's library shows them already; the walls are believed when a genre's albums open and play as themselves. The
+owner's server has no tags (`GetAllTagLites`, §16.6), so the tag read is the decompiled server's form only until a
+library with tags shows it.
+
