@@ -26,21 +26,22 @@ test("AlbumQueryCriteria: the upstream's 118 members, the lists Rouen sends decl
   // §12.15). A list Rouen doesn't send keeps the upstream's declaration.
   // The album types too (v1.9.67, §12.19), declared as the owner's server declares every Require/Exclude list (§12.2).
   // The four Require performer lists the plays-on probe sends (plays-on.md §4): LengthPrefixed like the rest.
+  // The channel layouts Roon's Focus read asks one at a time (shelf-focus.md §4.1, 2.0.10-t3), and their Exclude twin.
   assert.deepEqual(changed.map(([n, p]) => [n.split("::")[1], p]), [["RequireTypes", 24], ["ExcludeTypes", 24], ["RequireLocations", 24], ["RequireLabels", 24], ["ExcludeLabels", 24],
     ["RequireGenreObjects", 24], ["ExcludeGenreObjects", 24], ["RequireMainPerformers", 24], ["RequirePerformers", 24], ["RequireProduction", 24], ["RequireComposers", 24],
     ["RequireSampleRates", 24], ["ExcludeSampleRates", 24], ["RequireBitsPerSample", 24],
-    ["ExcludeBitsPerSample", 24], ["RequireFileFormats", 24], ["ExcludeFileFormats", 24], ["MinDate", 24], ["MaxDate", 24]],
+    ["ExcludeBitsPerSample", 24], ["RequireChannelLayout", 24], ["ExcludeChannelLayout", 24], ["RequireFileFormats", 24], ["ExcludeFileFormats", 24], ["MinDate", 24], ["MaxDate", 24]],
     "the only changes from the upstream's generated schema");
 });
 
-// GetAlbumQueryInfo is allowed for Labels' Focus probe alone (labels.md §6, 2.0.9-t26), through focusProbe(): refused
-// here, from anywhere else (test/unit/labels-focus.test.js pins the probe's side).
+// GetAlbumQueryInfo, the labels probe's alone until 2.0.10-t3, is on the allowlist since for Roon's Focus read
+// (shelf-focus.md §4.1); nothing selects albums.
 test("the allowlist: the album query, its pages and its Dispose, and nothing that selects it", () => {
   assert.ok(ALLOWED.has(SIG.albumQuery));
   assert.ok(ALLOWED.has(SIG.albumDispose));
   const sent = [];
   const g = guarded(/** @type {any} */ ({ call: (_o, s) => { sent.push(s); return Promise.resolve({}); }, callNoReply: (_o, s) => { sent.push(s); return true; } }));
-  for (const off of ["Sooloos.Broker.Api.VirtualAlbumLiteQuery::SelectAll(Base.ResultCallback)", "Sooloos.Broker.Api.Library::GetAlbumQueryInfo(System.Sooid, Sooloos.Broker.Api.AlbumQueryCriteria, Base.ResultCallback<Sooloos.Broker.Api.AlbumQueryInfo>)"]) {
+  for (const off of ["Sooloos.Broker.Api.VirtualAlbumLiteQuery::SelectAll(Base.ResultCallback)", "Sooloos.Broker.Api.AlbumQueryInfo::GetLabels(string, Base.ResultCallback<System.Collections.Generic.IList<Sooloos.Broker.Api.HistogramItem<string>>>)"]) {
     assert.throws(() => g.call(1n, off, Buffer.alloc(0)), /not on the allowlist/);
   }
   assert.deepEqual(sent, [], "refused before a byte left");

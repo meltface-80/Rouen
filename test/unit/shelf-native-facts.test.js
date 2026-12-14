@@ -27,11 +27,11 @@ test("each native record carries its server album, not enumerable: read live, ne
   assert.ok(!JSON.stringify(rec).includes("Heavy Metal"), "kept out of anything the record is saved as");
 });
 
-function shelfWith(records, genresOf, key = () => "k", heartsOf, whose) {
+function shelfWith(records, genresOf, key = () => "k", heartsOf, whose, formatFocus, formatInfo) {
   const routes = new Map();
   mountShelf({ get: (p, h) => routes.set(p, h) }, { publicDir: "/p", canServe: () => true, ensureIndex: async () => {}, isIndexBuilt: () => true,
     stateKey: key, libraryRev: () => "1", libraryView: () => records, genresOf: genresOf || ((al) => al.g || []), firstOf: (al) => al.subtitle.toLowerCase(),
-    yearOf: () => null, heartsOf, whose });
+    yearOf: () => null, heartsOf, whose, formatFocus, formatInfo });
   return (query = {}) => new Promise((resolve) => { routes.get("/api/shelf/albums")({ query }, { status() { return this; }, json: resolve }); });
 }
 
@@ -45,8 +45,12 @@ test("THE one: Roon's own genres, formats and favourites on the Shelf, with how 
   const j = await get();
   assert.deepEqual(j.genres.map((g) => g.name).sort(), ["Folk", "Heavy Metal", "Rock"], "Roon's genres, not the official API's");
   const p = j.albums.find((a) => a.t === "Paranoid"), b = j.albums.find((a) => a.t === "Blue");
-  assert.deepEqual([p.fx, p.fv, b.fx, b.fv], [[1, 96000, 24, 2, null, null, 0, 0], 1, null, 0]);
-  assert.deepEqual(j.facts, { native: true, albums: 2, withFormat: 1, withGenres: 2, favourites: 1 });
+  assert.deepEqual([p.fs, p.fv, b.fs, b.fv], [{ f: [1], r: [96000], b: [24], c: ["2.0"] }, 1, null, 0]);
+  assert.ok(!("fx" in p), "fx is no longer sent (shelf-focus.md §4.2)");
+  assert.deepEqual(j.facts, { native: true, albums: 2, withFormat: 1, withGenres: 2, favourites: 1,
+    formats: { from: "album-format", at: null, total: null, facets: [] } });
+  // Its format sets (shelf-focus.md §4.2): with no read of Roon's Focus, its AlbumFormat's one value in each.
+  assert.deepEqual([p.fs, b.fs], [{ f: [1], r: [96000], b: [24], c: ["2.0"] }, null]);
   // A heart changed where the native list keeps it, and counted (stage1.js): the next answer says so.
   plain.favorite = true;
   factsRev++;
@@ -88,7 +92,7 @@ test("P2: the Shelf's favourites are the asking device's Roon profile's, and eac
 test("the official list's records (native mode off): its own genres, no format or favourite, and said so", async () => {
   const get = shelfWith([{ offset: 1, title: "Blue", subtitle: "Joni Mitchell", image_key: null, g: ["Folk"] }]);
   const j = await get();
-  assert.deepEqual([j.genres.map((g) => g.name), j.albums[0].fx, j.albums[0].fv], [["Folk"], null, 0]);
+  assert.deepEqual([j.genres.map((g) => g.name), j.albums[0].fs, j.albums[0].fv], [["Folk"], null, 0]);
   assert.equal(j.facts.native, false);
 });
 
@@ -120,4 +124,23 @@ test("THE one: an answer asks whose hearts once, not once per album", async () =
   assert.equal(asked, 1, "THE one: whose hearts asked " + asked + " times for one answer of 500 albums");
   assert.ok(per >= 500, "each album's heart read from the one answer");
   assert.equal(j.facts.favourites, 250);
+});
+
+// 2.0.10-t3 (shelf-focus.md §4.2): each album's sets as Roon's own Focus counts them, for the facets that read believed;
+// the rest from its AlbumFormat; and the page told which.
+test("THE one for §4.2: an album under every value Roon's Focus has it under, the facets not believed from its AlbumFormat", async () => {
+  const sacd = roon("Kind of Blue", "Miles Davis", { albumId: "11",
+    format: { file: 13, rate: 2822400, bits: 1, channels: 2, mqa: null, lossy: null, streaming: false, mixed: false, text: null } });
+  const unseen = roon("Blue", "Joni Mitchell", { albumId: "22",
+    format: { file: 1, rate: 44100, bits: 16, channels: 2, mqa: null, lossy: null, streaming: false, mixed: false, text: null } });
+  const v = nativeView([sacd, unseen], { albums: [], count: 1 }, makeRecord);
+  // Roon's Focus read: Format and Channels believed, Sample rate's counts differed (not kept); Blue added since.
+  const focus = { of: (id) => (id === "11" ? { f: [13], c: ["2.0", "5.1"] } : null), facets: ["f", "b", "c"] };
+  const get = shelfWith(v.albums, null, () => "k", undefined, undefined, () => focus, () => ({ facets: ["f", "b", "c"], at: 5, total: 2 }));
+  const j = await get();
+  const k = j.albums.find((a) => a.t === "Kind of Blue"), b = j.albums.find((a) => a.t === "Blue");
+  assert.deepEqual(k.fs, { f: [13], r: [2822400], b: [], c: ["2.0", "5.1"] },
+    "THE one: under both layouts; the rate, not believed, its AlbumFormat's; a believed facet that gave it none, none");
+  assert.deepEqual(b.fs, { f: [1], r: [44100], b: [16], c: ["2.0"] }, "an album the read didn't see: its AlbumFormat's");
+  assert.deepEqual(j.facts.formats, { from: "roon-focus", at: 5, total: 2, facets: ["f", "b", "c"] });
 });

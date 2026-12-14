@@ -169,8 +169,9 @@ In the background after a library read on native mode's connection, as the edit-
 1. `Library::GetAlbumQueryInfo(the household's profile, criteria holding only UiLanguage)` → an `AlbumQueryInfo`
    by reference. Its `FileFormat`, `SampleRate`, `BitsPerSample` and `ChannelLayout` members are `DataList`s of
    `HistogramItem` {`Value`, `Count`} by reference, pushed with it (`Roon_Broker_Api_AlbumQueryInfo_Adapter.cs`);
-   read once all four have come, with its `FilteredTotalCount`. Then `AlbumQueryInfo::Dispose()`, sent once without
-   waiting, whatever happened, and the object and its lists forgotten on this side (released, `roon-native.md` §12,
+   read once all four have come, with its `FilteredTotalCount`. The call is made in a turn and the wait for its lists
+   is between turns, so playing and hearts are not held while the server pushes them. Then, in a turn,
+   `AlbumQueryInfo::Dispose()`, sent once without waiting, whatever happened, and the object and its lists forgotten on this side (released, `roon-native.md` §12,
    for the lists; never the albums). Its other lists are capped by the server (performers, composers, labels: twenty
    each), so the read costs a few hundred objects.
 2. For each value of the four histograms, a `VirtualAlbumQuery` with `UiLanguage` and one `Require…` member holding
@@ -202,8 +203,9 @@ allowlist for this read (`roon-native.md` §4); `GetLabels` stays the labels pro
 
 `/api/shelf/albums` sends each album `fs`: {`f`: file formats, `r`: sample rates (Hz), `b`: bit depths, `c`: channel
 layouts as Roon names them ("2.0", "5.1")}, each a list, from §4.1 where its facet is believed, else the one value of
-the album's `fx` (§3), else empty. `facts.formats` says which: {`from`: "roon-focus" or "album-format", `at`, `total`:
-the histogram's `FilteredTotalCount`, `facets`: the facets believed}.
+the album's AlbumFormat (what §3's `fx` carried), else empty. `facts.formats` says which: {`from`: "roon-focus" or "album-format", `at`, `total`:
+the histogram's `FilteredTotalCount`, `facets`: the facets believed}. `fx` is no longer sent (2.0.10-t3): `fs`
+carries its one value where Roon's Focus has not been read, and nothing on the page read the rest of it.
 
 ### 4.3 The Shelf's Formats tab: three pills
 
@@ -231,9 +233,12 @@ dropped when the tab loads, as a format no longer offered always was.
 ### 4.4 The Library's Focus
 
 The Library Focus's **Format**, **Sample rate**, **Bit depth** and **Channels** (§3.1) read the same values, each now
-a list (an album under each of its values); where a facet is not believed, its one value as before. Their value names
+a list (an album under each of its values); where a facet is not believed, its one value as before, and where
+neither Roon's Focus nor the AlbumFormat gives the album a value of a facet, the file scan's, as before (an album
+Roon's Focus was believed for and has under none keeps none, as Roon shows it). Their value names
 do not change, so a saved selection still matches: Format by the file scan's container names (FLAC, MPEG, WAVE,
-DSDIFF …), Sample rate in Hz, Bit depth (1 for DSD), Channels by count (Roon's "5.1" is 6, "5.0" 5, "N.M" N + M).
+DSDIFF …), Sample rate in Hz, Bit depth (1 for DSD), Channels by count (Roon's "5.1" is 6, "5.0" 5, "N.M" N + M; a layout Roon names otherwise is
+its own value, by its name, as on the Shelf).
 Its **Genre** reads Roon's genres for the album where native mode read any (§2), as the Shelf, Audio Time Machine and
 the share card do, else the harvested ones. Decade, Album type, Record label, Source and Added in the last already read
 Roon's facts first (`recently-added.md` §4–5, `catalogue.md` §4, `labels.md` §4, `roon-native.md` §10).

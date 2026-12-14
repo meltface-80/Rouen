@@ -339,5 +339,7 @@ test("Roon direct: Roon's answer decides, and Rouen's own data is not asked whil
 // not say every album came from local files — the Core names them.
 test("Focus's 'derived' note is never sent while Roon direct is in force", () => {
   const { indexSource } = require("../lib/extract");
-  assert.match(indexSource(), /sources_derived: !roonDirect\.active\(\) && unclaimedIsLocal\(\),/);
+  // Handed to lib/routes/library-facets.js since 2.0.10-t3, which sends it as sources_derived.
+  assert.match(indexSource(), /sourcesDerived: \(\) => !roonDirect\.active\(\) && unclaimedIsLocal\(\),/);
+  assert.match(require("node:fs").readFileSync(require("node:path").join(__dirname, "../../lib/routes/library-facets.js"), "utf8"), /sources_derived: d\.sourcesDerived\(\),/);
 });

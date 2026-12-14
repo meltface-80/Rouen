@@ -17,18 +17,19 @@ const harness = require("./harness");
 const { buildShelf, shelfSignature } = require("../../lib/shelf");
 const { KINDS } = require("../../lib/release-facts");
 
-// [artist, title, kind, fx: [file, rate, bits, channels, mqa, lossy, streaming, mixed], year]
+// [artist, title, kind, fs: { f: Roon's FileFormat, r: rates, b: bits, c: layouts } as Roon's Focus has it, year]
+// (2.0.10-t3, shelf-focus.md §4.3: the Formats tab's three pills; their longest names, "24/176.4", "DSD128" and "5.1ch")
 const RECORDS = [
-  ["Black Sabbath", "Paranoid", "album", [1, 44100, 16, 6, null, null, 0, 0], 1970],
-  ["Iron Maiden", "Live After Death", "live", [1, 44100, 16, 2, null, null, 0, 0], 1985],
-  ["Various", "Now 1", "compilation", [13, 5644800, 1, 6, null, null, 0, 0], 1983],
-  ["Vangelis", "Blade Runner", "soundtrack", [1, 96000, 24, 2, null, null, 0, 0], 1994],
-  ["Sade", "Smooth Operator", "single", [4, 44100, 16, 2, null, 320000, 0, 0], null],
+  ["Black Sabbath", "Paranoid", "album", { f: [1], r: [44100], b: [16], c: ["5.1"] }, 1970],
+  ["Iron Maiden", "Live After Death", "live", { f: [1], r: [176400], b: [24], c: ["2.0"] }, 1985],
+  ["Various", "Now 1", "compilation", { f: [13], r: [5644800], b: [1], c: ["5.1"] }, 1983],
+  ["Vangelis", "Blade Runner", "soundtrack", { f: [1], r: [96000], b: [24], c: ["2.0"] }, 1994],
+  ["Sade", "Smooth Operator", "single", { f: [15], r: [44100], b: [16], c: ["2.0"] }, null],
   ["Unknown", "Demo", "ep", null, 2021],
 ];
 const canon = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-const shelf = buildShelf(RECORDS.map(([artist, title, , fx], i) => ({ offset: i, title, subtitle: artist, image_key: "k" + i, g: ["Rock"], f: canon(artist), fav: i < 2, fx })),
-  { genresOf: (al) => al.g, firstOf: (al) => al.f, factsOf: (al) => al.fx, favOf: (al) => al.fav,
+const shelf = buildShelf(RECORDS.map(([artist, title, , fs], i) => ({ offset: i, title, subtitle: artist, image_key: "k" + i, g: ["Rock"], f: canon(artist), fav: i < 2, fs })),
+  { genresOf: (al) => al.g, firstOf: (al) => al.f, setsOf: (al) => al.fs, favOf: (al) => al.fav,
     yearOf: (al) => RECORDS[al.offset][4], typeOf: (al) => [RECORDS[al.offset][2]] });
 const ANSWER = Object.assign({ total: shelf.albums.length, rev: "1.0", sig: shelfSignature(shelf), kinds: KINDS,
   facts: { native: true, albums: RECORDS.length, withFormat: 5, withGenres: 6, favourites: 2 } }, shelf);
@@ -65,8 +66,10 @@ for (const size of ["390x844", "844x390", "1024x768", "1180x820", "1440x900"]) {
       var screenEl = document.getElementById("screen");
       if (screenEl.classList.contains("pick-off")) { document.getElementById("pick-tab").click(); await window.__sleep(300); }
       var out = [];
-      for (var tb of ["artist", "year", "type", "format"]) {
+      for (var step of ["artist", "year", "type", "format:f", "format:q", "format:c"]) {
+        var tb = step.split(":")[0], pl = step.split(":")[1];
         document.querySelector('.tab[data-tab="' + tb + '"]').click(); await window.__sleep(150);
+        if (pl) { document.querySelector('.f-pill[data-pill="' + pl + '"]').click(); await window.__sleep(150); }
         Array.prototype.forEach.call(document.querySelectorAll('.tile[data-cat="' + tb + '"]'), function (b) {
           var ch = b.querySelector(".ch"), r = b.getBoundingClientRect();
           // the title's text, not its box: where the words are drawn
@@ -89,7 +92,7 @@ for (const size of ["390x844", "844x390", "1024x768", "1180x820", "1440x900"]) {
     await t.test("every tab drew its tiles, the long names among them", () => {
       assert.deepEqual([...new Set(r.tiles.map((x) => x.tab))], ["artist", "year", "type", "format"]);
       const names = r.tiles.map((x) => x.text);
-      for (const n of ["Compilations", "Soundtracks", "16/44.1 Multichannel", "DSD 5.1", "1980s", "A"]) assert.ok(names.includes(n), n + " in " + names);
+      for (const n of ["Compilations", "Soundtracks", "Qobuz", "24/176.4", "DSD128", "5.1ch", "1980s", "A"]) assert.ok(names.includes(n), n + " in " + names);
     });
     await t.test("THE one: each title in the middle of its tile, up and down as well as across, inside it", () => {
       assert.deepEqual(r.tiles.filter((x) => !(Math.abs(x.dx) <= 1 && Math.abs(x.dy) <= 1 && x.inside)), []);

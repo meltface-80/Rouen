@@ -282,8 +282,9 @@ test("every screen's read in index.js asks for the device's profile", () => {
   for (const [route, read] of [
     ['app.get("/api/home/unplayed"', "playedAlbumKeysSince(cutoff, profiles.viewer())"],
     ['app.get("/api/home/history"', "listening.recentAlbums(cutoff, count, profiles.viewer())"],
-    ['app.get("/api/library/facets"', "listening.anyPlayed(profiles.viewer())"],
   ]) assert.ok(body(route).includes(read), route + " reads everyone's plays");
+  // /api/library/facets moved to lib/routes/library-facets.js (2.0.10-t3); its hasPlays is index.js's to hand it.
+  assert.ok(body("mountLibraryFacets(app, {").includes("hasPlays: () => !!(labelsDb && listening.anyPlayed(profiles.viewer()))"), "the Focus counts read everyone's plays");
   for (const read of ["function firstPlayTs() { return listening.firstPlay(profiles.viewer()); }",
     "return listening.albumStats(profiles.viewer());",
     "listening.albumPlayedSince(listenKey(al), since, profiles.viewer())",
