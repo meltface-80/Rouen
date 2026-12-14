@@ -87,6 +87,18 @@ test("what the screens read: the official list while no Core list is in force, o
   assert.equal(view.albums, empty.albums);
 });
 
+test("2.0.10-t25 (§19.24): alone, with no official list coming, the Core's list by itself, every album past the end", () => {
+  const view = { albums: [], count: 0 };
+  const empty = { albums: [], count: 0, declared: 0 };
+  const counts = showLibrary(view, empty, [roon("Blue", "Joni Mitchell", 1, "blueaaaa"), roon("Untrue", "Burial", 256)], makeRecord, true);
+  assert.deepEqual(view.albums.map((a) => [a.title, a.offset, a.roonSource, a.image_key]),
+    [["Blue", PAST_END, "local", "blueaaaa"], ["Untrue", PAST_END + 1, "qobuz", null]], "each the server's own, its own cover key");
+  assert.ok(view.albums.every((a) => a.roon), "each carries the server's own album, which opens and plays it");
+  assert.deepEqual([view.count, counts.paired, counts.unpaired], [2, 0, 2]);
+  assert.equal(showLibrary(view, empty, null, makeRecord, true), null, "alone, before the server's list is read: none");
+  assert.equal(view.count, 0);
+});
+
 test("v1.9.62 (§12.17): each paired album's cover, the server's own key → the official one /api/image serves; none for an unpaired one", () => {
   const v = nativeView([roon("Untrue", "Burial", 256, "untrueaa"), roon("Blue", "Joni Mitchell", 1, "blueaaaa"),
     roon("Nowhere", "Nobody", 1, "nowhereaa")], PUB, makeRecord);

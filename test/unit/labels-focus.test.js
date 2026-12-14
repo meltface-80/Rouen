@@ -278,7 +278,7 @@ test("the Labels list (moved out of index.js): the lazy trigger waits while the 
   const li = { map: new Map([["warp", { display: "Warp", albums: [{}, {}] }]]), building: false, waitingForRoon: false, builtAt: 0, progress: 0, count: 1 };
   let scans = 0, enabled = true;
   const app = fakeApp();
-  mountLabelsList(app, { core: () => ({}), enabled: () => enabled, labels: () => li, albums: () => ({ count: 5 }), seed: () => {}, scan: async () => { scans++; },
+  mountLabelsList(app, { connected: () => ({}), enabled: () => enabled, labels: () => li, albums: () => ({ count: 5 }), seed: () => {}, scan: async () => { scans++; },
     rescanMs: 1000, merges: new Map(), debug: false });
   const h = app.routes["/api/filters/labels"];
   let res = fakeRes();

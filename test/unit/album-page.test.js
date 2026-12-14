@@ -126,7 +126,7 @@ test("a track goes the official way when it can't be found or sent; unanswered i
 test("/api/album answers what the page gave, with its artists, Listen later and its errors", async () => {
   let handler = null;
   const opened = [];
-  mountAlbum({ get: (p, h) => { if (p === "/api/album") handler = h; } }, { core: () => ({}), parseFilter: (q) => (q.genre ? { type: "genre" } : null),
+  mountAlbum({ get: (p, h) => { if (p === "/api/album") handler = h; } }, { connected: () => ({}), parseFilter: (q) => (q.genre ? { type: "genre" } : null),
     openAlbum: async (...args) => {
       opened.push(args);
       if (args[0] === 9) { const e = new Error("moved"); e.stale = true; throw e; }
@@ -145,7 +145,7 @@ test("/api/album answers what the page gave, with its artists, Listen later and 
     discs: null, actions: [{ kind: "queue", title: "Queue" }], offset: 3, artists: ["Pink Floyd"], listen_later: true } });
   assert.equal((await call({ offset: "-1" })).status, 400);
   assert.deepEqual(await call({ offset: "9" }), { status: 409, body: { error: "moved" } });
-  mountAlbum({ get: (p, h) => { handler = h; } }, { core: () => null, parseFilter: () => null, openAlbum: async () => ({}), withSource: (a) => a,
+  mountAlbum({ get: (p, h) => { handler = h; } }, { connected: () => null, parseFilter: () => null, openAlbum: async () => ({}), withSource: (a) => a,
     splitCredit: () => [], onListenLater: () => false });
   assert.equal((await call({ offset: "1" })).status, 503);
 });

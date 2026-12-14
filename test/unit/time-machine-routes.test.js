@@ -28,7 +28,7 @@ function world(o = {}) {
   const settings = Object.assign({}, o.settings || {});
   const asked = [];
   mountTimeMachine(app, {
-    core: () => (o.core === false ? null : {}), albums: () => LIB,
+    connected: () => (o.core === false ? null : {}), albums: () => LIB,
     dateOf: (al) => al.date, genresOf: (al) => al.genres || ["Rock"], listenKey: (al) => al.title.toLowerCase(),
     today: () => TODAY, settings: () => settings, save: (p) => Object.assign(settings, p),
     playsAround: (windows, who) => { asked.push({ windows, who }); return new Map(o.plays || []); },

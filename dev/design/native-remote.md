@@ -3837,7 +3837,8 @@ Roon's own apps do, by SOOD (`lib/roon-direct/discovery.js`):
   (`roonCoreHost()`) take the found address too, at the image port `ROON_CORE_PORT` or 9330 as before.
   `ROUEN_NATIVE=off`, or native mode declined, asks nothing.
 - **What it is not.** SOOD calls nothing on the server: it is how every Roon app on the network finds it. The rest of
-  Rouen that still uses the official API (§17.2) still waits for the pairing; that goes with §17.3 D.
+  Rouen that still uses the official API (§17.2) waited for the pairing until §19.24 (2.0.10-t25); what still does is
+  listed there.
 
 **Proof.** That `unique_id` is the `core_id` is believed (node-roon-api pairs by it), not proven. The pairing usually
 comes after SOOD's first answer (and, on a first install, may never come), so when it comes the log says, once per server while Rouen runs, `[roon-direct] discovery: the
@@ -3925,3 +3926,63 @@ name an open falls back to. A track's Start Radio (`SwimTrack`) stays the offici
 read from the decompiled proxy and `SwimParameters`' adapter. It is believed when the owner's Start Radio on an album,
 a playlist and an artist, and an artist's Shuffle, start as Roon's own do and the log says `Start Radio: … on "…"` (or
 `Shuffle: the artist "…" on "…"`) rather than the official way's line.
+
+### 19.24 Without the extension (§19.3 step 7, §17.3 D's first half, 2.0.10-t25)
+
+**Why.** t22 found the server and opened the native link without the pairing, but the rest of Rouen still waited for
+it. The owner, 2026-12-14, on a fresh Docker install with Rouen never enabled in Roon's Extensions: native mode
+connected and read 8,002 albums, while the app said "Waiting for Roon Core… Enable this extension" and the Library
+"Not paired with Roon Core yet". Three things held it there:
+
+1. the app's start (`/api/status`'s `paired`) is the pairing alone;
+2. the library the screens read (`albumIndex`) is made only once the official walk has read a list: `showLibrary`
+   takes the server's own list only beside the official one, and the server's read publishes nothing without it;
+3. about forty routes and timers return 503, or nothing, while unpaired, though most already work natively.
+
+**Connected** (`lib/roon-direct/unpaired.js`). Rouen is connected when it is paired, or when native mode is in force
+with the server's library read on this run (`roonDirect.albums()`: after a restart the sources come back from the cache
+before the list is read again, and a library still empty is not one to show). Alone is connected without the pairing.
+Every gate that stood for "the server can be reached" asks this, never `core`. While native mode checks the server again
+(an update, a retry) the list is not in force, so alone Rouen is not connected for that while; paired, the official way
+answers meanwhile, as before.
+
+**The start.** `/api/status`'s `paired` is connected. `via` says how: `"extension"` (paired), `"server"` (alone), or
+null. `core_id` and `core_name` are the pairing's, else the server found's (§19.21). The app's waiting banner is
+unchanged: it shows only while neither way reaches the server, and enabling Rouen in Extensions is still one way in.
+
+**The library.** Alone, the screens read the server's own list (`showLibrary`'s `alone`). With no official list,
+every album has an offset past the end (`PAST_END`), as a hidden one has (§19.6), and opens and plays only natively
+(`recordAt`: the server's own album, §19.4, §19.5). A server read that changes the list publishes it alone as it does
+paired. `ensureAlbumIndex` publishes the server's list once, never starting the official walk, which needs the pairing;
+an empty list stays published until the server's read changes it, not again on every request.
+The first list published alone starts what the official first build started: the `/music` metadata scan, the labels
+seed, Smart Picks' and Discover's timers. A pairing that comes later walks the official list at once (alone's list
+is no official list, so `startIndexMaintenance` asks `publicIndex`, not whether an index is built); the albums
+then pair with its rows (§3.2), and a tile holding an alone offset opens through the client's expected title and
+artist (`recordAt`'s `expect`), as any stale offset does.
+
+**Zones.** Alone, the zones are the server's own (§18.3), as they already were with the link up. Unpaired while
+running (Rouen disabled in Extensions), the official zones go and the server's own are read again at once, rather than
+at the server's next push: the map is never empty while the link is up. This is the unpairing's last step, after the
+per-zone working state (Radio's, the scrobbler's, the transitions) is cleared, so the zones' `added` hooks record
+afresh rather than being wiped after.
+
+**Routes.** A route or timer whose official call has a native way first, or which reads only Rouen's own data, asks
+connected: library and filters, Home (unplayed, history, album of the day, genre groups), labels, the Shelf, search,
+stats, Time Machine, Smart Picks and Discover, random and unheard picks, shortcuts, album pages and plays, the queue
+history plays (one or several), transport, grouping, pause and mute all, transfer, zone settings and reads, devices,
+Radio's start, its stand-down and resume (native first), playlists' plays, the wall display, covers' prewarm, the zone
+dump. In a module that used `core` only as that gate, the dependency is renamed `connected` (one commit, no stale
+reference); where `core` is also the official fallback, `connected` stands beside it. Each official fallback already
+answers "Not paired" without the pairing; none is sent.
+
+**What still needs the extension after t25** (each its own branch, §17.3 D's second half): a smart playlist's track
+list, adding albums to a Rouen playlist, the shared-playlist import's deep pass, the now-playing album page, the list
+of streaming services, a playlist's cover mosaic on a cache miss, Rescan and Reindex, the scrobbler's track lists, a
+play from a filtered list (a genre's, a tag's or a label's offsets: alone it answers the official layer's "Not paired"
+as an error), and the debug routes other than the zone dump (debug album, label scan, browse). Without the pairing
+each answers as it did.
+
+**Believed when** the owner's fresh install, with Rouen never enabled in Roon's Extensions, opens on Home with the
+library, its covers and its zones, plays an album, and the log says `[roon-direct] alone: the server's own list,
+N albums`.

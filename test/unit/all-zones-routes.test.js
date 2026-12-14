@@ -19,7 +19,7 @@ function rig(o = {}) {
   };
   const routes = {};
   mountAllZones({ post: (p, fn) => { routes[p] = fn; } },
-    { core: () => (o.unpaired ? null : { services: { RoonApiTransport: transport } }), outputs: () => ({ o1: { display_name: "Kitchen" } }),
+    { connected: () => !o.unpaired, outputs: () => ({ o1: { display_name: "Kitchen" } }),
       // Native mode off: the official API's (devices-first.js, native-remote.md §19.8).
       transport: createDevicesFirst({ official: () => (o.unpaired ? null : transport), native: () => null, log: () => {} }) });
   const call = (p, body) => {

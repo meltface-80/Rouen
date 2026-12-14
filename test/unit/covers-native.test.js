@@ -68,7 +68,7 @@ function store(o = {}) {
   const calls = { native: [], official: [] };
   const index = { albums: o.albums || [], builtAt: 1, covers: new Map(o.covers || []) };
   const c = createCovers({
-    dir, core: () => (o.core === false ? null : {}), indexBuilt: () => true, index: () => index, gapMs: 0, log: () => {},
+    dir, core: () => (o.core === false ? null : {}), connected: () => o.core !== false || o.native !== false, indexBuilt: () => true, index: () => index, gapMs: 0, log: () => {},
     official: async (key, opts) => { calls.official.push([key, opts.width]); if ((o.officialMissing || []).includes(key)) throw new Error("nope"); return { content_type: "image/jpeg", body: Buffer.from("OFF:" + key) }; },
     native: () => (o.native === false ? null : { fetch: async (key, size) => { calls.native.push([key, size]); if ((o.nativeMissing || []).includes(key)) throw new Error("404"); return { content_type: "image/jpeg", body: Buffer.from("OWN:" + key) }; } }),
   });

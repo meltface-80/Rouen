@@ -16,7 +16,7 @@ function rig(o = {}) {
   const zones = { z1: { zone_id: "z1", display_name: "Kitchen" } };
   const outputs = { o1: { zone_id: "z1" } };
   mountZoneSettings(app, {
-    core: () => (o.unpaired ? null : {}), zones: () => zones, outputs: () => outputs,
+    connected: () => (o.unpaired ? null : {}), zones: () => zones, outputs: () => outputs,
     transport: { change_settings: (id, patch, cb) => { sent.push([id, patch]); cb(o.err || null, { via: "roon" }); } },
     applyAccepted: (zone, patch) => mirrored.push([zone && zone.zone_id, patch]),
     radio: { toTurnOff: (which, on, ours) => (which === "roon" && on && ours ? "own" : null), isOn: (id) => !!o.ownRadio && id === "z1",

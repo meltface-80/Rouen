@@ -14,7 +14,7 @@ const { indexSource } = require("../lib/extract");
 function routes(core, outputs = {}) {
   /** @type {Record<string, Function>} */
   const handlers = {};
-  const d = { core: () => core, outputs: () => outputs, modes: ["toggle", "standby"], roonErrorPayload: (e) => ({ error: String(e) }),
+  const d = { connected: () => !!core, outputs: () => outputs, modes: ["toggle", "standby"], roonErrorPayload: (e) => ({ error: String(e) }),
     transport: createDevicesFirst({ official: () => (core && core.services ? core.services.RoonApiTransport : null), native: () => null, log: () => {} }),
     shouldRetryKeyless: (name, had) => name === "SourceControlNotFound" && had, controlStatusOf: () => "indeterminate",
     keylessStandbyFallback: () => "wake" };
@@ -76,17 +76,16 @@ test("the convenience switch: keyed first; keyless after Roon's SourceControlNot
 
 test("index.js mounts it with its Core, outputs, the devices' native-first transport, modes and helpers; its own copy gone", () => {
   const src = indexSource();
-  assert.match(src, /\nmountOutputStandby\(app, \{ core: \(\) => core, outputs: \(\) => outputs, transport: devicesFirst, modes: STANDBY_MODES, roonErrorPayload, shouldRetryKeyless,\n {2}controlStatusOf, keylessStandbyFallback \}\);\n/);
+  assert.match(src, /\nmountOutputStandby\(app, \{ connected: \(\) => connection\.connected\(\), outputs: \(\) => outputs, transport: devicesFirst, modes: STANDBY_MODES, roonErrorPayload, shouldRetryKeyless,\n {2}controlStatusOf, keylessStandbyFallback \}\);\n/);
   assert.doesNotMatch(src, /app\.post\("\/api\/output\/convenience-switch"/);
 });
 
-test("both routes call the transport they're given (the devices' native-first one), never the Core's own", async () => {
+test("both routes call the transport they're given (the devices' native-first one); since 2.0.10-t25 they hold no Core at all", async () => {
   const asked = [];
-  const never = { standby: () => assert.fail("the Core's own"), toggle_standby: () => assert.fail("the Core's own"), convenience_switch: () => assert.fail("the Core's own") };
   const handlers = {};
   const transport = { standby: (id, o, cb) => { asked.push("standby"); cb(); }, toggle_standby: (id, o, cb) => { asked.push("toggle"); cb(); },
     convenience_switch: (id, o, cb) => { asked.push("switch"); cb(); } };
-  mountOutputStandby({ post: (p, h) => { handlers[p] = h; } }, { core: () => ({ services: { RoonApiTransport: never } }), outputs: () => ({}),
+  mountOutputStandby({ post: (p, h) => { handlers[p] = h; } }, { connected: () => true, outputs: () => ({}),
     transport, modes: ["toggle", "standby"], roonErrorPayload: (e) => ({ error: String(e) }), shouldRetryKeyless: () => false,
     controlStatusOf: () => null, keylessStandbyFallback: () => null });
   const call = (p, body) => new Promise((resolve) => { handlers[p]({ body }, { status() { return this; }, json: resolve }); });

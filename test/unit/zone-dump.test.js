@@ -18,12 +18,12 @@ const playing = { zone_id: "z2", display_name: "Lounge", state: "playing",
   now_playing: { three_line: { line1: "So What", line2: "Miles Davis", line3: "Kind of Blue" } } };
 const paused = { zone_id: "z3", display_name: "Office", state: "paused", now_playing: { three_line: { line1: "x" } } };
 const idle = { zone_id: "z1", display_name: "Kitchen", state: "stopped" };
-const deps = (o = {}) => Object.assign({ core: () => ({}), zones: () => ({ z1: idle, z2: playing, z3: paused }),
+const deps = (o = {}) => Object.assign({ connected: () => ({}), zones: () => ({ z1: idle, z2: playing, z3: paused }),
   peekQueueRaw: async () => [{ queue_item_id: 1 }], identityReport: () => ({ source: "local" }),
   qobuz: () => ({ connected: false }), samples: () => [{ at: 1, zone_name: "Lounge", state: "playing", app_thinks: {}, now_playing: { length: 9 } }] }, o);
 
 test("without a Core it says so", async () => {
-  assert.equal((await dump(deps({ core: () => null }))({})).code, 503);
+  assert.equal((await dump(deps({ connected: () => null }))({})).code, 503);
 });
 
 test("it picks the playing zone over a paused or idle one, and reports what Rouen thinks of it", async () => {
