@@ -11,7 +11,7 @@ const { createPlaylistPlay } = require("../../lib/playlist-play");
 function rig(answer) {
   const official = [], native = [], lines = [];
   const play = answer === null ? null : {
-    playlist: async (name, zone, kind) => { native.push([name, zone, kind]); if (answer instanceof Error) throw answer; return answer; } };
+    playlist: async (offset, name, zone, kind) => { native.push([offset, name, zone, kind]); if (answer instanceof Error) throw answer; return answer; } };
   const p = createPlaylistPlay({ official: async (...a) => { official.push(a); return { invoked: "Play Now", playlist: a[1] }; },
     play: () => play, log: (l) => lines.push(l) });
   return { p, official, native, lines };
@@ -20,7 +20,7 @@ function rig(answer) {
 test("played by the server: the official way not asked, the answer the official one's shape with native", async () => {
   const { p, official, native } = rig({ ok: true, invoked: "Add Next" });
   assert.deepEqual(await p.invoke(3, "Sunday", "16aa", "play_next"), { invoked: "Add Next", playlist: "Sunday", native: true });
-  assert.deepEqual(native, [["Sunday", "16aa", "play_next"]]);
+  assert.deepEqual(native, [[3, "Sunday", "16aa", "play_next"]]);
   assert.equal(official.length, 0);
 });
 

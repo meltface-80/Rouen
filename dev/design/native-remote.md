@@ -3461,12 +3461,12 @@ Rouen sends the same:
 - **PlayParameters** as §19.4 writes them: Priority Now 0 (left out) for Play Now and Shuffle, Next 3 for Add Next,
   Queue 4 for Queue; `Shuffle` true for Shuffle alone; no `IsFromHere` (there is no item to start from). At Now this is
   byte for byte what the smart playlists' proven play sends.
-- **The playlist** is the one of the name the page asked for (the title of Rouen's `(offset, title)` identity) among
-  the playlists the server lists (playlists.js's read, on the connection up now), the household's Roon profile's (one
-  naming another profile is left out, as playlist-artists.js finds one): that name exactly, and exactly one, else the
-  official way. Never one in another case: the name is the official list's row, and a playlist named alike in another
-  case (or one the server lists without its id, which the read leaves out) would be another playlist than the one
-  tapped. The offset stays the official list's hint and is not used.
+- **The playlist** is found as §19.11 finds it (since 2.0.10-t12, `playlist-find.js`): the one at the offset asked for
+  in the server's `AllPlaylists`, when its name is the title asked for; else the one of that name exactly, when only
+  one has it; else the official way. Never one in another case: the name is the official list's row, and a playlist
+  named alike in another case would be another playlist than the one tapped. (2.0.10-t11 took the household's
+  profile's playlists alone and left the offset out; the official list has every profile's playlists, its offset
+  their place in `AllPlaylists`, so 2.0.10-t12 finds the one tapped by both.)
 - **The zone, the profile, the turn, the 4 s wait and the outcome** are §19.4's (`play.js`), with one difference: a
   playlist is not an album of the library, so the play waits for no library read; native mode on and connected, and
   no check after an update pending (stage1.js), is enough. The zone is found before the playlists are read, so a play
@@ -3478,7 +3478,7 @@ Rouen sends the same:
 - **The answer** is the official one's shape (`invoked`, `playlist`), with `native: true`. Play Now and Shuffle still
   end a run in the order shown first (`ordered.takeOver`), as before.
 
-**Not in this step:** a playlist's tracks (`/api/playlist`), the playlist list (`/api/playlists`) and their covers, a
+**Not in this step** (the next, §19.11): a playlist's tracks (`/api/playlist`), the playlist list (`/api/playlists`), a
 track's own Play Now, Add Next and Queue (`/api/playlist/play-track`), and a run in the order shown
 (`/api/playlist/play-ordered`), which plays track by track: each names a track by its place in the official list of
 the playlist's rows, so they move together when the page is read from the server (Roon's own menu for a playlist's
@@ -3488,3 +3488,54 @@ track is `PlayPlaylistItem`: Play From Here, `PlayPlaylist` from that item; Play
 **Proof.** `PlayPlaylist` is proven on the owner's server for smart playlists, Play and Shuffle (§12.4), with
 `Shuffle` alone in its PlayParameters. An ordinary playlist through it, and its `Priority` (the form §19.4 sends to
 `PlayAlbum`), are believed when the owner sees a playlist's Play Now, Shuffle, Add Next and Queue land where they should.
+
+### 19.11 A playlist's page and the playlist list (§19.3 step 6, §18.1 step 7, 2.0.10-t12)
+
+The playlist list (`/api/playlists`), a playlist's page (`/api/playlist`), its tracks' own Play Now, Add Next and Queue
+(`/api/playlist/play-track`) and a run in the order shown (`/api/playlist/play-ordered`, which plays track by track
+through the same), from the server's own playlists. The official browse's are `Universe.cs` on the server (the
+decompiled `Roon.Broker`, 2026-12-14), and Rouen's are built by the same rules, so they show what the official ones did:
+
+- **The list** is `LoadPlaylists`: every playlist of `Library.Playlists.AllPlaylists`, in that order, whoever's profile
+  it is; each `MakePlaylistItem`: its `Name`, under it `NTracks(TrackCount)` ("1 Track", "N Tracks"), no picture. A
+  playlist's offset is its place in that list, as the official list's is (that list has no headers). The list is
+  playlists.js's read; the read not sent within its wait, or a playlist sent without its id (its places would no longer
+  be the official list's): the official list. The covers' mosaics are merged in as before.
+- **A playlist** is the one at the offset asked for, when its name is the title asked for; else the one of that name
+  exactly, when only one has it; else the official way (the identity is `(offset, title)`, as it has been). Several
+  Roon profiles and none chosen: the official way, as everywhere (§19.4). A whole playlist's play (§19.10) finds it the
+  same way, so a playlist of another profile, or one of two of a name, is played as the one tapped.
+- **The page** is `LoadPlaylist`: its `Playlist::VirtualItemsQuery` (playlist-items.js, proven §12.2) a page of 100 at a
+  time, each page in a turn of its own, each `PlaylistItem`'s `Track` a row (`MakePlaylistItemItem`, which is
+  `MakeTrackItem`; `playlist-rows.js`): its `Title`; under it the line §19.5 ports (`album-page.js lineNamesOf`), and, as
+  `MakeTrackItem` does with `include_albumartist`, the album's `PerformedBy` added when the album is not Various Artists
+  and a credit before it had its merge key (then the names made distinct; none: "Various Artists"); its picture the
+  `Track.Album`'s `Image`, by the server's own key (§18.2 serves it). The page's Play row is counted in `total`, as the
+  official one's is, so `truncated` means the same (always false: a page is whole or not read).
+- **Read whole or not at all:** every row's track, title, line and picture come within the wait (each page 8 s), the
+  server says how many there are, and the read never goes past the room the connection keeps (as playlist-artists.js:
+  no page with under 70,000 objects of room left), up to the 10,000 rows the official read stops at. Known after the
+  first page: a playlist over 10,000 rows, or one whose pages left (at the first page's objects each) would leave under
+  that room, is refused then, before the room is taken. Anything less, the connection changing or failing during the
+  read, or its turn not free within play.js's 4 s (a library read holds it), is the official page, and the log says
+  why (not native mode simply off, which every request would say): a long playlist on a full connection still opens,
+  the official way. Each page is a turn of its own, as the smart playlists' read is (§12.2), so a play waits for one
+  page's turn at most; one slower than the play's wait goes the official way.
+- **What is kept:** the last page read of each playlist, by its `(offset, title)`, per connection, the 20 latest (its
+  tracks by their object ids, which name them on that connection alone). A track played from the page (`play-track`,
+  and each track of a run) is the kept page's row at its index, when its title (folded as the official way folds it)
+  is the one sent, else the first row of that title (a page read again and not read whole forgets the one kept); Play Now, Add Next and Queue, sent by `Transport::PlayTrack` with
+  §19.4's priorities, §19.10's outcome rules (no library read waited for; sent and not answered: an error, never the
+  official way after). No kept page (it was opened the official way, or on an earlier connection), no such row, or not
+  sent: the official way, as before.
+- **The answer** is the official one's shape (`title`, `subtitle`, `image_key` null, `tracks` each `{ index, title,
+  subtitle, image_key, track_no }`, `total`, `truncated`, `can_play`), with `native: true`; a title with its track
+  number stripped, as the official page strips it; `track_no` is null, as a playlist's rows are not numbered. The page itself needs no official pairing; the play routes still ask for it, as
+  §19.10's does.
+
+**Not in this step:** the playlist covers' mosaic (`/api/playlist/art`) keeps its official walk; Start Radio; Play From
+Here (Rouen has none).
+
+**Proof.** `VirtualItemsQuery` is proven (§12.2), and its pages push each item's `Track`; that they push the track's
+credits, performers, album and picture too, which a row needs, is believed when the owner's playlist pages show their
+lines and covers as before; until then a page whose rows don't come whole is the official one. `PlayTrack` is §19.5's.
