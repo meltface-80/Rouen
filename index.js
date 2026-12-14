@@ -67,6 +67,8 @@ const { createLogin } = require("./lib/login");
 const { createLink } = require("./lib/roon-direct/link");
 const { createZoneLive } = require("./lib/zone-live");
 const { emergencyOff } = require("./lib/roon-direct/always-on");
+const { createDiscovery } = require("./lib/roon-direct/discovery");
+const { coreAddress } = require("./lib/core-address");
 const { createCovers } = require("./lib/covers");
 const { createImages } = require("./lib/roon-direct/images");
 const { showLibrary } = require("./lib/roon-direct/library");
@@ -245,32 +247,8 @@ for (const _level of ["log", "warn", "error"]) {
     _logToFile(ts + " " + util.format(...args) + "\n");
   };
 }
-// Docker Desktop on macOS has no host networking, so Roon's SOOD multicast
-// discovery can never reach the LAN. ROON_CORE_IP (already shown in the
-// README's macOS install commands) switches to a direct websocket connection
-// to the Core instead. 9330 is the Roon Core's API port — the http_port that
-// discovery would have advertised. Users paste all sorts of shapes here
-// ("http://192.168.1.5", "192.168.1.5:9330", a trailing slash), so normalise
-// to a bare host and honour an embedded port; a valid ROON_CORE_PORT wins
-// over an embedded one. IPv6 literals pass through untouched — the host:port
-// match requires exactly one colon.
-const _coreHostRaw  = (process.env.ROON_CORE_IP || "").trim()
-  .replace(/^[a-z][a-z0-9+.-]*:\/\//i, "")   // strip a pasted scheme ("http://…")
-  .replace(/\/.*$/, "");                     // strip a trailing path or slash
-const _coreHostPort = /^([^:]+):(\d{1,5})$/.exec(_coreHostRaw);
-const ROON_CORE_IP  = _coreHostPort ? _coreHostPort[1] : _coreHostRaw;
-const _corePortEnv  = parseInt(process.env.ROON_CORE_PORT || "", 10);
-const _corePortOk   = Number.isFinite(_corePortEnv) && _corePortEnv > 0 && _corePortEnv < 65536;
-if (process.env.ROON_CORE_PORT && !_corePortOk) {
-  console.warn("[roon] ROON_CORE_PORT=" + JSON.stringify(process.env.ROON_CORE_PORT) +
-               " is not a valid port — ignoring it");
-}
-// The embedded port needs the same range check as the env one: \d{1,5}
-// admits 65536–99999, and an out-of-range port makes `new URL()` throw
-// synchronously inside ws_connect — a boot crash-loop, not a retry.
-const _corePortEmb   = _coreHostPort ? parseInt(_coreHostPort[2], 10) : NaN;
-const _corePortEmbOk = Number.isFinite(_corePortEmb) && _corePortEmb > 0 && _corePortEmb < 65536;
-const ROON_CORE_PORT = _corePortOk ? _corePortEnv : (_corePortEmbOk ? _corePortEmb : 9330);
+// Where the server is named by hand (ROON_CORE_IP / ROON_CORE_PORT, lib/core-address.js).
+const { host: ROON_CORE_IP, port: ROON_CORE_PORT } = coreAddress(process.env, (line) => { console.warn(line); });
 
 // ---------------------------------------------------------------------------
 // Self-updater (checks GitHub; install offered in the web UI and Roon settings)
@@ -1471,7 +1449,10 @@ const choices = createChoices({ getSettings: loadPersistedSettings, saveSettings
 // (link.js), and the library the screens read is the Core's (publishLibrary).
 // Native mode is always on (roon-native.md §11, 2.0.6-t21); the emergency off is read once, at start.
 const nativeEmergencyOff = emergencyOff({ env: process.env, settings: loadPersistedSettings() });
-const roonDirectCore = () => (core ? { host: roonCoreHost(), coreId: core.core_id || null, coreVersion: core.display_version || null } : null);
+// Without a pairing, the server Rouen found itself by SOOD (native-remote.md §19.21): no extension to enable.
+const roonFinder = createDiscovery({ direct: ROON_CORE_IP || null, paired: () => (core && core.core_id) || null, last: () => loadPersistedSettings().roonDirect || {},
+  onFound: () => { if (!core) roonDirectPaired(); }, log: (line) => { console.log("[roon-direct] discovery: " + line); } });
+const roonDirectCore = () => (core ? { host: roonCoreHost(), coreId: core.core_id || null, coreVersion: core.display_version || null } : roonFinder.core());
 const roonLink = createLink({ core: roonDirectCore, onUp: () => { roonDirectLinkUp(); }, onDown: (why, planned) => { roonDirectLinkDown(why, planned); },
   onBroken: (why) => { roonDirectLinkBroken(why); },   // the path closed or broken: suspended (roon-native.md §11.2)
   log: (line) => { console.log("[roon-direct] link " + line); } });
@@ -1493,10 +1474,11 @@ const roonDirect = createStage1({
   zones: () => Object.values(zones), zone: (id) => zones[id] || Object.values(zones).find((z) => (z.outputs || []).some((o) => o.output_id === id)) || null,
   officialCore: () => core,   // the paired Core itself, for the official API's reads (the queue probe's ids trial, queue-select.md §2.2)
 });
-choices.nativeWith({ optIn: () => { roonDirect.optIn(); }, optOut: () => { roonDirect.turnOff(); } });
+choices.nativeWith({ optIn: () => { roonDirect.optIn(); if (!nativeEmergencyOff) roonFinder.start(); }, optOut: () => { roonDirect.turnOff(); roonFinder.stop(); } });
+if (!nativeEmergencyOff && choices.native() !== false) roonFinder.start();   // off, or declined: asks nothing (§19.21)
 // core_paired, written above, tells it through this: the handler only ever
 // runs after start-up, but sits in the file before roonDirect exists.
-function roonDirectPaired() { roonDirect.paired(); }
+function roonDirectPaired() { roonFinder.compare(); roonDirect.paired(); }
 // The zones read from the server's own objects while its connection is open (lib/zone-live.js, §18.3).
 function roonDirectLinkUp() { roonDirect.linkUp(); const s = roonLink.session(); if (s && s.graph) zoneLive.attach(s.graph); }
 function roonDirectLinkDown(why, planned) { zoneLive.detach(); roonDirect.linkDown(why, planned); }
@@ -7739,7 +7721,7 @@ mountRoonDirectProbe(app, {
 mountRoonDirect(app, roonDirect);
 // The paired Core's address, for Roon direct's own connection (port 9332).
 function roonCoreHost() {
-  return (core && core.moo && core.moo.transport && core.moo.transport.host) || ROON_CORE_IP || null;
+  return (core && core.moo && core.moo.transport && core.moo.transport.host) || ROON_CORE_IP || (roonFinder.core() || {}).host || null;
 }
 
 // Cover art — the memory cache, the disk store, its prewarm and /api/image (lib/covers.js, moved out in 2.0.9): your

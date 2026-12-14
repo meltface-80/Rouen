@@ -237,3 +237,62 @@ test("the nightly reconnect's hour: the next 04:00, today or tomorrow", () => {
   assert.equal(msUntilHour(4, at(4, 0)), 24 * 60 * 60 * 1000, "at 04:00 itself: tomorrow's");
   assert.equal(msUntilHour(4, at(23, 30)), 4.5 * 60 * 60 * 1000);
 });
+
+test("2.0.10-t22 (native-remote.md §19.21): another server named, opened to it at once; the same one at a new address, while down, not at the retry", async () => {
+  const opened = [];
+  let named = { host: "h1", coreId: CORE_ID };
+  const fakeSession = () => ({ session: { remoting: { uncertain: "", call() {}, callNoReply() {}, getService() {}, defineType() {} },
+    graph: { objects: new Map(), decodeErrors: 0, overflowed: false }, conn: { onclosed: () => {} }, close: () => {} }, tried: [], used: "x" });
+  let refuse = false;
+  const link = createLink({ core: () => named, retryFirstMs: 60000,
+    connect: async (o) => { opened.push(o.host); return refuse ? { session: null, tried: [{ error: "connect ECONNREFUSED" }] } : fakeSession(); },
+    readRoot: async () => ({ library: {}, profileId: Buffer.alloc(1), profiles: [], profileName: "p" }) });
+  link.start();
+  const first = await until(() => link.session());
+  link.refresh();
+  assert.equal(link.session(), first, "the same server: left open");
+  named = { host: "h2", coreId: "00000000-0000-4000-8000-0000000000bb" };
+  link.refresh();
+  const second = await until(() => link.session() !== first && link.session());
+  assert.ok(second && second !== first, "another server: closed and opened to it");
+  assert.deepEqual(opened, ["h1", "h2"]);
+  refuse = true;
+  named = { host: "h3", coreId: named.coreId };
+  link.cycle("test");
+  await until(() => opened.length === 3);
+  await new Promise((r) => { setTimeout(r, 50); });
+  assert.equal(link.session(), null, "down, its retry a minute away");
+  refuse = false;
+  named = { host: "h4", coreId: named.coreId };
+  link.refresh();
+  assert.ok(await until(() => link.session()), "moved while down: opened now");
+  assert.deepEqual(opened.slice(3), ["h4"]);
+  link.stop();
+});
+
+test("2.0.10-t22 (native-remote.md §19.21): another server named while one is opening, that opening is closed and the named one opened", async () => {
+  const opened = [], closed = [];
+  let named = { host: "h1", coreId: CORE_ID };
+  const fakeSession = (host) => ({ session: { remoting: { uncertain: "", call() {}, callNoReply() {}, getService() {}, defineType() {} },
+    graph: { objects: new Map(), decodeErrors: 0, overflowed: false }, conn: { onclosed: () => {} }, close: () => { closed.push(host); } }, tried: [], used: "x" });
+  const ups = [];
+  let rooted = null;
+  const link = createLink({ core: () => named, retryFirstMs: 60000, onUp: (s) => ups.push(s),
+    connect: async (o) => { opened.push(o.host); return fakeSession(o.host); },
+    readRoot: () => new Promise((r) => { rooted = () => r({ library: {}, profileId: Buffer.alloc(1), profiles: [], profileName: "p" }); }) });
+  link.start();
+  await until(() => rooted);
+  named = { host: "h2", coreId: "00000000-0000-4000-8000-0000000000bb" };   // the pairing comes, for another
+  link.refresh();
+  const r1 = rooted;
+  rooted = null;
+  r1();
+  await until(() => rooted);
+  assert.deepEqual(closed, ["h1"], "the opening to the first is closed");
+  assert.equal(ups.length, 0, "never up on the server not named");
+  rooted();
+  assert.ok(await until(() => link.session()));
+  assert.deepEqual(opened, ["h1", "h2"]);
+  assert.equal(ups.length, 1);
+  link.stop();
+});
