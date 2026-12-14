@@ -14,6 +14,7 @@ function rig(o = {}) {
   const play = {
     async streamed(it, zoneId, kind) { sent.push(["streamed", it, zoneId, kind]); return { ok: true, invoked: "x" }; },
     async playlistTrack(t, zoneId, kind) { sent.push(["track", t, zoneId, kind]); return { ok: true, invoked: "t" }; },
+    async artist(it, zoneId, kind) { sent.push(["artist", it, zoneId, kind]); return { ok: true, invoked: "a" }; },
   };
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const sp = createStreamingPlay({
@@ -26,7 +27,8 @@ function rig(o = {}) {
       isPlaylist: (service, path) => same(path, PATHS.playlist),
       held: async (service, path, only) => (only !== true ? { notSent: "read on a play" } : null) || o.playlist || { oid: 30n, rows: [{ title: "Naima", track: "31" }, { title: "Alabama", track: "32" }], s: S, self: { title: "Blue" } },
     },
-    artist: { isArtist: (service, path) => same(path, PATHS.artist) },
+    artist: { isArtist: (service, path) => same(path, PATHS.artist),
+      performerAt: async (service, path) => o.performer || { oid: 40n, title: path[path.length - 1][0], session: S } },
     play: () => (o.noPlay ? null : play),
   });
   return { sp, sent };
@@ -44,12 +46,32 @@ test("a page's own play: PlayAlbum on the album's object, PlayPlaylist on the pl
   ]);
   const before = sent.length;
   for (const [path, kind, why] of [
-    [PATHS.album, "shuffle", /album's "shuffle"/], [PATHS.album, "radio", /album's "radio"/], [PATHS.playlist, "radio", /playlist's "radio"/],
-    [PATHS.artist, "shuffle", /Not an album's/], [PATHS.tracks, "play_now", /Not an album's/], [[], "play_now", /Not an album's/],
+    [PATHS.album, "shuffle", /album's "shuffle"/], [PATHS.playlist, "play_later", /playlist's "play_later"/],
+    [PATHS.artist, "play_now", /artist's "play_now"/], [PATHS.artist, "queue", /artist's "queue"/],
+    [PATHS.tracks, "play_now", /Not an album's/], [[], "play_now", /Not an album's/],
   ]) assert.match((await sp.play("tidal", path, kind, "z1")).notSent, why, `${JSON.stringify(path)} ${kind}`);
   assert.match((await sp.play("library", PATHS.album, "play_now", "z1")).notSent, /Only TIDAL's/);
   assert.match((await rig({ noPlay: true }).sp.play("tidal", PATHS.album, "play_now", "z1")).notSent, /can't send/);
   assert.equal(sent.length, before, "nothing sent for any of them");
+});
+
+// 2.0.10-t24 (native-remote.md §19.23): Start Radio on an album's and a playlist's page, and an artist's Play Artist.
+test("Start Radio on the page's own object; an artist's Shuffle and Start Radio on the list's artist; its refusal said", async () => {
+  const { sp, sent } = rig();
+  assert.equal((await sp.play("tidal", PATHS.album, "radio", "z1")).ok, true);
+  assert.equal((await sp.play("qobuz", PATHS.playlist, "radio", "z1")).ok, true);
+  assert.equal((await sp.play("tidal", PATHS.artist, "shuffle", "z1")).ok, true);
+  assert.equal((await sp.play("qobuz", PATHS.artist, "radio", "z1")).ok, true);
+  assert.deepEqual(sent, [
+    ["streamed", { what: "album", oid: 20n, title: "Kind of Blue", session: S }, "z1", "radio"],
+    ["streamed", { what: "playlist", oid: 30n, title: "Blue", session: S }, "z1", "radio"],
+    ["artist", { oid: 40n, title: "Miles", session: S }, "z1", "shuffle"],
+    ["artist", { oid: 40n, title: "Miles", session: S }, "z1", "radio"],
+  ]);
+  const gone = rig({ performer: { notSent: "That artist has moved." } });
+  assert.equal((await gone.sp.play("tidal", PATHS.artist, "radio", "z1")).notSent, "That artist has moved.");
+  assert.match((await sp.playTrack("tidal", PATHS.album, 1, "So What", "radio", "z1")).notSent, /track's "radio"/, "a track's Start Radio is the official browse's");
+  assert.equal(gone.sent.length + sent.length, 4, "nothing more sent");
 });
 
 test("a page not held is not played natively: its reason goes back, nothing is sent", async () => {

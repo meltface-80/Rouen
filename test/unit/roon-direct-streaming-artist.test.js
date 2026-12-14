@@ -168,3 +168,19 @@ test("2.0.10-t18 (§19.17): a play's album of an artist's page: the artists and 
   assert.match((await album.held("tidal", [...FAV, ["Nick Drake", 0], ["Pink Moon", 2]], true)).notSent, /has moved/);
   assert.equal(calls.length, 3);
 });
+
+test("2.0.10-t24 (§19.23): an artist's Play Artist goes by the list's artist, kept, at its very place, by reference; nothing read", async () => {
+  const { artist, calls } = rig();
+  assert.match((await artist.performerAt("tidal", [...FAV, ["Nick Drake", 0]])).notSent, /isn't kept/);
+  assert.equal(calls.length, 0, "nothing read for a play");
+  const one = rig();
+  await one.album.level("tidal", FAV, 0, 60);
+  const read = one.calls.length;
+  const nick = await one.artist.performerAt("tidal", [...FAV, ["Nick Drake", 0]]);
+  assert.deepEqual([nick.oid, nick.title, nick.session && nick.session.graph === one.g], [301n, "Nick Drake", true]);
+  assert.match((await one.artist.performerAt("qobuz", [...FAV, ["Nick Drake", 0]])).notSent, /Not an artist of a list/, "another service's tree: not its list of artists");
+  assert.equal((await one.artist.performerAt("tidal", [...FAV, ["Nick Drake", 2]])).oid, 303n, "the other of that name, at its place");
+  assert.match((await one.artist.performerAt("tidal", [...FAV, ["Nick Drake", 1]])).notSent, /has moved/, "at its very place, not the first of its name");
+  assert.match((await one.artist.performerAt("tidal", FAV)).notSent, /Not an artist of a list/);
+  assert.equal(one.calls.length, read, "nothing read for any of them");
+});

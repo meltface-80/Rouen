@@ -40,8 +40,15 @@ test("sent and not answered: an error, never the official way as well (it would 
   assert.equal(official.length, 0);
 });
 
+// 2.0.10-t24 (native-remote.md §19.23): Start Radio is the server's own too, by PlaySwim.
+test("Start Radio goes the server's way, as a play does", async () => {
+  const { p, official, native } = rig({ ok: true, invoked: "Start Radio" });
+  assert.equal((await p.invoke(3, "Sunday", "16aa", "radio")).native, true);
+  assert.deepEqual([official.length, native.length], [0, 1]);
+});
+
 test("what the server's way doesn't take goes the official way without asking it", async () => {
-  for (const [args, answer] of [[[3, "Sunday", "16aa", "radio"], {}], [[3, "", "16aa", "queue"], {}], [[3, "Sunday", "", "queue"], {}],
+  for (const [args, answer] of [[[3, "Sunday", "16aa", "play_later"], {}], [[3, "", "16aa", "queue"], {}], [[3, "Sunday", "", "queue"], {}],
     [[3, "Sunday", "16aa", "queue"], null]]) {
     const { p, official, native } = rig(answer);
     await p.invoke(...args);

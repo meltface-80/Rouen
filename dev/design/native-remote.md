@@ -3220,7 +3220,7 @@ each track. Rouen's page is built from the same `Album`, by the same rules, so i
   `disc` is its disc's place in that list. One disc: no labels, no `disc`, as before.
 - **The actions** are the official browse's for an album (`PlayAlbum(AlbumLite)`): Play Now, Add Next, Queue and
   Start Radio (no Shuffle: the official album menu has none). The first three play by §19.4; Start Radio goes the
-  official way, as before (`Transport::PlaySwim` is a later step).
+  official way, as before (`Transport::PlaySwim` is a later step: §19.23, 2.0.10-t24).
 - **A track played** (`/api/play-track`, Play Now, Add Next or Queue; and a played track put next again from the queue's
   history, `/api/queue/play-history-next` and its several-at-once form, which name the track by its title alone): the
   page's track at that place, its title the one the client sent (folded as the official way folds it), else the one
@@ -3715,7 +3715,8 @@ method:
   asked. The album or playlist at the very place asked for when its title is the one shown there, a track likewise
   (not §19.13's first of that title, which a page's read keeps); one not kept, moved, held by value, or read on an
   earlier connection (an object id names an object on its own connection alone) is not sent.
-- **Not sent, the official browse's:** Start Radio, an artist's Shuffle, a playlist track's Play From Here, a search,
+- **Not sent, the official browse's:** a playlist track's Play From Here, a search (Start Radio and an artist's
+  Shuffle are the server's own since 2.0.10-t24, §19.23),
   a page or list not kept whole, native mode off; the usual of these are not a log line each. A play sent and not answered is an error, never played again the
   official way (§19.4's rule: a second play would play twice).
 
@@ -3773,7 +3774,7 @@ What the search's level and lists (§19.18) open and play, from the server, as i
 - **A track** (the top hit at 0, or the Tracks list's at its place, its title the one shown): `MakeTrackVersionsItem`
   shows its versions' first, and that one is played by `PlayTrack`, from the search kept.
 - **The rest** stays the official browse's: an artist's or a playlist's page and their plays, Composers, Tags, Works,
-  a page's Start Radio; and anything not sent, by the path and the places the level gave (§19.18's `seen`).
+  a page's Start Radio (§19.23's since 2.0.10-t24); and anything not sent, by the path and the places the level gave (§19.18's `seen`).
 
 **Proof.** No new method: `GetAlbum`, `PlayAlbum` and `PlayTrack` as §19.13 and §19.17 send them. Believed when the
 owner's searched albums open and play as before, and the log says `[streaming] album "…" of the search: N tracks from
@@ -3790,7 +3791,7 @@ Playlist", then its items (`Playlist::VirtualItemsQuery`, proven, §12.2), kept 
   the level's own reason, logged, as an album list's.
 - **Its plays,** as §19.17 sends a service playlist's: Play Now, Shuffle, Add Next and Queue by `PlayPlaylist`, an
   item by `PlayPlaylistItem`'s track, only from what is kept (the search whatever its age, the rows read), the
-  playlist at its very place; Start Radio the official browse's.
+  playlist at its very place; Start Radio the official browse's (§19.23's since 2.0.10-t24).
 - **Still the official browse's:** Composers, Tags and Works; an artist's page from the search is §19.22's since 2.0.10-t23.
 
 **Proof.** No new method. Believed when a playlist found by the owner's search opens and plays as before, and the log
@@ -3869,10 +3870,58 @@ performers, its picture) opening `LoadAlbum`. Rouen now makes that page from the
 - **An album opened from it:** its page as §19.19 makes a version's (`Library::GetAlbum`, `streaming-album.js`), and
   its plays (Play Now, Add Next, Queue by `PlayAlbum`; a track by `PlayTrack`) as §19.17 sends them, only from what is
   kept, at its very place.
-- **Still the official browse's:** "Play Artist" (Shuffle, Start Radio: `PlayArtist` and `SwimArtist`, not on the
-  allowlist), Composers, Tags and Works.
+- **Still the official browse's:** Composers, Tags and Works. "Play Artist" (Shuffle, Start Radio) is the server's
+  own since 2.0.10-t24 (§19.23).
 
 **Proof.** The order with a performer is new: `AlbumQueryOrdering` (proven with genres, a smart playlist's Focus,
 §12.7) beside `RequireMainPerformers` (proven, plays-on.md §6). Believed when an artist found by the owner's search
 opens with their albums in the order Roon's own app shows, and the log says
 `[streaming] artist "…" of the search: N albums from your server`.
+
+### 19.23 Start Radio and Play Artist (§18.1 step 8, 2.0.10-t24)
+
+The plays §19.4–§19.22 left to the official browse because they go by another method: every Start Radio and an
+artist's Shuffle. Roon's own browse sends each as one `Transport::PlaySwim(Zone, Sooid profile, SwimParameters)`
+(`Universe.cs` `PlayApiSwim`), the object it holds as the seed, `Priority` Now (0) and `PreplayTrackFromSeed`:
+
+| Menu | `Universe.cs` | `SwimParameters` |
+|---|---|---|
+| An album's Start Radio | `SwimAlbum` | `Albums` = [the album] |
+| A playlist's Start Radio | `SwimPlaylist` | `Playlists` = [the playlist] |
+| An artist's Play Artist → Shuffle | `SwimArtist(limittoseed: true)` | `Performers` = [the performer], `LimitToSeed` |
+| An artist's Play Artist → Start Radio | `SwimArtist(limittoseed: false)` | `Performers` = [the performer] |
+
+Rouen now sends them so (`lib/roon-direct/swim.js` `swimArgs` and `swimFeedback`; `play.js` `swimOf` and `artist`), on
+the object the play would otherwise have gone by, by the rules of the play beside it:
+
+- **A library album** (§19.4): the album of the library in force, read on this connection, as Play Now's.
+- **A library playlist** (§19.10): the playlist at the place asked for with that name, else the one of that name.
+- **A TIDAL or Qobuz album's or playlist's page** (§19.17), and **one opened from the search** (§19.19, §19.20): the
+  page's object as it is kept, at its very place.
+- **A TIDAL or Qobuz artist's page** (§19.14): the list's artist at its place when its name is the one shown, from
+  the list as it is kept (nothing read on a play); the `PerformerLite` the list holds, by reference.
+- **An artist's page opened from the search** (§19.22): the search's artist at its place, from the search as it is
+  kept; its `PerformerLite`, by reference.
+
+`SwimParameters` is written inline as Roon's `TypeDirectory` declares it (25 members, `BrokerId` to `IncludeHidden`;
+its lists `LengthPrefixed`, 24, where the upstream catalogue says 23), only the members set and in their order, as its
+adapter writes them: `Priority` left out at Now, each list a length-prefixed count and object ids (`refList`, as
+`RequireMainPerformers` is sent, §19.22), each bool only when true.
+
+**Its answer.** The server answers `PlaySwim` only once the radio is made (`Module.cs` `PlaySwim`: `MakeSwimParameters`,
+then `CreateSwimSession`, which may ask Roon's cloud) or, for an artist's Shuffle, once up to 5000 tracks are gathered
+and played, so the call is waited for 30 s, not a play's 10. And it answers success when it made no radio: its
+`PlayFeedback` (by value) says what it did, `SwimStarted` (5) for a radio, `PlayedTracks` (1) for a Shuffle;
+`None` (0, left out of the bytes) when the session couldn't be made, the zone stopped; `FailedInMeasurementMode` (6)
+while it measures a zone. Anything but the first two is an error said to the user, not played the official way (which
+sends the same `PlaySwim`).
+
+Anything not held as the rules above ask (not kept, moved, by value, an earlier connection), native mode off or
+the server refusing it is the official browse's, as before; a play sent and not answered is an error, never played
+again the official way (§19.4). The seed is the one at its very place, as a play's (§19.17), not the first of its
+name an open falls back to. A track's Start Radio (`SwimTrack`) stays the official browse's.
+
+**Proof.** `PlaySwim` (method 117) was never sent by Rouen; its signature is the catalogue's and its arguments are
+read from the decompiled proxy and `SwimParameters`' adapter. It is believed when the owner's Start Radio on an album,
+a playlist and an artist, and an artist's Shuffle, start as Roon's own do and the log says `Start Radio: … on "…"` (or
+`Shuffle: the artist "…" on "…"`) rather than the official way's line.

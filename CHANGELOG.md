@@ -6,6 +6,17 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.10-t24] — 2026-12-14
+
+### Changed
+
+- **Start Radio and an artist's Play Artist are sent by your server itself** (native mode,
+  `dev/design/native-remote.md` §19.23): an album's and a playlist's Start Radio (your library's, TIDAL's and Qobuz's,
+  and the search's), and an artist's Shuffle and Start Radio (a TIDAL or Qobuz artist's page, or an artist opened from
+  Roon's search), each by `Transport::PlaySwim` on the album, playlist or artist already shown, as Roon's own app sends
+  them. The log says `Start Radio: … on "…"`. Anything that can't be sent this way plays the official way, as before;
+  a track's Start Radio stays the official way's.
+
 ## [2.0.10-t23] — 2026-12-14
 
 ### Changed
