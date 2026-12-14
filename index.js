@@ -23,6 +23,7 @@ const shareLinks = require("./lib/share-links");
 const { mountShelf } = require("./lib/shelf-routes");
 const { albumQualityLabel, albumIsHiRes, albumFormatLabel } = require("./lib/album-quality");
 const { formatFacetDefs } = require("./lib/album-format-facets");
+const { mountLibraryFacets } = require("./lib/routes/library-facets");
 const { createReleaseFacts, naturalCompare, TYPE_NAMES } = require("./lib/release-facts");
 const { mountLabelsSettings } = require("./lib/routes/labels-settings");
 const { mountHomeRows } = require("./lib/routes/home-rows");
@@ -1530,7 +1531,7 @@ const roonDirect = createStage1({
   emergency: () => nativeEmergencyOff,   // ROUEN_NATIVE=off, or Lite's settings.json "native": "off" (§11)
   inLibrary: libraryOffsetOf, onLaterChange: bumpLaterVersion, requestProfile: () => roonOfRequest(),   // the device's linked Roon profile (2.0.7-t4)
   release: (title, artist) => { const al = { title, subtitle: artist }; const r = albumReleaseOf(al); return { label: resolveAlbumLabelName(al), catno: r ? r.catno : null, type: r ? r.type : null, types: r ? r.types : [], src: r ? r.src : null }; },   // the edit-info probe's (v1.9.67-t3)
-  roonRelease: keepRoonReleases,   // a walk of Roon's edit info (v1.9.67-t4)
+  roonRelease: keepRoonReleases, formatSets: true,   // a walk of Roon's edit info (v1.9.67-t4); Roon's Focus read (shelf-focus.md §4)
   // The official zone a smart playlist plays on (§12.3), by its id or an output's; all of them, for the zones probe (§14.1).
   zones: () => Object.values(zones), zone: (id) => zones[id] || Object.values(zones).find((z) => (z.outputs || []).some((o) => o.output_id === id)) || null,
   officialCore: () => core,   // the paired Core itself, for the official API's reads (the queue probe's ids trial, queue-select.md §2.2)
@@ -6653,7 +6654,7 @@ function albumGenresOf(al) {
   return albumGenreCache.get(al.nTitle + "||" + al.nArtist) || [];
 }
 // Roon's own genres for it where native mode read them, else the harvested ones (Audio Time Machine, the share card).
-const albumGenresBest = (al) => (al.roon && al.roon.genres && al.roon.genres.length ? al.roon.genres : albumGenresOf(al));
+function albumGenresBest(al) { return al.roon && al.roon.genres && al.roon.genres.length ? al.roon.genres : albumGenresOf(al); }
 // Album → what its local file is, or null when there is no local file.
 //
 // Same shape as albumSource: a snapshot record carries its identity keys
@@ -6680,10 +6681,12 @@ function libAddedWindows() {
   ];
 }
 
+// Format, Sample rate, Bit depth and Channels, each album under every value Roon's own Focus has it under, where that was
+// read whole (lib/roon-direct/format-sets.js, shelf-focus.md §4.4); else its one AlbumFormat, else the file scan.
 function libFacetDefs() {
   return [
-    { id: "genre",  label: "Genre",
-      values: (al) => albumGenresOf(al) },
+    { id: "genre",  label: "Genre",   // Roon's own genres where native mode read them (shelf-focus.md §4.4)
+      values: (al) => albumGenresBest(al) },
     { id: "source", label: "Source",
       // Fixed order and friendly names; the chip list is built from whichever
       // of these actually occur.
@@ -6707,7 +6710,7 @@ function libFacetDefs() {
       labels: TYPE_NAMES,
       values: (al) => { const r = albumReleaseOf(al); return r ? r.types : []; } },
     // Format, Sample rate, Bit depth and Channels: Roon's own facts, as the Shelf's (lib/album-format-facets.js, 2.0.9).
-    ...formatFacetDefs(albumFileFactsOf),
+    ...formatFacetDefs(albumFileFactsOf, () => (roonDirect.formatSets ? roonDirect.formatSets.focus() : null)),
     { id: "letter", label: "Starts with",
       // Sorted-title first character, so "The Wall" files under W exactly as it
       // does in the A-Z wall. Everything non-alphabetic shares one bucket.
@@ -7191,97 +7194,13 @@ function libraryView(q) {
 // each says what is being left out.
 function libFacetChipMax() { return 40; }
 
-// Which focus values actually exist, with counts — so the sheet never offers a
-// facet that would return nothing.
-//
-// Counted through libFacetDefs(), the SAME table the filter selects through. A
-// facet that counts one way and selects another is worse than either being
-// wrong on its own: the number promises something the list then fails to
-// deliver, and the user has no way to tell which half lied.
-app.get("/api/library/facets", async (req, res) => {
-  if (!core && !isIndexBuilt()) return res.status(503).json({ error: "Not paired with Roon Core yet" });
-  try {
-    await ensureAlbumIndex();
-    const defs = libFacetDefs();
-    const counts = defs.map(() => new Map());
-    for (const al of albumIndex.albums) {
-      for (let i = 0; i < defs.length; i++) {
-        for (const v of defs[i].values(al)) counts[i].set(v, (counts[i].get(v) || 0) + 1);
-      }
-    }
-
-    const facets = defs.map((def, i) => {
-      const m = counts[i];
-      let values = [...m.keys()];
-      if (def.order) {
-        values = def.order.filter(v => m.has(v));
-      } else if (def.sort === "numeric-desc") {
-        values.sort((a, b) => parseFloat(b) - parseFloat(a));
-      } else if (def.sort === "numeric-asc") {
-        values.sort((a, b) => parseFloat(a) - parseFloat(b));
-      } else if (def.sort === "none") {
-        // Author-defined order — the "Added in the last" windows must read
-        // shortest-first, which neither alphabetical nor by-count gives.
-        values = (def.id === "added" ? libAddedWindows().map(w => w.value) : values)
-                   .filter(v => m.has(v));
-      } else {
-        // Commonest first, then alphabetically — a 300-label list is only
-        // usable if the labels you actually own are at the top.
-        values.sort((a, b) => (m.get(b) - m.get(a)) || a.localeCompare(b));
-      }
-      const shown = values.slice(0, libFacetChipMax());
-      const labelOf = (v) => {
-        if (typeof def.labels === "function") return def.labels(v);
-        if (def.labels && def.labels[v]) return def.labels[v];
-        return v;
-      };
-      return {
-        id: def.id,
-        label: def.label,
-        // How many values exist versus how many are offered, so a truncated
-        // list says it is truncated instead of looking complete.
-        total_values: values.length,
-        values: shown.map(v => ({ value: v, label: labelOf(v), count: m.get(v) }))
-      };
-    }).filter(f => f.values.length);
-
-    res.json({
-      total: albumIndex.albums.length,
-      facets,
-      // Per-facet coverage. Every one of these comes from somewhere other than
-      // Roon — the browse API publishes none of it — so the sheet prints the
-      // ratio rather than showing chips that quietly don't add up to the
-      // library and leaving the user to work out why.
-      coverage: {
-        // Release years: file tags and Qobuz/TIDAL, never Roon.
-        decade: countWithAny(defs, "decade"),
-        // Genres: harvested from Roon's own genres hierarchy, so this one
-        // SHOULD approach the whole library; a low number means the harvest
-        // hasn't run yet or a genre list wouldn't expand.
-        genre:  countWithAny(defs, "genre"),
-        label:  countWithAny(defs, "label"),
-        // Format and friends exist only for albums with a local file.
-        format: countWithAny(defs, "format"),
-        // Roon publishes no import date at all, so this is what the extension
-        // could work out for itself.
-        added:  albumsWithAddedDate()
-      },
-      // Whether the Local count was PROVED album-by-album from file tags, or
-      // DERIVED from "no streaming service is connected, so there is nothing
-      // else it could be". The sheet says which, because they mean different
-      // things and one of them is exact.
-      // Never while Roon direct is in force: then the Core names them (§10.3).
-      sources_derived: !roonDirect.active() && unclaimedIsLocal(),
-      // Which fact the elimination rests on, so the sheet can say it: Roon's own
-      // list of services, or (before that is read) the extension's.
-      sources_derived_why: roonServices ? "roon" : "extension",
-      played: libPlayedIds(),
-      hasPlays: !!(labelsDb && listening.anyPlayed(profiles.viewer()))
-    });
-  } catch (e) {
-    res.status(500).json({ error: e.message });
-  }
-});
+// Which focus values actually exist, with counts: lib/routes/library-facets.js (moved out in 2.0.10-t3), counted
+// through libFacetDefs(), the SAME table the filter selects through; and what Roon's Focus read found.
+mountLibraryFacets(app, { ready: () => !!core || isIndexBuilt(), ensureIndex: () => ensureAlbumIndex(), albums: () => albumIndex.albums,
+  defs: () => libFacetDefs(), chipMax: () => libFacetChipMax(), addedOrder: () => libAddedWindows().map(w => w.value),
+  countWithAny: (defs, id) => countWithAny(defs, id), withAdded: () => albumsWithAddedDate(),
+  sourcesDerived: () => !roonDirect.active() && unclaimedIsLocal(), sourcesWhy: () => (roonServices ? "roon" : "extension"),
+  played: () => libPlayedIds(), hasPlays: () => !!(labelsDb && listening.anyPlayed(profiles.viewer())), formatSets: () => roonDirect.formatSets });
 
 // How many albums have at least one value for a facet. Recomputed from the
 // per-value counts would be wrong — an album with two genres is counted twice
@@ -7352,6 +7271,7 @@ mountShelf(app, {
   catOf: (al) => { const r = albumReleaseOf(al); return r ? r.catno : null; },
   typeOf: (al) => { const r = albumReleaseOf(al); return r ? r.types : null; },
   formatOf: (al) => albumFormatLabel(albumFileFactsOf(al), albumBadge(al.title, al.subtitle, al)),
+  formatFocus: () => (roonDirect.formatSets ? roonDirect.formatSets.focus() : null), formatInfo: () => (roonDirect.formatSets ? roonDirect.formatSets.info() : null),   // shelf-focus.md §4.2
 });
 
 // Home section: random albums NOT played in the last N months (default 6).

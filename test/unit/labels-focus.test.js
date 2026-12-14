@@ -22,13 +22,15 @@ const item = (value, count, priority = false) => ({ $type: T, [`System.String ${
 /** A cheap group key, as labelGroupKey would give for these names. */
 const gk = (n) => n.toLowerCase().replace(/\s+records$/, "").replace(/[^a-z0-9]/g, "");
 
-test("the allowlist: the Focus probe's three calls only through focusProbe(), and focusProbe() takes nothing else", () => {
-  for (const sig of Object.values(FOCUS_SIG)) assert.ok(!ALLOWED.has(sig), "on the general allowlist: " + sig);
+test("the allowlist: the Focus probe's three calls through focusProbe(), GetLabels only there, and focusProbe() takes nothing else", () => {
+  // GetAlbumQueryInfo and Dispose joined the general allowlist in 2.0.10-t3 (shelf-focus.md §4.1); GetLabels did not.
+  assert.ok(!ALLOWED.has(FOCUS_SIG.labels), "on the general allowlist: " + FOCUS_SIG.labels);
+  assert.ok(ALLOWED.has(FOCUS_SIG.queryInfo) && ALLOWED.has(FOCUS_SIG.dispose), "Roon's Focus read's two calls");
   const sent = [];
   const remoting = { call: (_o, s) => { sent.push(s); return Promise.resolve({}); }, callNoReply: (_o, s) => { sent.push(s); return true; } };
   const g = guarded(/** @type {any} */ (remoting));
-  for (const sig of Object.values(FOCUS_SIG)) assert.throws(() => g.call(1n, sig, Buffer.alloc(0)), /not on the allowlist/);
-  assert.throws(() => g.callNoReply(1n, FOCUS_SIG.dispose, Buffer.alloc(0)), /not on the allowlist/);
+  assert.throws(() => g.call(1n, FOCUS_SIG.labels, Buffer.alloc(0)), /not on the allowlist/);
+  assert.throws(() => g.callNoReply(1n, FOCUS_SIG.labels, Buffer.alloc(0)), /not on the allowlist/);
   const f = g.focusProbe();
   for (const off of [SIG.albumQuery, SIG.albumDispose, SIG.addToLibrary, "Sooloos.Broker.Api.AlbumQueryInfo::add_Changed(System.Action<Sooloos.Broker.Api.AlbumQueryInfo>)",
     "Sooloos.Broker.Api.LocalLibrary::GetAlbumQueryInfo(System.Sooid, Sooloos.Broker.Api.AlbumQueryCriteria, Base.ResultCallback<Sooloos.Broker.Api.AlbumQueryInfo>)"]) {

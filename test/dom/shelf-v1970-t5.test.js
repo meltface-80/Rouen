@@ -1,9 +1,10 @@
 "use strict";
 // ---------------------------------------------------------------------------
 // v1.9.70-t5 (dev/design/shelf-focus.md, the owner: "Additional focus filters for the shelf — Format, Favourites,
-// Genres allow A to Z / Z to A and by #N; genres must come from Roon"): the Formats tab (Mandarin's tiles since
-// v1.9.70-t7, the owner: "This is how I want Rouen format focus on the shelf to be like"), the Favourites tab, the
-// genres' sort, and what the tabs say with native mode off. The list is made by the REAL lib/shelf.js, given the
+// Genres allow A to Z / Z to A and by #N; genres must come from Roon"): the Formats tab, the Favourites tab, the
+// genres' sort, and what the tabs say with native mode off. Since 2.0.10-t3 (shelf-focus.md §4.3, the owner: Format,
+// Quality and Channels pills as the Genres tab's sorts, each album under every value Roon's Focus has it under) the
+// Formats tab is three pills, Mandarin's one tile an album gone. The list is made by the REAL lib/shelf.js, given the
 // server facts lib/shelf-routes.js sends.
 // ---------------------------------------------------------------------------
 
@@ -13,22 +14,22 @@ const harness = require("./harness");
 const { buildShelf, shelfSignature } = require("../../lib/shelf");
 const { KINDS } = require("../../lib/release-facts");
 
-// [artist, title, genres, favourite, fx: [file, rate, bits, channels, mqa, lossy, streaming, mixed]]
+// [artist, title, genres, favourite, fs: { f: Roon's FileFormat, r: rates, b: bits, c: layouts } as Roon's Focus has it]
 const RECORDS = [
-  ["Black Sabbath", "Paranoid", ["Heavy Metal", "Rock"], true, [1, 96000, 24, 2, null, null, 0, 0]],
-  // As the owner's server sends it (the reads probe, v1.9.70-t4): FLAC 44/16, its LossyBitRate 959 its average bit rate.
-  ["Iron Maiden", "The Number of the Beast", ["Heavy Metal", "Rock"], true, [1, 44100, 16, 2, null, 959, 0, 0]],
-  ["Joni Mitchell", "Blue", ["Folk"], false, [3, 44100, 16, 2, null, null, 0, 0]],
-  ["Miles Davis", "Kind of Blue", ["Jazz"], false, [13, 2822400, 1, 2, null, null, 0, 0]],
-  ["Pink Floyd", "Wish You Were Here", ["Rock", "Art Rock"], false, [1, 192000, 24, 6, null, null, 0, 0]],
-  ["Radiohead", "Kid A", ["Rock", "Electronic"], true, [15, 44100, 16, 2, 352800, null, 1, 0]],
-  ["Sade", "Diamond Life", ["Soul"], false, [4, 44100, 16, 2, null, 320000, 0, 0]],
+  ["Black Sabbath", "Paranoid", ["Heavy Metal", "Rock"], true, { f: [1], r: [96000], b: [24], c: ["2.0"] }],
+  ["Iron Maiden", "The Number of the Beast", ["Heavy Metal", "Rock"], true, { f: [1], r: [44100], b: [16], c: ["2.0"] }],
+  ["Joni Mitchell", "Blue", ["Folk"], false, { f: [3], r: [44100], b: [16], c: ["2.0"] }],
+  // An SACD's DSD64 in stereo and in 5.1: Roon's Focus counts it under both layouts (the owner's screenshots).
+  ["Miles Davis", "Kind of Blue", ["Jazz"], false, { f: [13], r: [2822400], b: [1], c: ["2.0", "5.1"] }],
+  ["Pink Floyd", "Wish You Were Here", ["Rock", "Art Rock"], false, { f: [1], r: [96000, 192000], b: [24], c: ["5.1"] }],
+  ["Radiohead", "Kid A", ["Rock", "Electronic"], true, { f: [15], r: [44100], b: [16], c: ["2.0"] }],
+  ["Sade", "Diamond Life", ["Soul"], false, { f: [4], r: [44100], b: [16], c: ["2.0"] }],
   ["Unknown", "Demo", ["Rock"], false, null],
 ];
 const canon = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().replace(/^the /, "");
 const build = (native) => {
-  const shelf = buildShelf(RECORDS.map(([artist, title, g, fav, fx], i) => ({ offset: i, title, subtitle: artist, image_key: "k" + i, g, f: canon(artist), fav, fx })),
-    { genresOf: (al) => al.g, firstOf: (al) => al.f, factsOf: (al) => (native ? al.fx : null), favOf: (al) => (native ? al.fav : null),
+  const shelf = buildShelf(RECORDS.map(([artist, title, g, fav, fs], i) => ({ offset: i, title, subtitle: artist, image_key: "k" + i, g, f: canon(artist), fav, fs })),
+    { genresOf: (al) => al.g, firstOf: (al) => al.f, setsOf: (al) => (native ? al.fs : null), favOf: (al) => (native ? al.fav : null),
       yearOf: (al) => [1970, 1982, 1971, 1959, 1975, 2000, 1984, null][al.offset],
       typeOf: (al) => [["album"], ["album"], ["album"], ["album"], ["album"], ["album"], ["album", "live"], ["ep"]][al.offset] });
   return Object.assign({ total: shelf.albums.length, rev: "1.0", sig: shelfSignature(shelf), kinds: KINDS,
@@ -73,17 +74,27 @@ const HELPERS = `
   function tap(x, y) { var id = ++pid; pe("pointerdown", x, y, id); pe("pointerup", x, y, id); }
   function mid(el) { var r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; }
   function heads() { return texts(".f-head"); }
+  function pill(p) { document.querySelector('.f-pill[data-pill="' + p + '"]').click(); }
+  function pills() { return Array.prototype.map.call(document.querySelectorAll(".f-pill"), function (b) { return b.textContent + (b.getAttribute("aria-pressed") === "true" ? "*" : ""); }); }
   function front() { return document.querySelector('.it[data-v="' + Math.round(S().p) + '"]'); }
 `;
 
-test("Shelf v1.9.70-t7: Mandarin's Formats tiles, Favourites, the genres' sort", { skip: !harness.available }, async (t) => {
+test("Shelf 2.0.10-t3: the Formats tab's three pills, Favourites, the genres' sort", { skip: !harness.available }, async (t) => {
   const r = harness.renderPage({ name: "shelf-v1970-t5", page: "shelf", windowSize: "1440x900", budgetMs: 30000, stub: STUB, driver: HELPERS + `
     T("tabs", texts(".tab").map(function (s) { return s.trim(); }));
     tabTo("format");
-    T("format", { heads: heads(), tiles: tiles("format") });
-    tile("format", "16/44.1").click(); tile("format", "DSD 2.0").click(); await idle();
-    T("cd", { N: S().N, chips: texts("#chips .chip > span"), badge: document.querySelector('.tab[data-tab="format"] .badge').textContent });
-    tile("format", "16/44.1").click(); tile("format", "DSD 2.0").click(); await idle();
+    T("format", { heads: heads(), pills: pills(), tiles: tiles("format") });
+    pill("q"); T("quality", { pills: pills(), tiles: tiles("format"), kept: localStorage.getItem("shelf-format-pill") });
+    pill("c"); T("channels", tiles("format"));
+    pill("f"); tile("format", "f:FLAC").click(); await idle();
+    T("flac", { N: S().N, tiles: tiles("format") });
+    pill("c"); T("flacLayouts", tiles("format"));
+    tile("format", "c:5.1").click(); await idle();
+    T("both", { N: S().N, chips: texts("#chips .chip > span"), badge: document.querySelector('.tab[data-tab="format"] .badge').textContent });
+    pill("f"); tile("format", "f:DSD").click(); await idle();
+    T("either", { N: S().N, tiles: tiles("format") });
+    tile("format", "f:DSD").click(); tile("format", "f:FLAC").click(); pill("c"); tile("format", "c:5.1").click(); await idle();
+    T("none", { N: S().N, badge: document.querySelector('.tab[data-tab="format"] .badge').textContent });
     tabTo("fav");
     T("favTiles", tiles("fav"));
     T("favFan", document.querySelectorAll('.tile[data-cat="fav"] .fan img').length);
@@ -103,14 +114,19 @@ test("Shelf v1.9.70-t7: Mandarin's Formats tiles, Favourites, the genres' sort",
   await t.test("eight tabs: Formats and Favourites before Order", () => {
     assert.deepEqual(r.tabs, ["Genres", "Artists", "Years", "Labels", "Types", "Formats", "Favourites", "Order"]);
   });
-  await t.test("THE one: Mandarin's tiles, one an album, in Mandarin's order, each with how many albums it holds", () => {
-    // No group headings; FLAC, ALAC and a Qobuz stream at 16/44.1 under one tile; PCM by bits then rate, then DSD,
-    // then the rest by name; the album nothing is known of under none.
-    assert.deepEqual(r.format.heads, []);
-    assert.deepEqual(r.format.tiles, ["16/44.1:3", "24/96:1", "24/192 Multichannel:1", "DSD 2.0:1", "MP3:1"]);
+  await t.test("THE one: three pills, each album under every value Roon's Focus has it under, counted", () => {
+    // Format by how many then name (DSF a DSD tile, a Qobuz stream its service's); Quality PCM by bits then rate, then
+    // DSD by its multiple; Channels by number, named as the owner asked. The album nothing is known of under none.
+    assert.deepEqual(r.format, { heads: [], pills: ["Format*", "Quality", "Channels"], tiles: ["FLAC:3", "ALAC:1", "DSD:1", "MP3:1", "Qobuz:1"] });
+    assert.deepEqual(r.quality, { pills: ["Format", "Quality*", "Channels"], tiles: ["16/44.1:4", "24/96:2", "24/192:1", "DSD64:1"], kept: "q" });
+    assert.deepEqual(r.channels, ["2ch:6", "5.1ch:2"]);
   });
-  await t.test("tiles chosen narrow the shelf, named on their chips and counted on the tab", () => {
-    assert.deepEqual(r.cd, { N: 4, chips: ["16/44.1", "DSD 2.0"], badge: "2" });
+  await t.test("a pill's tiles counted as the other pills' choices narrow; any of one pill, all of the pills", () => {
+    assert.deepEqual(r.flac, { N: 3, tiles: ["FLAC:3", "ALAC:1", "DSD:1", "MP3:1", "Qobuz:1"] });
+    assert.deepEqual(r.flacLayouts, ["2ch:2", "5.1ch:1"]);
+    assert.deepEqual(r.both, { N: 1, chips: ["FLAC", "5.1ch"], badge: "2" });
+    assert.deepEqual(r.either, { N: 2, tiles: ["FLAC:1", "ALAC:0", "DSD:1", "MP3:0", "Qobuz:0"] });
+    assert.deepEqual(r.none, { N: 8, badge: "" });
   });
   await t.test("Favourites: your hearts in Roon, a fan of their covers", () => {
     assert.deepEqual(r.favTiles, ["Favourites:3"]);

@@ -6,6 +6,26 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.10-t3] — 2026-12-14
+
+### Changed
+
+- **The Shelf's Formats tab has three pills, Format · Quality · Channels**, as the Genres tab has its sorts, and counts
+  as Roon's own Focus does. Format: FLAC, ALAC, WAV, MP3 and the rest, DSF and DFF together as DSD, Qobuz and TIDAL each
+  their own. Quality: 16/44.1, 24/96 and so on, then DSD64, DSD128. Channels: Mono, 2ch, 5ch, 5.1ch. Any tile of one
+  pill, all of the pills: FLAC and 5.1ch is the FLAC albums in 5.1. The pill chosen is kept on that device.
+- **The Library's Focus counts Format, Sample rate, Bit depth and Channels the same way**, and its Genre reads Roon's
+  genres where native mode read them.
+
+### Fixed
+
+- **The Shelf's and the Library's format counts differed from Roon's Focus** (a DSD library's 2.0, 5.0 and 5.1 most of
+  all). The class of error: a model of Roon's counting instead of Roon's count. Rouen put each album under the one
+  format its AlbumFormat names; Roon's Focus counts an album under every format, rate, bit depth and layout its tracks
+  hold. Rouen now reads Roon's own Focus over native mode's connection, in the background after a library read: the
+  counts (Library::GetAlbumQueryInfo), then the albums under each value. A facet is used only where every value's
+  albums add up to Roon's own count; one that doesn't keeps each album's one value, as before. That check is the gate.
+
 ## [2.0.10-t2] — 2026-12-13
 
 ### Changed

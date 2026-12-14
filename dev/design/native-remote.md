@@ -1,6 +1,6 @@
 # Native remote — design
 
-Status: **approved by the owner 2026-10-14 (merged as #223); N1a built in v1.9.21; widened and reordered by the owner the same day (§1.4–1.7); N2a, hearts (§8), answered by the owner and built in v1.9.27.** This document is the
+Status: **approved by the owner 2026-10-14 (merged as #223); N1a built in v1.9.21; widened and reordered by the owner the same day (§1.4–1.7); N2a, hearts (§8), answered by the owner and built in v1.9.27; §19 (the owner, 2026-12-13): the official API to go entirely, in §19.3's order, so Rouen no longer needs enabling in Roon's Extensions.** This document is the
 specification for the work it describes: code matches it, or this document changes first, in the
 same commit (`CLAUDE.md`, "Spec authority"). It builds on `dev/design/roon-native.md` (the
 protocol, its principles, stages 0 and 1) and replaces that document's later stages (2–4).
@@ -3079,3 +3079,71 @@ shortcuts, HQPlayer's zones, native transport's belief) reads what it always rea
 owner's server. The composition is untried on a real server until the owner's: a zone or a line said wrongly natively
 shows there first, and the official feed stands behind it.
 
+
+## 19. No middle man: the official API retired (the owner, 2026-12-13)
+
+**The owner's words**, beside a DSD user's Focus and the owner's own: "I want the reverse code to be used fully. I want
+Rouen to be a fully compliant UI/UX for Roon, just with my UI and its additional features. Revisit the reverse code.
+Determine how much can be given to Rouen as a native function, no middle man. Look towards the need to not use the
+official API." And: "Rouen isn't showing duplicates in the library as a total count. The total count should be exactly
+that."
+
+### 19.1 What the review found
+
+The decompiled server (Roon Server 2.75, build 1727) was read again for every area §17.2 still lists as official. Every
+one has its native method in the server's own proxies (`Roon_Broker_Api_*_Proxy`), each found by its signature:
+
+| §17.2 row | Area still official (2.0.10-t2) | The server's own way |
+|---|---|---|
+| 7 | Playing an album, albums, a track, tracks, Radio | `Transport::PlayAlbum`, `PlayAlbums`, `PlayTrack`, `PlayTracks`, `PlaySwim`, `PlayPerformer` |
+| 8 | Album pages (the official browse's tracks and actions) | `Library::GetAlbum` (five overloads), `GetAlbumTrackLites` |
+| 6 | The queue and play from here | `Queue::ItemsQuery`, `PlayFromHere` (three overloads), `RemoveAll` |
+| 14 | Grouping, transfer, standby, convenience switch, pause all | `Transport::LinkEndpoints`, `UnlinkEndpoints`, `Transfer`, `PauseZones`; `Endpoint::Standby`, `ToggleStandby`, `ConvenienceSwitch`, `SetMute` |
+| 9, 11 | The library's upkeep, artists, genres, tags, the Focus | `Library::VirtualAlbumQuery`, `VirtualPerformerQuery`, `GetPerformer`, `GetToplevelGenres`, `GetAllTagLites`, `GetAlbumQueryInfo` |
+| 12 | Ordinary playlists | `Playlists::GetTopPlaylists`, `Playlist::GetItems` |
+| 13 | TIDAL and Qobuz browsing | `Tidal::` and `Qobuz::` services (`GetFavoriteAlbums`, `GetNewAlbums`, …) |
+| 1 | Finding the server (the pairing's address and id) | SOOD discovery, as Roon's own apps find it (§17.3 A) |
+
+So **all of Rouen can be native**. Only what is the extension API by nature goes with it: Rouen's place in Roon's
+Settings → Extensions, its status line and its settings page there (§17.4).
+
+Two findings explain the owner's screenshots:
+- **Formats.** Rouen gives each album the one `AlbumFormat` its `AlbumLite` carries. Roon's Focus counts an album under
+  every file format, sample rate, bit depth and channel layout its tracks hold (`Roon.Broker.Music.AlbumQueryInfo`,
+  each histogram from the tracks' distinct values; a streamed album also under its service's format), and its filter
+  keeps an album when any track has a value chosen (`LibraryAlbumMatcher`). A disc with 2.0, 5.0 and 5.1 tracks is
+  under three layouts in Roon and one in Rouen.
+- **The total.** A duplicate is a hidden album in Roon (`LibraryAlbum.IsHidden` is true for one that is `DuplicateOf`
+  another), and an album query leaves hidden albums out unless its criteria `IncludeHidden`. Roon's apps have a "Show
+  hidden" switch that sets it (`UContext.IncludeHidden`). Rouen's read leaves it out: 16,923 albums on the owner's
+  library, where Roon with hidden albums shown counts about 21,800, nearly all of the difference Qobuz copies.
+
+### 19.2 The owner's answers (2026-12-13)
+
+1. **Hidden albums: shown, as Roon's "Show hidden" on.** The library read asks with `IncludeHidden`; its total is
+   Roon's.
+2. **Streaming services are formats of their own**, as Roon's Focus has them (Qobuz, TIDAL beside FLAC).
+3. **Quality is Roon's way:** a bit depth and rate together is the albums with that bit depth and that rate, as Roon's
+   Focus leaves them with both chosen (shelf-focus.md §4).
+4. **The official API goes entirely** once every area is native: no hidden fallback. This replaces §18's "kept only as
+   the fallback" and §17.6 point 1. Rouen leaves Roon's Extensions list, and a Roon update that breaks the protocol
+   stops Rouen until it is fixed (§17.4, accepted).
+
+### 19.3 The order
+
+Each its own branch into `dev`, each new method a line of the allowlist and of `roon-native.md` §4 before it is sent,
+each first use believed only when the owner's server shows it. Until the last step the official path stays where it
+is, as each area's way back while its native way is first tried.
+
+1. **Focus from Roon's own Focus** (2.0.10-t3, shelf-focus.md §4): the Shelf's Format, Quality and Channels, each
+   album under every value its tracks hold, by Roon's own queries; the Library's Focus the same (the owner, 2026-12-14:
+   "this isn't just focus on the shelf it's Focus within the library as well"), its Genre from Roon's genres too.
+2. **Playing** (§18.1 step 3).
+3. **Album pages** (§18.1 step 5), by the server's own album, so a duplicate opens as itself.
+4. **Hidden albums shown** (§19.2 point 1): only after 2 and 3, as until then an album is opened and played through the
+   official list, which has no row for a duplicate: it would open and play the copy Roon shows.
+5. **The queue**, then **devices** (§18.1 steps 4 and 6).
+6. **The rest of the library**: artists, genres, tags, ordinary playlists (§18.1 step 7); then TIDAL and Qobuz
+   (step 8).
+7. **Discovery by SOOD**, then the official API removed: the pairing, `lib/provider/public/`, the zone feed's official
+   half and every fallback it guards (§17.3 D).

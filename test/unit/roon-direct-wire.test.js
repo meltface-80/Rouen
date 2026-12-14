@@ -138,12 +138,17 @@ test("the allowlist: the signatures, and a guard that refuses the rest", async (
   const REVIEW = [SIG.localizedEntityText];
   assert.deepEqual(REVIEW.map((x) => x.replace(/Sooloos\.Broker\.Api\.|System\.Collections\.Generic\./g, "")),
     ["Library::GetLocalizedEntityText(System.Sooid?, long, string, IList<string>, Base.ResultCallback<LocalizedDescriptionContainer>)"]);
+  // 2.0.10-t3 (shelf-focus.md §4.1): Roon's own Focus, read after a library read (format-sets.js) — until then the labels
+  // probe's alone, through focusProbe().
+  const FOCUS = [SIG.albumQueryInfo, SIG.albumQueryInfoDispose];
+  assert.deepEqual(FOCUS.map((x) => x.replace(/Sooloos\.Broker\.Api\./g, "")), [
+    "Library::GetAlbumQueryInfo(System.Sooid, AlbumQueryCriteria, Base.ResultCallback<AlbumQueryInfo>)", "AlbumQueryInfo::Dispose()"]);
   assert.deepEqual([...ALLOWED].sort(), [SIG.trackQuery, SIG.retainPage, SIG.releasePage, SIG.dispose, SIG.albumQuery, SIG.albumDispose, SIG.albumEditInfo, SIG.trackEditInfo,
     ...READS_N7,
     SIG.albumRetainPage, SIG.albumReleasePage, SIG.favoriteAlbums, SIG.favoriteTrack, SIG.unifiedSearch, SIG.searchDispose,
     SIG.getListenLater, SIG.addToLibrary, SIG.createPlaylist, SIG.insertTracks, SIG.insertAlbums, SIG.renamePlaylist, SIG.deletePlaylist, SIG.setListenLater,
     SIG.playlistItems, SIG.playlistItemsRetainPage, SIG.playlistItemsReleasePage, SIG.playlistItemsDispose, SIG.playPlaylist, SIG.playAlbum, SIG.albumTrackLitesIncludingHidden,
-    SIG.createSmartPlaylist, SIG.updateSmartPlaylist, ...PLAYLIST_EDIT, ...QUEUE_EDIT, ...PROFILES, ...TRANSPORT, ...SETTINGS, ...ZONE_SETTINGS, ...DSP_ITEMS, ...DSP_SETTINGS, ...DSP_PEQ, ...REVIEW].sort());
+    SIG.createSmartPlaylist, SIG.updateSmartPlaylist, ...PLAYLIST_EDIT, ...QUEUE_EDIT, ...PROFILES, ...TRANSPORT, ...SETTINGS, ...ZONE_SETTINGS, ...DSP_ITEMS, ...DSP_SETTINGS, ...DSP_PEQ, ...REVIEW, ...FOCUS].sort());
   assert.equal(SIG.dspPeqSpec, "Sooloos.Broker.Api.ParametricEqualizerItem::SetSpec(Sooloos.Broker.Api.ParametricEqualizerSpec, bool, Base.ResultCallback)",
     "the catalogue's string (8b67208)");
   assert.deepEqual(DSP_SETTINGS.map((x) => x.replace(/Sooloos\.Broker\.Api\./g, "")), ["HeadroomAdjustmentItem::SetGainDb(double, Base.ResultCallback)",

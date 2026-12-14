@@ -50,6 +50,10 @@
     let genreSort = "count";
     try { const g = localStorage.getItem("shelf-genre-sort"); if (g === "az" || g === "za") genreSort = g; }
     catch (e) { /* storage blocked: by how many, as before */ }
+    /** The Formats tab's pill (2.0.10-t3, shelf-focus.md §4.3): "f" Format (the default), "q" Quality, "c" Channels. */
+    let fmtPill = "f";
+    try { const p = localStorage.getItem("shelf-format-pill"); if (p === "q" || p === "c") fmtPill = p; }
+    catch (e) { /* storage blocked: Format, as at first */ }
     let labelFans = [];       // per label: the same
     /** @type {string[]} */
     let favFan = [];          // the Favourites tile's: up to three of their covers (v1.9.70-t7)
@@ -91,8 +95,21 @@
       if (skip !== "year" && sel.year.size && !sel.year.has(decadeOf(a))) return false;
       if (skip !== "label" && sel.label.size && !sel.label.has(a.l)) return false;
       if (skip !== "type" && sel.type.size && !typesOf(a).some((t) => sel.type.has(t))) return false;
-      if (skip !== "format" && sel.format.size && !sel.format.has(a.fk)) return false;
+      if (skip !== "format" && sel.format.size && !fmtPasses(a, null)) return false;
       if (skip !== "fav" && sel.fav.size && !a.fv) return false;
+      return true;
+    }
+    /**
+     * The Formats tab's choices (shelf-focus.md §4.3): any of a pill's, all of the pills'; a pill skipped is the one
+     * whose tiles are being counted. @param {any} a @param {string | null} skipPill
+     */
+    function fmtPasses(a, skipPill) {
+      for (const [p] of FMT.PILLS) {
+        if (p === skipPill) continue;
+        let any = false, has = false;
+        for (const k of sel.format) if (k[0] === p) { any = true; if (a.fk[p].includes(k)) { has = true; break; } }
+        if (any && !has) return false;
+      }
       return true;
     }
     // Labels and catalogue numbers in a shop's order, as the Library's sort collates them (lib/release-facts.js
@@ -135,7 +152,7 @@
       if (cat === "genre") return (genres[id] || { name: "?" }).name;
       if (cat === "label") return (labels[id] || { name: "?" }).name;
       if (cat === "type") return kindName(String(id), true);
-      if (cat === "format") return String(id);
+      if (cat === "format") return FMT.nameOf(String(id));
       if (cat === "fav") return "Favourites";
       if (cat === "order") return ORDER_TEXT[id] || String(id);
       if (cat === "year") return id === "none" ? "Undated" : id + "s";
@@ -203,12 +220,18 @@
             <span class="t-row"><span class="t-name">${esc(l.name)}</span><span class="t-count"></span></span><span class="tick">${TICK}</span></button>`).join("")
           : '<p class="tiles-msg">Labels appear once the label scan has read them: switch Labels on in Settings → Setup.</p>';
       } else if (tab === "format") {
-        // One tile an album, Mandarin's (v1.9.70-t7, the owner): "16/44.1", "DSD 2.0", "MP3" — Roon's, read by native mode.
-        const fmts = FMT.ordered(albums.map((a) => a.fx));
+        // Three pills, as the genres' sorts (2.0.10-t3, the owner): Format, Quality and Channels, each album under every
+        // value Roon's own Focus has it under (shelf-focus.md §4.3).
+        const n = {};
+        for (const a of albums) for (const k of a.fk[fmtPill]) n[k] = (n[k] || 0) + 1;
+        const keys = FMT.ordered(fmtPill, Object.keys(n), (k) => n[k]);
+        const pills = FMT.PILLS.map(([id, name]) => `<button class="g-sort f-pill" type="button" data-pill="${id}" aria-pressed="${fmtPill === id}">${name}</button>`).join("");
+        const what = { f: "formats", q: "qualities", c: "channel layouts" }[fmtPill];
         html = !facts || !facts.native ? '<p class="tiles-msg">Formats come from Roon itself, read by native mode, which isn\'t in use now: Settings → Native mode says why.</p>'
-          : !fmts.length ? '<p class="tiles-msg">Your server sent no formats with its library to native mode, so there is nothing to choose by yet.</p>'
-          : fmts.map((k) => `<button class="tile t-decade t-type t-format" type="button" data-cat="format" data-id="${esc(k)}" aria-pressed="false">
-          <span class="ch">${esc(k)}</span><span class="t-count"></span><span class="tick">${TICK}</span></button>`).join("");
+          : `<div class="g-sorts" role="group" aria-label="Formats by">${pills}</div>` + (!keys.length
+            ? `<p class="tiles-msg">Your server gave none of your albums ${what}, so there is nothing to choose by here yet.</p>`
+            : keys.map((k) => `<button class="tile t-decade t-type t-format" type="button" data-cat="format" data-id="${esc(k)}" aria-pressed="false">
+          <span class="ch">${esc(FMT.nameOf(k))}</span><span class="t-count"></span><span class="tick">${TICK}</span></button>`).join(""));
       } else if (tab === "fav") {
         html = !facts || !facts.native ? '<p class="tiles-msg">Favourites are your hearts in Roon itself, read by native mode, which isn\'t in use now: Settings → Native mode says why.</p>'
           // A fan of their covers, as a genre's tile (v1.9.70-t7, the owner).
@@ -250,7 +273,7 @@
         for (const a of albums) if (passes(a, "type")) for (const t of typesOf(a)) tCount[t] = (tCount[t] || 0) + 1;
       } else if (tab === "format") {
         fCount = {};
-        for (const a of albums) if (a.fk && passes(a, "format")) fCount[a.fk] = (fCount[a.fk] || 0) + 1;
+        for (const a of albums) if (passes(a, "format") && fmtPasses(a, fmtPill)) for (const k of a.fk[fmtPill]) fCount[k] = (fCount[k] || 0) + 1;
       } else if (tab === "fav") {
         for (const a of albums) if (a.fv && passes(a, "fav")) vCount++;
       }
@@ -300,7 +323,7 @@
         : tab === "year" ? "Tap decades. Choose as many as you like."
         : tab === "label" ? "Tap labels. Choose as many as you like; the Order tab files the shelf by label."
         : tab === "type" ? "Tap kinds of release. Choose as many as you like."
-        : tab === "format" ? "Tap formats. Choose as many as you like."
+        : tab === "format" ? "Tap to choose. Any of one pill's; all of the pills' together."
         : tab === "fav" ? "Your hearts in Roon: this profile's own, through its Roon profile (Settings → Profiles)."
         : "Tap to choose. Choose as many as you like.";
       $("#sec-clear").classList.toggle("hidden", tab === "order" || n < 2);
@@ -310,6 +333,13 @@
     tilesEl.addEventListener("error", (e) => { if (e.target.tagName === "IMG") e.target.parentNode.remove(); }, true);
     tilesEl.addEventListener("click", (e) => {
       if (e.target.closest("#spin-big")) { h.spin(1, 2.4); return; }
+      const fp = e.target.closest(".f-pill");
+      if (fp) {
+        fmtPill = fp.dataset.pill;
+        try { localStorage.setItem("shelf-format-pill", fmtPill); } catch (err) { /* storage blocked: kept for this visit only */ }
+        renderTiles(true); renderPick();
+        return;
+      }
       const gs = e.target.closest(".g-sort");
       if (gs) {
         genreSort = gs.dataset.sort;
@@ -361,7 +391,7 @@
           kinds = Array.isArray(j.kinds) ? j.kinds : [];
           facts = j.facts || null;
           albums = Array.isArray(j.albums) ? j.albums : [];
-          for (const a of albums) a.fk = FMT.keyOf(a.fx);   // its Formats tile, worked out once a list (shelf-format.js)
+          for (const a of albums) a.fk = FMT.keysOf(a.fs);   // its Formats tiles in each pill, worked out once a list (shelf-format.js)
           libRev = j.rev || null;
           libSig = j.sig || null;
           const at = new Map(genres.map((g, i) => [g.name, i]));
@@ -382,7 +412,7 @@
           sel.type = new Set([...sel.type].filter((t) => have.has(t)));
           chosen = chosen.filter(([c, i]) => c !== "type" || have.has(i));
           // A format the library no longer has, and Favourites with native mode off, likewise (v1.9.70-t5).
-          const fmts = new Set(albums.map((a) => a.fk).filter(Boolean));
+          const fmts = new Set(albums.flatMap((a) => [...a.fk.f, ...a.fk.q, ...a.fk.c]));
           sel.format = new Set([...sel.format].filter((k) => fmts.has(k)));
           if (!facts || !facts.native) sel.fav.clear();
           chosen = chosen.filter(([c, i]) => (c !== "format" || fmts.has(i)) && (c !== "fav" || sel.fav.has(i)));

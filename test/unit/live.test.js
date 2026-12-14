@@ -120,7 +120,7 @@ function viewAt(playsVersion, cache, stats, viewer = "*") {
   return loadIndexFunctions(
     ["libraryView", "artistSortName", "libraryPrefix", "libraryPrefixMax", "albumMatchesPrefix", "normalize",
      "albumYearOf", "albumYearKey", "albumDateOf", "albumAddedOf", "seededRank",
-     "libFacetDefs", "facetMatch", "albumReleaseOf", "albumGenresOf", "albumFileFactsOf", "albumFileFacts",
+     "libFacetDefs", "facetMatch", "albumReleaseOf", "albumGenresOf", "albumGenresBest", "albumFileFactsOf", "albumFileFacts",
      "libAddedWindows"],
     {
       labelsEnabled: true,
