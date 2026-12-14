@@ -6,6 +6,15 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.10-t15] — 2026-12-14
+
+### Changed
+
+- **A TIDAL or Qobuz artist opened from your favourite artists comes from your Roon server itself** (native mode,
+  `dev/design/native-remote.md` §19.14): its Play Artist menu and its albums, as Roon's own browse makes them, by the
+  service's `GetPerformerMainAlbumLites` (2 new reads, `streaming-artist.js`); an album opened from it is the very one
+  shown (§19.13). Shuffle, Start Radio, every play, and any page not read whole stay the official browse's.
+
 ## [2.0.10-t14] — 2026-12-14
 
 ### Changed

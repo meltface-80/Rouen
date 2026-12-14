@@ -191,8 +191,8 @@ test("the allowlist: the signatures, and a guard that refuses the rest", async (
   // The reads whose names hold a write's word ("Playlist" holds "Play"; "AlbumEditInfo" holds "Edit"), named so the
   // pattern stays as wide as it was. "TrackEditInfo" holds "Edit" too (v1.9.70-t1): a read.
   // TIDAL's and Qobuz's list reads (§19.12, 2.0.10-t13) are every one a Get, and "…Playlists" holds "Play" too.
-  assert.ok(STREAM_READS.length === 33 && STREAM_READS.every((x) => /^Sooloos\.Broker\.Api\.(Tidal|Qobuz)::Get[A-Za-z]+\(/.test(x) && x.includes("Base.ResultCallback<")),
-    "33 reads, each a service's Get…, each answering");
+  assert.ok(STREAM_READS.length === 35 && STREAM_READS.every((x) => /^Sooloos\.Broker\.Api\.(Tidal|Qobuz)::Get[A-Za-z]+\(/.test(x) && x.includes("Base.ResultCallback<")),
+    "35 reads, each a service's Get…, each answering");
   const READS = [SIG.playlistItems, SIG.playlistItemsRetainPage, SIG.playlistItemsReleasePage, SIG.playlistItemsDispose, SIG.albumEditInfo, SIG.trackEditInfo, ...STREAM_READS];
   const writes = [...ALLOWED].filter((sig) => !READS.includes(sig) && !TRANSPORT.includes(sig)
     && /FavoriteOrBan|AddToLibrary|Edit|Play|Set|Remove|Delete|Ban\b|Create|Insert|Rename|Move/.test(sig));
