@@ -3778,3 +3778,19 @@ What the search's level and lists (§19.18) open and play, from the server, as i
 **Proof.** No new method: `GetAlbum`, `PlayAlbum` and `PlayTrack` as §19.13 and §19.17 send them. Believed when the
 owner's searched albums open and play as before, and the log says `[streaming] album "…" of the search: N tracks from
 your server` and `Play Now: "…" on "…"` rather than `[streaming] play from the official browse: …`.
+
+### 19.20 A playlist opened from Roon's search (§18.1 step 8, 2.0.10-t21)
+
+The search's Playlists list (`MakePlaylistItem`) opens `LoadPlaylist`, the page §19.11 and §19.15 already make: "Play
+Playlist", then its items (`Playlist::VirtualItemsQuery`, proven, §12.2), kept as §19.15 keeps a service playlist's.
+
+- **Which one:** the list's item at its place, else the first of its name, from the search kept (§19.18); the top hit
+  (never a playlist) is not the list, whatever its title. Its self is at the place asked for.
+- **Its plays,** as §19.17 sends a service playlist's: Play Now, Shuffle, Add Next and Queue by `PlayPlaylist`, an
+  item by `PlayPlaylistItem`'s track, only from what is kept (the search whatever its age, the rows read), the
+  playlist at its very place; Start Radio the official browse's.
+- **Still the official browse's:** an artist's page from the search (`LoadArtist`, a library album query and Play
+  Artist), Composers, Tags and Works.
+
+**Proof.** No new method. Believed when a playlist found by the owner's search opens and plays as before, and the log
+says `[streaming] playlist "…" of the search: N tracks from your server`.

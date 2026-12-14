@@ -36,13 +36,15 @@ function held(g) {
   put(g, 602, "TrackLite", { [k("TrackLite", "Title")]: "Blue Moon (Live)", [k("TrackLite", "Credits")]: ref(1101), [k("TrackLite", "Album")]: ref(900) });
   list(g, 6011, [601, 602]);
   put(g, 600, "TrackLiteVersions", { [k("TrackLiteVersions", "Tracks")]: ref(6011) });
+  put(g, 501, "Playlist", { [k("Playlist", "Name")]: "Blue Monday", [k("Playlist", "TrackCount")]: 2 });
+  put(g, 502, "Playlist", { [k("Playlist", "Name")]: "Blue Mood", [k("Playlist", "TrackCount")]: 1 });
 }
 
 function result(g, rid, o = {}) {
   const fields = {};
   for (const [m] of TOPS) fields[k("UnifiedSearchResults", m)] = null;
   if (o.top) fields[k("UnifiedSearchResults", o.top[0])] = ref(o.top[1]);
-  const lists = o.lists || { Performers: [401], Albums: [300, 310], Tracks: [600] };
+  const lists = o.lists || { Performers: [401], Albums: [300, 310], Playlists: [501, 502], Tracks: [600] };
   let n = 0;
   for (const l of LISTS) { const oid = rid * 100 + ++n; fields[k("UnifiedSearchResults", l.member)] = ref(oid); list(g, oid, lists[l.member] || []); }
   put(g, rid, "UnifiedSearchResults", fields);
@@ -67,8 +69,16 @@ function rig(o = {}) {
   } };
   const play = { streamed: async (it, zone, kind) => { sent.push(["album", it, zone, kind]); return { ok: true, invoked: "Play Now" }; },
     playlistTrack: async (t, zone, kind) => { sent.push(["track", t, zone, kind]); return { ok: true, invoked: "Play Now" }; } };
-  const open = createSearchOpen({ search, album, play: () => (o.noPlay ? null : play), off: () => o.off || null, log: (l) => lines.push(l), answerMs: o.answerMs ?? 100 });
-  return { open, asked, sent, lines, s, g };
+  const rowsAsked = [];
+  const playlist = { rowsFor: async (sess, oid, only) => {
+    rowsAsked.push([oid, !!only]);
+    if (only && !read.has(oid)) return { notSent: "That playlist isn't kept: the official way plays it." };
+    read.add(oid);
+    assert.equal(sess, s);
+    return [{ title: "Blue Monday", subtitle: "New Order", track: "8001" }, { title: "Ceremony", subtitle: "New Order", track: "8002" }];
+  } };
+  const open = createSearchOpen({ search, album, playlist, play: () => (o.noPlay ? null : play), off: () => o.off || null, log: (l) => lines.push(l), answerMs: o.answerMs ?? 100 });
+  return { open, asked, sent, lines, s, g, rowsAsked };
 }
 
 test("an album of the Albums list opens its versions, each as MakeAlbumItem; a version its page, from the server", async () => {
@@ -183,11 +193,11 @@ test("a page's plays: PlayAlbum on the version kept, at its very place; its trac
 
 test("a track of the Tracks list or the top hit: its versions' first by PlayTrack, from the search kept, at its place", async () => {
   const { open, sent, s } = rig();
-  assert.match((await open.playTrack("blue", [["Tracks", 2]], 0, "Blue Moon", "play_now", "z1")).notSent, /isn't kept/);
+  assert.match((await open.playTrack("blue", [["Tracks", 3]], 0, "Blue Moon", "play_now", "z1")).notSent, /isn't kept/);
   await open.search("blue", [], 0, 60);
-  await open.playTrack("blue", [["Tracks", 2]], 0, "Blue Moon", "play_now", "z1");
+  await open.playTrack("blue", [["Tracks", 3]], 0, "Blue Moon", "play_now", "z1");
   assert.deepEqual(sent.pop(), ["track", { oid: "601", title: "Blue Moon", session: s }, "z1", "play_now"]);
-  for (const [path, pos, title, why] of [[[["Tracks", 2]], 1, "Blue Moon", /has moved/], [[["Tracks", 2]], 0, "Blue Moon (Live)", /has moved/],
+  for (const [path, pos, title, why] of [[[["Tracks", 3]], 1, "Blue Moon", /has moved/], [[["Tracks", 3]], 0, "Blue Moon (Live)", /has moved/],
     [[["Tracks", 0]], 0, "Blue Moon", /Not the search's tracks/], [[], 0, "Blue Moon", /Not the search's tracks/], [[["Artists", 0]], 0, "Blue Rodeo", /Not an album/]]) {
     assert.match((await open.playTrack("blue", path, pos, title, "play_now", "z1")).notSent, why, JSON.stringify(path));
   }
@@ -203,10 +213,60 @@ test("a track of the Tracks list or the top hit: its versions' first by PlayTrac
   put(named.g, 610, "TrackLiteVersions", { [k("TrackLiteVersions", "Tracks")]: ref(6101) });
   await named.open.search("blue", [], 0, 60);
   assert.match((await named.open.playTrack("blue", [["Tracks", 0]], 0, "Blue Moon", "queue", "z1")).notSent, /Not the search's tracks/, "a top hit titled \"Tracks\" isn't the list");
-  await named.open.playTrack("blue", [["Tracks", 3]], 0, "Blue Moon", "queue", "z1");
+  await named.open.playTrack("blue", [["Tracks", 4]], 0, "Blue Moon", "queue", "z1");
   assert.equal(named.sent.pop()[1].oid, "601", "the list at its own place");
   assert.match((await rig({ top: ["TopAlbum", 300] }).open.playTrack("blue", [], 0, "Blue", "queue", "z1")).notSent, /isn't kept/);
   const albumTop = rig({ top: ["TopAlbum", 300] });
   await albumTop.open.search("blue", [], 0, 60);
   assert.match((await albumTop.open.playTrack("blue", [], 0, "Blue", "queue", "z1")).notSent, /Not the search's tracks/, "a top hit not a track");
+});
+
+test("2.0.10-t21 (§19.20): a playlist of the Playlists list opens its page from the server, LoadPlaylist's as §19.15 makes it", async () => {
+  const { open, rowsAsked, lines } = rig();
+  const page = await open.search("blue", [["Playlists", 2], ["Blue Mood", 1]], 0, 60);
+  assert.deepEqual(rowsAsked, [[502n, false]]);
+  assert.deepEqual([page.title, page.count, page.page.kind, page.page.menu], ["Blue Mood", 3, "playlist", "Play Playlist"]);
+  assert.deepEqual(page.page.self, { title: "Blue Mood", subtitle: "1 Track", hint: "list", image_key: null, pos: 1 });
+  assert.deepEqual(page.page.tracks, [{ title: "Blue Monday", subtitle: "New Order", pos: 1 }, { title: "Ceremony", subtitle: "New Order", pos: 2 }]);
+  assert.deepEqual(page.page.actions.map((a) => a.kind), ["play_now", "shuffle", "play_next", "queue", "radio"]);
+  assert.match(lines[0], /^\[streaming\] playlist "Blue Mood" of the search: 2 tracks from your server$/);
+  const moved = await open.search("blue", [["playlists ", 2], ["blue mood", 0]], 0, 60);
+  assert.deepEqual([rowsAsked[1], moved.page.self.pos], [[502n, false], 0], "not at its place: the first of its name, its self where asked");
+  for (const [path, why] of [[[["Playlists", 2], ["Nope", 0]], /"Nope" isn't on the search's Playlists/],
+    [[["Playlists", 2], ["Blue Mood", 1], ["Ceremony", 2]], /An item of a playlist's page/]]) {
+    assert.match((await open.search("blue", path, 0, 60)).notSent, why, JSON.stringify(path));
+  }
+  assert.equal((await open.search("blue", [["Playlists", 2]], 0, 60)).count, 2, "the list: the search's own");
+  const none = rig({ lists: { Performers: [401] } });
+  assert.match((await none.open.search("blue", [["Playlists", 1], ["Blue Mood", 0]], 0, 60)).notSent, /Not a playlist of the search/);
+  const top = rig({ top: ["TopAlbum", 310] });
+  assert.match((await top.open.search("blue", [["Playlists", 0], ["Blue Mood", 0]], 0, 60)).notSent, /Not a playlist of the search/, "the top hit isn't the list");
+  // A playlist held by value: said so, never read.
+  const w = rig();
+  const byValue = createSearchOpen({ search: { search: async () => ({ notSent: "An item of a list: the official way opens it." }),
+    playlistAt: async () => ({ s: w.s, playlist: { Name: "Blue Monday" }, item: { title: "Blue Monday" }, rest: [] }) },
+  playlist: { rowsFor: async () => { throw new Error("read"); } }, album: {}, play: () => null, off: () => null });
+  assert.match((await byValue.search("blue", [["Playlists", 0], ["Blue Monday", 0]], 0, 60)).notSent, /by value/);
+});
+
+test("2.0.10-t21: a search playlist's plays: PlayPlaylist and its items, from what is kept, at its very place; the rest official", async () => {
+  const { open, sent, s } = rig();
+  const PAGE = [["Playlists", 2], ["Blue Mood", 1]];
+  assert.match((await open.play("blue", PAGE, "shuffle", "z1")).notSent, /search isn't kept/);
+  await open.search("blue", [], 0, 60);
+  assert.match((await open.play("blue", PAGE, "shuffle", "z1")).notSent, /playlist isn't kept/, "its page not read");
+  await open.search("blue", PAGE, 0, 60);
+  await open.play("blue", PAGE, "shuffle", "z1");
+  assert.deepEqual(sent.pop(), ["album", { what: "playlist", oid: 502n, title: "Blue Mood", session: s }, "z1", "shuffle"]);
+  await open.playTrack("blue", PAGE, 2, "Ceremony", "queue", "z2");
+  assert.deepEqual(sent.pop(), ["track", { oid: "8002", title: "Ceremony", session: s }, "z2", "queue"]);
+  for (const [r, why] of [[open.play("blue", PAGE, "radio", "z1"), /A playlist's "radio" is the official browse's/],
+    [open.play("blue", [["Playlists", 2], ["Blue Mood", 0]], "play_now", "z1"), /"Blue Mood" has moved on the search's Playlists/],
+    [open.play("blue", [["Playlists", 1], ["Blue Mood", 1]], "play_now", "z1"), /The search's Playlists have moved/],
+    [open.playTrack("blue", PAGE, 1, "Ceremony", "queue", "z1"), /That track has moved/],
+    [open.playTrack("blue", PAGE, 2, "Ceremony", "shuffle", "z1"), /A track's "shuffle" is the official browse's/],
+    [open.play("blue", [["Playlists", 2]], "play_now", "z1"), /Not a playlist of the search/]]) {
+    assert.match((await r).notSent, why);
+  }
+  assert.equal(sent.length, 0);
 });
