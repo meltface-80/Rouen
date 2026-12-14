@@ -3581,3 +3581,34 @@ titles and places the server's levels gave, which are the official ones.
 **Proof.** None of the 33 reads has been sent before; each is a read (`Get…`, its answer a callback) and changes
 nothing. They are believed when the owner's TIDAL and Qobuz show their menus and lists, with their covers, as before,
 and the log says `[streaming] … from your server`; until then a list not read whole is the official one.
+
+### 19.13 A TIDAL or Qobuz album's page (§18.1 step 8, 2.0.10-t14)
+
+An album opened from one of §19.12's lists (`/api/streaming/level` whose path ends on an album of a list of albums),
+from the server: the official browse's page is `Universe.cs` `LoadAlbum`, and Rouen's is made by its rules
+(`streaming-album.js`):
+
+- **Which album:** the list as §19.12 reads it (kept a minute, or read again), its item at the place asked for when its
+  title is the one asked for, else the first of that title (as the official walk finds it); what the list holds there
+  is the server's own album object, which `Library::GetAlbum` (proven, §16.6) is sent with.
+- **The page:** its menu "Play Album", whose actions are `PlayAlbum`'s, in its order: Play Now, Add Next, Queue, Start
+  Radio; then each track as `MakeTrackItem` makes it without the album artist or a picture: "N. Title", or
+  "M-N Title" when any track is off disc 1, under it its credits' line (§19.5's `lineOf`). The level's title is the
+  album's; `self` is the list's item (its credit read as names); whether the library holds the album is asked as the
+  official page asks it (`libraryRecord`, v1.9.41).
+- **Whole or not at all:** `GetAlbum` sent in a turn (not waited for longer than a play waits), its answer awaited
+  outside it, up to 20 s (the server asks the service for it; not a quiet call, as its answer names an object the
+  connection then holds); then the Album, every track, its credits and their artists within 8 s each; never with under
+  25,000 objects of room left. A hidden track (`LoadAlbum` leaves those out, so the places would no longer be the
+  official ones), the album not on the list, the list not read, or anything else short of a whole page: the official
+  page, and the log says why. The Album is kept per connection (the 20 latest) while all of its page stays in the
+  graph, so opening it again asks nothing (anything of it gone: asked for afresh); an album asked for again while it
+  is asked for is the same request; one the server refused or didn't send whole is the official page's for a minute
+  without asking again (so a slow service costs at most one wait, and one check of the connection, a minute). `self`'s
+  place is the one asked for, as the official page's is.
+
+**Not in this step:** a playlist's or an artist's page, a mood's or a genre's level; and every play, a track's too,
+which stays the official browse's, by the path and the places this page gave (the official ones).
+
+**Proof.** `GetAlbum` is proven on library albums (§16.6); sent with a TIDAL or Qobuz album object, it is believed when
+the owner's streaming album pages show their tracks and lines as before and the log says `[streaming] album …`.

@@ -6,6 +6,15 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.10-t14] — 2026-12-14
+
+### Changed
+
+- **A TIDAL or Qobuz album opened from one of their lists comes from your Roon server itself** (native mode,
+  `dev/design/native-remote.md` §19.13): its Play Album menu and its tracks, each line as Roon's own browse makes it,
+  by `Library::GetAlbum` on the album the list holds (`streaming-album.js`). Plays, and any page not read whole, stay
+  the official browse's.
+
 ## [2.0.10-t13] — 2026-12-14
 
 ### Changed
