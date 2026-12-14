@@ -133,7 +133,7 @@ test("Settings → Native mode: off by the container's ROUEN_NATIVE=off, said so
 const NATIVE = Object.assign({}, ON, { report: null,
   link: { running: true, up: true, session: 3, since: DAY, objects: 486, reconnects: 2, lastDown: { at: DAY, why: "the nightly reconnect" },
     keepalive: { sent: 6, answered: 5, missed: 1 } },
-  library: { albums: 12968, paired: 12965, unpaired: 3, bySource: { local: 19, qobuz: 12944, tidal: 5, none: 0 } } });
+  library: { albums: 12968, paired: 12963, unpaired: 3, hidden: 2, bySource: { local: 19, qobuz: 12944, tidal: 5, none: 0 } } });
 const KA_SILENT = Object.assign({}, NATIVE, { link: Object.assign({}, NATIVE.link, { keepalive: { sent: 9, answered: 5, missed: 4 } }) });
 // v1.9.27: hearts — album hearts fallen back, tracks working.
 const HEARTS = Object.assign({}, NATIVE, { hearts: { album: { on: false, why: "Your server refused an album heart (\"Refused\")." },
@@ -150,6 +150,9 @@ test("Settings → Roon: Native status — the connection, Roon's list, and a fa
     assert.match(r.opened.line, /\nLast reconnect .+: the nightly reconnect\.\n/);
     assert.match(r.opened.line, /\nYour library is your server's own list: 12,968 albums — Local 19 · Qobuz 12,944 · TIDAL 5\.\n/);
     assert.match(r.opened.line, /\n3 of them the official API lists under another name: those open through your server's search\.\n/);
+    assert.match(r.opened.line, /\n2 of them hidden on your server \(duplicates, or hidden by hand\), shown as its "Show hidden" shows them\.\n/, "2.0.10-t6, §19.6");
+    assert.doesNotMatch(render("roon-settings-native-nohidden", Object.assign({}, NATIVE, { library: Object.assign({}, NATIVE.library, { hidden: 0 }) })).opened.line,
+      /hidden on your server/, "none hidden: nothing said");
     assert.doesNotMatch(r.opened.line, /Matched/, "the old match shown beside Roon's own list");
     assert.doesNotMatch(r.opened.line, /Roon/, "the status names Roon (v1.9.23: only the notice does)");
   });

@@ -68,8 +68,9 @@ their track lists". t16 read them with `GetAlbumTrackLites`, which leaves hidden
 has only hidden tracks, so its sheet said "Your server gave no tracks for this album" (the owner's 1973 copy). The
 IncludingHidden read is the catalogue's twin of the proven one, not yet run on a server: its argument (the copy by its
 object) and answer are read as the proven one's, and a refusal falls back to the plain read (§4). A copy's tracks a user
-hid are listed too, as its Play plays them (`PlayAlbum`'s include-hidden is true). The album's own page keeps the plain
-read, so it shows what Roon's own page does. Closed by its ×, a tap outside or Escape. Play and Shuffle play
+hid are listed too, as its Play plays them (`PlayAlbum`'s include-hidden is true). The album's own page kept the plain
+read until 2.0.10-t6, when it came to show hidden tracks as Roon's does with "Show hidden" on (`native-remote.md` §19.6)
+and took the same read. Closed by its ×, a tap outside or Escape. Play and Shuffle play
 the whole copy on the chosen zone (`Transport::PlayAlbum`, hidden tracks included); believed once the zone plays what
 it wasn't, as a smart playlist's play is (`native-remote.md` §12.3), and said under the buttons when not.
 

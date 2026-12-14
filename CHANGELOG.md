@@ -6,6 +6,22 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.10-t6] — 2026-12-14
+
+### Changed
+
+- **Hidden albums are shown, as Roon's "Show hidden" shows them** (the owner's choice). The library is read with your
+  server's IncludeHidden, so duplicates (most often a Qobuz copy of an album you also have) and albums hidden by hand
+  are listed as their own tiles, and the library's total is Roon's with hidden albums shown. The Focus's Format,
+  Quality and Channels count them the same way. Each opens its own page and plays its own copy.
+- **An album's page shows every track, hidden ones too**, as Roon's does with "Show hidden" on, and as it already
+  played them. A copy hidden as a duplicate (all of its tracks hidden) now has a page instead of opening the old way.
+  Track lengths are read the same way (GetAlbumTrackLitesIncludingHidden, the plain read when a server refuses it).
+- Where Rouen finds an album by its title and artist (a heart, Listen Later, adding it to a playlist, its credits,
+  review, versions, track lengths, release date and source), the visible copy is still the one meant; a hidden copy
+  beside it no longer makes a heart or Listen Later refuse with "two albums by that name".
+- Settings → Roon says how many of the library's albums are hidden.
+
 ## [2.0.10-t5] — 2026-12-14
 
 ### Changed

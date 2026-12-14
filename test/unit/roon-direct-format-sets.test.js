@@ -47,6 +47,7 @@ function fakeSession(albums, o = {}) {
     for (let i = body.flexInt(); i; i = body.flexInt()) {
       const { name, propType } = t.members[i - 1], short = name.split("::")[1];
       if (short === "UiLanguage") { assert.equal(propType, 20); out.UiLanguage = body.string(); continue; }
+      if (short === "IncludeHidden") { assert.equal(propType, 2); out.IncludeHidden = body.boolean(); continue; }
       assert.equal(propType, 24, short + " declared LengthPrefixed, as the server declares every list");
       const inner = new BinaryReader(body.bytes(body.integer()));
       assert.equal(inner.flexInt(), 1, "one value");
@@ -65,7 +66,7 @@ function fakeSession(albums, o = {}) {
       const r = new BinaryReader(args);
       if (sig === SIG.albumQueryInfo) {
         assert.deepEqual(r.sooid(), Buffer.from("pp"));
-        assert.deepEqual(criteria(r), { UiLanguage: "en" }, "the household's Focus: nothing required");
+        assert.deepEqual(criteria(r), { UiLanguage: "en", IncludeHidden: true }, "the household's Focus: nothing required, hidden albums too (§19.6)");
         if (o.refuse) return { success: false, status: "NotFound" };
         const fields = { "int Sooloos.Broker.Api.AlbumQueryInfo::FilteredTotalCount": all.length };
         for (const f of FACETS) {
@@ -87,7 +88,8 @@ function fakeSession(albums, o = {}) {
       if (sig === SIG.albumQuery) {
         assert.deepEqual(r.sooid(), Buffer.from("pp"));
         const c = criteria(r);
-        const [member] = Object.keys(c).filter((k) => k !== "UiLanguage");
+        assert.equal(c.IncludeHidden, true, "each value's query: hidden albums too, as the Focus counts them (§19.6)");
+        const [member] = Object.keys(c).filter((k) => k !== "UiLanguage" && k !== "IncludeHidden");
         const f = FACETS.find((x) => x.member.endsWith("::" + member));
         values.push([f.id, c[member]]);
         const hits = all.filter((a) => o.lie === f.id || a[f.id].includes(c[member]));
