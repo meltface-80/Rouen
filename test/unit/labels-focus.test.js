@@ -12,6 +12,7 @@ const path = require("node:path");
 const { guarded, FOCUS_SIG, ALLOWED, SIG } = require("../../lib/roon-direct/methods");
 const { createLabelFocusProbe, rouenLabelsOf, compareLabels, histogramOf, readingOf, queryInfoArgs, labelsArgs } = require("../../lib/roon-direct/label-focus");
 const { BinaryWriter, BinaryReader } = require("../../lib/roon-direct/wire");
+const { ALBUM_QUERY_CRITERIA } = require("../../lib/roon-direct/schemas");
 
 const { mountLabelsList } = require("../../lib/routes/labels-list");
 const { mountRoonLabelFocus } = require("../../lib/routes/roon-label-focus");
@@ -177,7 +178,9 @@ test("a run: query info on the library, its labels, compared; let go once on the
   assert.deepEqual(r.sooid(), Buffer.from("aa", "hex"));
   assert.equal(r.long(), 1n, "an inline struct");
   assert.equal(r.flexInt(), 7, "of the type the connection defined for the criteria");
-  r.bytes(r.flexInt());
+  const members = ALBUM_QUERY_CRITERIA.members.map(([name]) => name.split("::")[1]);
+  assert.deepEqual(r.bytes(r.flexInt()), new BinaryWriter().flexInt(members.indexOf("UiLanguage") + 1).string("en")
+    .flexInt(members.indexOf("IncludeHidden") + 1).boolean(true).flexInt(0).toBuffer(), "the language, and hidden albums too (§19.6)");
   assert.equal(r.remaining, 0, "nothing after the criteria");
   assert.deepEqual(f.argsOf[0], queryInfoArgs(f.session.g, Buffer.from("aa", "hex")));
   assert.deepEqual(f.argsOf[1], new BinaryWriter().string("").toBuffer());

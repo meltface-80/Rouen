@@ -16,6 +16,22 @@ for wider testing, marked as pre-releases on GitHub.
   named). A queue of more than 1,000 items with its history is still read through the extension API, as is anything
   your server's connection can't answer; reading a long queue from your server comes in a later step.
 
+## [2.0.10-t7] — 2026-12-14
+
+### Fixed
+
+- **Opening a hidden copy's page no longer replaces the visible album's track list** (2.0.10-t6). Rouen keeps one
+  track list per title and artist, so a duplicate's page filed its list over the album's; the plays' history then
+  matched plays against the wrong copy. A hidden copy's page now files nothing, and the history reads the visible
+  copy's list.
+- The Focus's label count and the diagnostics' review and track probes ask the way the library is read (hidden
+  albums included, the visible copy first), so their counts match the library they are compared with.
+
+### Changed
+
+- Not yet: a hidden copy's tile is not marked, its track lengths are the visible copy's, and an album hidden or shown
+  again in Roon during the day is seen so at the next connection.
+
 ## [2.0.10-t6] — 2026-12-14
 
 ### Changed
