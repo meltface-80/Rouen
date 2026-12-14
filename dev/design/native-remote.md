@@ -3755,3 +3755,26 @@ that says it, the one at its place as before.
 
 **Proof.** No new method; `MaxCount` 50 is a new value of a proven parameter. Believed when the owner's searches show
 as before and the log says `[streaming] search "…": N from your server`.
+
+### 19.19 What Roon's search opens and plays (§18.1 step 8, 2.0.10-t20)
+
+What the search's level and lists (§19.18) open and play, from the server, as its browse makes them (`Universe.cs`
+`MakeAlbumVersionsItem`, `LoadAlbumVersions`, `LoadAlbum`, `MakeTrackVersionsItem`; `streaming-search-open.js`):
+
+- **An album** (the top hit, or an item of the Albums list, at its place, else the first of its title): its versions,
+  each as `MakeAlbumItem`, from the search kept, waited for whole. Versions holding only the album opened (the item is
+  their first) are entered at once and the step said, as `streaming.js` enters the official level that holds only the
+  album it was opened from (v1.9.39).
+- **A version:** its page as §19.13 makes a TIDAL or Qobuz album's (`Library::GetAlbum`, proven, §16.6; kept, a refusal
+  remembered a minute), from the version at its place, else the first of its title; its self at the place asked for.
+- **Their plays,** as §19.17 sends a service's: the page's Play Now, Add Next and Queue by `PlayAlbum`, its tracks' by
+  `PlayTrack`, only from what is kept (the search whatever its age, the page whole) and only the album and version at
+  their very places; never waiting for anything still to come.
+- **A track** (the top hit at 0, or the Tracks list's at its place, its title the one shown): `MakeTrackVersionsItem`
+  shows its versions' first, and that one is played by `PlayTrack`, from the search kept.
+- **The rest** stays the official browse's: an artist's or a playlist's page and their plays, Composers, Tags, Works,
+  a page's Start Radio; and anything not sent, by the path and the places the level gave (§19.18's `seen`).
+
+**Proof.** No new method: `GetAlbum`, `PlayAlbum` and `PlayTrack` as §19.13 and §19.17 send them. Believed when the
+owner's searched albums open and play as before, and the log says `[streaming] album "…" of the search: N tracks from
+your server` and `Play Now: "…" on "…"` rather than `[streaming] play from the official browse: …`.
