@@ -82,6 +82,8 @@ const { createNativePlaylists, mountNativePlaylists } = require("./lib/playlists
 const { mountListenLater } = require("./lib/routes/listen-later");
 const { mountPlay } = require("./lib/routes/play");
 const { createAlbumPlay } = require("./lib/album-play");
+const { createNativeAlbumPage } = require("./lib/album-page");
+const { mountAlbum } = require("./lib/routes/album");
 const { mountQobuzLink } = require("./lib/routes/qobuz-link");
 const { createPitchfork } = require("./lib/routes/pitchfork");
 const { mountQobuzOAuth } = require("./lib/routes/qobuz-oauth");
@@ -1384,7 +1386,7 @@ function relocateAlbumOffset(expect) {
 }
 // An album's page and its actions through the official API's browse
 // (lib/provider/public/album-open.js, moved out in v1.9.21).
-const { openAlbumByOffset, matchAction, drillActionMenu, invokeTrackAction } = createAlbumOpen({
+const { openAlbumByOffset, matchAction, drillActionMenu, invokeTrackAction: officialTrackAction } = createAlbumOpen({
   withBrowseSession, loadAlbumSession, discsOf, isTrackItem, stripTrackNumber, noActionError,
   libraryChangingAdvice, roonBrowseError, browse, load, normalize });
 
@@ -5052,8 +5054,12 @@ const albumIndex = {
 };
 
 // A library album played by the server's own PlayAlbum first, else the official way (lib/album-play.js, 2.0.10-t4).
-const { playAlbumByOffset, oneByOne } = createAlbumPlay({ official: openAlbumByOffset, play: () => roonDirect.play,
+const { playAlbumByOffset, oneByOne, recordAt } = createAlbumPlay({ official: openAlbumByOffset, play: () => roonDirect.play,
   albums: () => albumIndex.albums, matches: albumIdentityMatches, log: (line) => console.log(line) });
+// A library album's page and its tracks played, from the server's own album first (lib/album-page.js, 2.0.10-t5).
+const { openAlbum, invokeTrackAction } = createNativeAlbumPage({ official: openAlbumByOffset, officialTrack: officialTrackAction,
+  page: () => roonDirect.albumPage, play: () => roonDirect.play, recordAt, normalize, remember: rememberAlbumTracks,
+  log: (line) => console.log(line) });
 
 // The albums whose tags gave no catalogue number and that Discogs has not been asked about
 // (v1.9.67-t2, the label scan's pass 4). Declared here, after albumIndex, as the lint rule asks.
@@ -8441,9 +8447,9 @@ function albumKeysForTrack(trackTitle) {
   }
 }
 
-// Record an album's track list under the album's identity. The single caller
-// is loadAlbumSession, which every path holding a track list goes through, so
-// the index fills itself from ordinary use and costs not one extra Roon call.
+// Record an album's track list under the album's identity. Its callers are
+// loadAlbumSession and the server's own album page (lib/album-page.js), each
+// with the whole list only, so the index fills itself from ordinary use.
 function rememberAlbumTracks(albumTitle, albumSubtitle, tracks) {
   if (!labelsDb || !Array.isArray(tracks) || !tracks.length) return 0;
   const akey = albumKey(albumTitle, albumSubtitle);
@@ -9205,39 +9211,9 @@ mountRoonPlaylist(app, { core: () => core, withBrowseSession, loadPlaylistSessio
   PLAYLIST_ITEMS, invokePlaylistAction, invokePlaylistTrackAction, playlistArtists: { read: (t) => roonDirect.playlistArtists.read(t) },
   albumArtists: createAlbumArtists(() => albumIndex.albums, () => albumIndex.builtAt) });   // a row's album artist, by its cover (2.0.5-t1)
 
-app.get("/api/album", async (req, res) => {
-  if (!core) return res.status(503).json({ error: "Not paired with Roon Core yet" });
-  const offset = parseInt(req.query.offset, 10);
-  if (!Number.isFinite(offset) || offset < 0) {
-    return res.status(400).json({ error: "Valid offset query parameter required" });
-  }
-  // Album identity travels with the request so a stale offset (library
-  // changed since the tile rendered) is detected and relocated server-side.
-  const expect = req.query.title
-    ? { title: String(req.query.title), subtitle: String(req.query.subtitle || "") }
-    : null;
-  try {
-    const r = await openAlbumByOffset(offset, null, null, parseFilter(req.query), expect);
-    res.json({
-      album:  withSource(r.album),
-      tracks: r.tracks,
-      // A set's disc names, in order (each track's `disc` indexes this, from
-      // 1); null for an album on one disc. Shelf lists each disc under its own
-      // heading on the back of the case.
-      discs:  r.discs,
-      actions: r.actions.map(a => ({ kind: a.kind, title: a.title })),
-      offset: r.offset,  // corrected when the stale-offset defense relocated
-      // Library-validated split of the credit into individually linkable
-      // artist names (single-element array when the credit stays whole).
-      artists: splitCreditIntoArtists(r.album.subtitle),
-      // On the Listen later list (v1.8.67) — the album view's menu says
-      // "Listen later" or "Remove from Listen later" from this.
-      listen_later: listenLater.has(r.album.title, r.album.subtitle)
-    });
-  } catch (e) {
-    res.status(e.stale ? 409 : 500).json({ error: e.message });
-  }
-});
+// A library album's page, from the server's own album first (lib/routes/album.js, moved out in 2.0.10-t5).
+mountAlbum(app, { core: () => core, parseFilter, openAlbum, withSource, splitCredit: splitCreditIntoArtists,
+  onListenLater: (title, subtitle) => listenLater.has(title, subtitle) });
 
 // Library stats and the music mount (lib/routes/library-stats.js; moved out unchanged in v1.9.67-t6).
 mountLibraryStats(app, { paired: () => !!core, index: () => albumIndex, mounted: musicDirMounted, musicDir: MUSIC_DIR });

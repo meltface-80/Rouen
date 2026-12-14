@@ -3191,3 +3191,61 @@ the allowlist and proven (§12.3, `album-versions.md` §4):
 **Proof.** `PlayAlbum` with `Shuffle` is proven on the owner's server (live, audio confirmed, §12.3; a version played
 whole, 2.0.3-t16). `Priority` has never been sent: its form is the adapter's (an enum written as an integer, member 1),
 and the first use is believed only when the owner sees Add Next play next and Queue land at the end.
+
+### 19.5 Album pages (§19.3 step 3, 2.0.10-t5)
+
+A library album's page (`/api/album`) and its tracks' own Play Now, Add Next and Queue (`/api/play-track`) come from
+the server's own album, so a duplicate opens and plays as itself. The official browse's album page is
+`Universe.cs LoadAlbum` on the server (the decompiled `Roon.Broker`, 2026-12-14): `Library::GetAlbum`, then a row for
+each track. Rouen's page is built from the same `Album`, by the same rules, so it shows what the official one did:
+
+- **The album** is chosen as §19.4 chooses it: the record at that place in the whole library (no list narrowing it, or
+  a Decade's), the album the caller named when it named one, carrying the server's own album, read on the connection up
+  now and one of that read's.
+- **`Library::GetAlbum(AlbumBase)`** (proven, §16.6; in use in `versions.js` and `review.js`), sent in the
+  connection's turn; its `Album` waited for outside it (3 s), then each of its tracks and each artist their credits
+  name (the same wait), and any list of theirs sent by reference (a track's credits, the album's discs). What the server
+  answered with is what is shown, as `LoadAlbum` shows it: `IsLoading` is not waited out. The Album is kept per
+  connection (the last 50 opened, the latest opened last) and the page made afresh from it each time, so what the
+  server pushes to it since (a track hidden) is shown, and a page opened again, or a track played from it, asks nothing
+  and waits for no turn. An album showing no tracks is not a page.
+- **The tracks:** `Album.Tracks` in the server's order, each `Track` whose `IsHidden` is false (the official browse
+  leaves hidden tracks out; hidden albums are §19.3 step 4). Each one's title is its `Title`; its line is
+  `MakeTrackItem`'s: the names of its credits of type MainPerformer 3, Ensemble 5, Composer 1 or Conductor 2 (in the
+  credits' order), leaving out a performer that `IsVariousArtists` or `IsUnknownComposer`, and a name whose merge key
+  (`KeyNameHelper.DefaultMergeKey`, ported to `lib/roon-direct/merge-key.js` with Roon's own table) an earlier one had,
+  joined by ", "; none: "Various Artists". The album artist is not added (`include_albumartist: false`).
+- **The discs:** a set is an album whose shown tracks are on more than one `MediaNumber`. Each disc is labelled
+  "Disc N" (its `MediaNumber`), with its `Disc.Title` after a colon when the album's `Discs` names one; each track's
+  `disc` is its disc's place in that list. One disc: no labels, no `disc`, as before.
+- **The actions** are the official browse's for an album (`PlayAlbum(AlbumLite)`): Play Now, Add Next, Queue and
+  Start Radio (no Shuffle: the official album menu has none). The first three play by §19.4; Start Radio goes the
+  official way, as before (`Transport::PlaySwim` is a later step).
+- **A track played** (`/api/play-track`, Play Now, Add Next or Queue; and a played track put next again from the queue's
+  history, `/api/queue/play-history-next` and its several-at-once form, which name the track by its title alone): the
+  page's track at that place, its title the one the client sent (folded as the official way folds it), else the one
+  track of that title; sent by
+  `Transport::PlayTrack(Zone, the household's profile id, PlayParameters, TrackBase)` (method 89, new to the allowlist:
+  `PlayAlbum`'s arguments without its two flags, the `Track` by its object id). `PlayParameters` as §19.4 writes them
+  (Priority Next 3, Queue 4; Shuffle false), no `IsFromHere` (the official browse sends none for a track). The turn,
+  the 4 s wait and the outcome rules are §19.4's.
+- **The official way back**, logged with why, when any of that can't be had: native mode off or not ready, no record or
+  not the album named, a Genre's, Tag's or Label's list, a library not the server's own, GetAlbum refused or unanswered,
+  the Album or any of its tracks or artists not come within the wait, the connection out of room. A track play: the
+  same, plus no track of that title on the page, or `PlayTrack` refused or not sendable. A track play sent and not
+  answered is an error, as an album's is.
+- **The answer** is the official one's shape (`album`, `tracks` each `{ title, subtitle, disc? }`, `discs`, `actions`
+  each `{ kind, title }`, `offset`), with `native: true`; `library_moved` and `partial` are false and
+  `declared_tracks` null, as they are about the official walk. The page's track list is filed under the album
+  (`rememberAlbumTracks`, deferred) as the official open files it, so what finds a track by its title still does. `/api/album` moves out of `index.js` into
+  `lib/routes/album.js`, unchanged otherwise.
+
+**Not in this step:** an album opened from Roon's search (a TIDAL or Qobuz album not in the library), Dynamic Playlist
+track lists, the now-playing album and the album added to a Rouen playlist (§17.2 row 8's other uses): the official API's
+until §19.3 step 6. Track lengths stay `/api/album/track-times`'s.
+
+**Proof.** `GetAlbum` and its `Tracks`, `Credits` and `Discs` are proven read only (§16.6). That a track's credits
+name their PerformerLites with `Name`, `IsVariousArtists` and `IsUnknownComposer` pushed is the declaration's reading
+(`TypeDirectory`), believed when the owner's album pages show their tracks' artists as before. `PlayTrack` has never
+been sent: its form is the proxy's (`Roon_Broker_Api_Transport_Proxy.PlayTrack`), and the first use is believed only
+when the owner sees a track's Play Now, Add Next and Queue land where they should.

@@ -36,6 +36,24 @@ function readArgs(buf) {
   return { zone, profile, params, album, favoritesOnly, includeHidden };
 }
 
+/** The arguments PlayTrack was sent, read back: PlayAlbum's without its two flags. */
+function readTrackArgs(buf) {
+  const r = new BinaryReader(buf);
+  const zone = r.long(), profile = r.sooid();
+  assert.equal(r.long(), 1n, "PlayParameters inline");
+  r.flexInt(); r.flexInt();
+  /** @type {Record<string, any>} */
+  const params = {};
+  for (let i = r.flexInt(); i; i = r.flexInt()) {
+    if (i === 1) params.Priority = r.integer();
+    else if (i === 2) params.Shuffle = r.boolean();
+    else assert.fail("a member never sent: " + i);
+  }
+  const track = r.long();
+  assert.equal(r.remaining, 0, "nothing after the track");
+  return { zone, profile, params, track };
+}
+
 /** play.js on a fake session: a Transport (50), the zone "16aa" (60), the library's two albums. */
 function rig(o = {}) {
   const graph = new ObjectGraph();
@@ -62,7 +80,7 @@ function rig(o = {}) {
   const play = createPlay({ link: { session: () => (o.noSession ? null : s) }, inTurn, log: (l) => lines.push(l),
     off: () => o.off || null, inForce: () => (o.notRead ? null : albums), profile: () => null,
     zone: (id) => (id === "16aa" ? { zone_id: "16aa", display_name: o.otherName || "TV Speaker" } : null), waitMs: o.waitMs });
-  return { play, calls, albums, lines, graph };
+  return { play, calls, albums, lines, graph, s };
 }
 
 test("each kind: PlayAlbum to the Transport, on the server's zone, as the household's profile, with its Priority", async () => {
@@ -140,4 +158,36 @@ test("plays asked one after another are sent in that order, each in its own turn
   const both = [play.album(albums[0], "16aa", "queue"), play.album(albums[1], "16aa", "queue")];
   await Promise.all(both);
   assert.deepEqual(calls.map((c) => readArgs(c.args).album), [220281n, 227007n]);
+});
+
+// 2.0.10-t5 (§19.5): a track of an album's page played by Transport::PlayTrack.
+test("a track: PlayTrack to the Transport, the page's Track by its id, with each kind's Priority", async () => {
+  assert.ok(ALLOWED.has(SIG.playTrack));
+  assert.match(SIG.playTrack, /^Sooloos\.Broker\.Api\.Transport::PlayTrack\(Sooloos\.Broker\.Api\.Zone, System\.Sooid, Sooloos\.Broker\.Api\.PlayParameters, Sooloos\.Broker\.Api\.TrackBase, /);
+  const want = { play_now: [{ Shuffle: false }, "Play Now"], play_next: [{ Priority: 3, Shuffle: false }, "Add Next"],
+    queue: [{ Priority: 4, Shuffle: false }, "Queue"] };
+  for (const [kind, [params, name]] of Object.entries(want)) {
+    const { play, calls, albums, lines, s } = rig();
+    const track = { oid: "1001", title: "Dogs", session: s };
+    assert.deepEqual(await play.track(albums[1], track, "16aa", kind), { ok: true, invoked: name });
+    assert.deepEqual([calls.length, calls[0].oid, calls[0].sig], [1, "50", SIG.playTrack]);
+    assert.deepEqual(readTrackArgs(calls[0].args), { zone: 60n, profile: PROFILE, params, track: 1001n }, kind);
+    assert.deepEqual(lines, [`${name}: "Dogs" of "Animals" on "TV Speaker"`]);
+  }
+});
+
+test("a track not sendable says why and sends nothing; refused and unanswered as an album's", async () => {
+  const one = rig();
+  const t = { oid: "1001", title: "Dogs", session: one.s };
+  for (const [args, why] of [[[one.albums[1], t, "16aa", "shuffle"], /isn't shuffled/], [[one.albums[1], t, "16aa", "radio"], /isn't a way/],
+    [[{ oid: "227007", title: "Animals" }, t, "16aa", "queue"], /isn't in the library/],
+    [[one.albums[1], { oid: "1001", title: "Dogs", session: {} }, "16aa", "queue"], /earlier connection/]]) {
+    const r = await one.play.track(...args);
+    assert.ok("notSent" in r && why.test(r.notSent), JSON.stringify(r));
+  }
+  assert.equal(one.calls.length, 0);
+  const refused = rig({ refused: true });
+  assert.ok("notSent" in await refused.play.track(refused.albums[0], { oid: "9", title: "x", session: refused.s }, "16aa", "queue"));
+  const silent = rig({ silent: true });
+  assert.ok("error" in await silent.play.track(silent.albums[0], { oid: "9", title: "x", session: silent.s }, "16aa", "queue"));
 });
