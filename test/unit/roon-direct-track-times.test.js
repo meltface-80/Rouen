@@ -96,7 +96,8 @@ test("nothing asked, and why said, when it can't be: off, not connected, not rea
     [{ off: "Native mode is off." }, { read: false, why: "Native mode is off." }, 0],
     [{ noSession: true }, { wait: true }, 0], [{ notRead: true }, { wait: true }, 0], [{ uncertain: "a call unanswered" }, { wait: true }, 0],
     [{ off: "Native mode is checking your server after an update.", on: true }, { wait: true }, 0],
-    [{ refuse: true }, { read: false }, 2],   // the IncludingHidden read refused, then the plain one [{ answer: () => Buffer.from([0xff]) }, { read: false }, 1],
+    [{ refuse: true }, { read: false }, 2],   // the IncludingHidden read refused, then the plain one
+    [{ answer: () => Buffer.from([0xff]) }, { read: false }, 1],
     [{ answer: () => Buffer.from([0]) }, { read: false }, 1],
     // a TrackLite named but never pushed: not a list cut short, but asked again
     [{ extraRefs: [999n] }, { wait: true }, 1],
@@ -212,6 +213,7 @@ test("2.0.3-t21, THE bug (the owner's screenshot, 2026-11-10 11:16): a copy hidd
   const old = rig({ refuseHidden: true });
   assert.equal((await old.times.album("Morph the Cat", "Donald Fagen")).read, true, "a server refusing it: the plain read");
   assert.deepEqual(old.calls.map((c) => c.sig), [SIG.albumTrackLitesIncludingHidden, SIG.albumTrackLites]);
+  assert.match(old.logged.join("\n"), /^an album's tracks: GetAlbumTrackLitesIncludingHidden refused/m, "the log names an album's page, not a version");
 });
 
 test("2.0.3-t21, the review: a server that refuses the IncludingHidden read is asked the plain one, and the log says so", async () => {

@@ -52,6 +52,8 @@ test("hidden.js: hidden only when said; the visible ones first, a hidden one whe
   const plain = { title: "", artist: "!", hidden: false };
   assert.deepEqual(visibleFirst([h, lone, v, nameless, plain], kf), [v, plain, lone, nameless], "a key of null is nobody's");
   assert.deepEqual(visibleFirst([h, lone], kf, () => false), [h, lone], "the caller says what is hidden");
+  const blank = { title: "", hidden: false }, blankHidden = { title: "", hidden: true };
+  assert.deepEqual(visibleFirst([blankHidden, blank], (a) => a.title), [blank, blankHidden], "\"\" is no key either (the review)");
 });
 
 test("namedAlbums: the same strings, else the same key; the visible ones of those", () => {
