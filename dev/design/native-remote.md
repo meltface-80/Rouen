@@ -3643,3 +3643,29 @@ the official browse's, by the path and the places this page gave (the official o
 **Proof.** Neither read has been sent before; each is a read (`Get…`, its answer a callback) and changes nothing. They
 are believed when the owner's TIDAL and Qobuz artist pages show their albums as before and the log says
 `[streaming] artist "…": N albums from your server`.
+
+### 19.15 A TIDAL or Qobuz playlist's page (§18.1 step 8, 2.0.10-t16)
+
+A playlist opened from one of §19.12's lists of playlists (TIDAL's What's New › Playlists, Qobuz's Playlists, My
+Playlists and the rest), from the server. The server's browse opens one as it opens a playlist of the library
+(`Universe.cs` `MakePlaylistItem` → `LoadPlaylist`), so its page is §19.11's, made by `streaming-playlist.js`:
+
+- **Which playlist:** the list as §19.12 reads it, its item at the place asked for when its name is the one asked for,
+  else the first of that name (§19.13's rule); what the list holds there is the server's own `Playlist` object.
+- **The page:** its menu "Play Playlist", whose actions are `PlayPlaylist`'s, in its order: Play Now, Shuffle, Add
+  Next, Queue, Start Radio; then each of its items as `MakePlaylistItemItem` makes it (`MakeTrackItem` with the album
+  artist): §19.11's rows, read whole by `Playlist::VirtualItemsQuery` (proven, §12.2) a hundred at a time as the
+  profile Rouen reads as, on the connection the list was read on (`playlist-page.js` `rowsOf`), with §19.11's limits
+  (10,000 tracks, room on the connection, each page within its wait). The level's title and `self` are the list's
+  playlist, `self`'s place the one asked for.
+- **Kept:** a playlist's tracks a minute per connection (the 20 latest used); one asked for again while it is read is
+  the same read; one the server didn't send whole (no count, not all within the wait, over 10,000 tracks, its query
+  refused) is the official page's for a minute without asking again; one not read for the connection's state then (a
+  busy turn, too little room, a check) is asked for again the next time.
+
+**Not in this step:** a mood's or a genre's level; every play, a track's too, which stays the official browse's, by
+the path and the places this page gave (the official ones).
+
+**Proof.** `VirtualItemsQuery` is proven on library playlists (§12.2); on a TIDAL or Qobuz playlist object it is
+believed when the owner's streaming playlist pages show their tracks and lines as before and the log says
+`[streaming] playlist "…": N tracks from your server`.

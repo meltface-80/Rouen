@@ -138,3 +138,18 @@ test("a page read again and not read whole: the one kept from before is forgotte
   assert.ok("notSent" in await w.p.page(0, "Sunday"));
   assert.equal(w.p.kept(0, "Sunday"), null);
 });
+
+test("a TIDAL or Qobuz playlist's rows (§19.15): its object read whole on its own connection, as a library playlist's", async () => {
+  const { p, pages, s, swap } = rig();
+  const rows = await p.rowsOf(s, 777n);
+  assert.deepEqual(rows, [row(0), row(1), row(2)].map((r) => ({ title: r.title, subtitle: r.subtitle, image: r.image, track: r.track })));
+  assert.deepEqual(pages.map((x) => [x.oid, x.page, x.pid]), [[777n, 0, ME]]);
+  assert.ok(/connection to your server changed/.test((await p.rowsOf({}, 777n)).notSent), "the list's connection, not the one up now");
+  assert.ok(/off/.test((await rig({ off: "Native mode is off." }).p.rowsOf(s, 777n)).notSent));
+  const nc = rig({ noCount: true });
+  assert.deepEqual(await nc.p.rowsOf(nc.s, 1n), { notSent: "Your server didn't say how many tracks the playlist has.", server: true }, "the server's own: marked");
+  s.root.profileId = null;
+  assert.ok(/no profile/.test((await p.rowsOf(s, 777n)).notSent));
+  swap(null);
+  assert.ok(/isn't connected/.test((await p.rowsOf(s, 777n)).notSent));
+});
