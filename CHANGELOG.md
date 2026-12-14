@@ -6,6 +6,15 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.10-t18] — 2026-12-14
+
+### Changed
+
+- **TIDAL's and Qobuz's plays are sent by your Roon server itself** (native mode, `dev/design/native-remote.md`
+  §19.17): an album's or a playlist's Play Now, Add Next, Queue (and a playlist's Shuffle), and a track's, on the
+  very album, playlist or track the page shows, by the plays Rouen already sends for your library
+  (`streaming-play.js`). Start Radio, an artist's Shuffle, Play From Here and a search stay the official browse's.
+
 ## [2.0.10-t17] — 2026-12-14
 
 ### Changed

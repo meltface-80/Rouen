@@ -271,3 +271,30 @@ test("the menus too only while native mode is in force with a connection", async
     assert.ok("notSent" in r && why.test(r.notSent), JSON.stringify(r));
   }
 });
+
+test("2.0.10-t18 (§19.17): a play's list is the one kept, whatever its age, and never read; a mood's, through its own list kept", async () => {
+  const { levels, calls, later } = rig({ answer: (sig) => (/TidalMood/.test(sig) && !/Playlists/.test(sig) ? bare([501, 502]) : partial(/Playlist>/.test(sig) ? [201] : [101, 102])) });
+  const at = [["TIDAL Rising", 1], ["Albums", 0]];
+  assert.match((await levels.listAt("tidal", at, true)).notSent, /isn't kept/, "not read: nothing kept");
+  assert.equal(calls.length, 0, "a play's list read");
+  const read = await levels.listAt("tidal", at);
+  later(10 * 60000);
+  assert.equal(await levels.listAt("tidal", at, true), read, "ten minutes on: the very list kept");
+  assert.equal(calls.length, 1);
+  await levels.listAt("tidal", at);
+  assert.equal(calls.length, 2, "a page's read, after its minute: read again");
+  const mood = [["Playlists", 2], ["Chill", 0]];
+  assert.match((await levels.listAt("tidal", mood, true)).notSent, /isn't kept/, "the moods not read");
+  assert.equal(calls.length, 2);
+  const moods = await levels.listAt("tidal", [["Playlists", 2]]);
+  assert.ok(!("notSent" in moods), JSON.stringify(moods));
+  assert.match((await levels.listAt("tidal", mood, true)).notSent, /isn't kept/, "the moods kept, the mood's playlists not read");
+  assert.equal(calls.length, 3);
+  const pl = await levels.listAt("tidal", mood);
+  later(10 * 60000);
+  assert.equal(await levels.listAt("tidal", mood, true), pl);
+  assert.equal(calls.length, 4);
+  assert.ok(!("notSent" in await levels.list("tidal", nodeAt("tidal", at), true)), "list(): the kept one too");
+  assert.match((await levels.list("tidal", nodeAt("tidal", [["What's New", 0], ["Albums", 1]]), true)).notSent, /isn't kept/);
+  assert.equal(calls.length, 4);
+});

@@ -10,7 +10,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { ObjectGraph } = require("../../lib/roon-direct/objects");
 const { BinaryReader } = require("../../lib/roon-direct/wire");
-const { SIG, ALLOWED } = require("../../lib/roon-direct/methods");
+const { SIG, ALLOWED, playAlbumArgs, playPlaylistArgs } = require("../../lib/roon-direct/methods");
 const { createPlay, PRIORITY } = require("../../lib/roon-direct/play");
 
 const A = "Sooloos.Broker.Api.";
@@ -78,7 +78,7 @@ function rig(o = {}) {
   let turns = o.held || Promise.resolve();
   const inTurn = (fn) => { const t = turns.then(fn); turns = t.catch(() => {}); return t; };
   const play = createPlay({ link: { session: () => (o.noSession ? null : s) }, inTurn, log: (l) => lines.push(l),
-    off: () => o.off || null, inForce: () => (o.notRead ? null : albums), profile: () => null,
+    off: () => o.off || null, playlistOff: o.noPlaylistOff ? undefined : () => o.playlistOff || null, inForce: () => (o.notRead ? null : albums), profile: () => null,
     zone: (id) => (id === "16aa" ? { zone_id: "16aa", display_name: o.otherName || "TV Speaker" } : null), waitMs: o.waitMs });
   return { play, calls, albums, lines, graph, s };
 }
@@ -190,4 +190,25 @@ test("a track not sendable says why and sends nothing; refused and unanswered as
   assert.ok("notSent" in await refused.play.track(refused.albums[0], { oid: "9", title: "x", session: refused.s }, "16aa", "queue"));
   const silent = rig({ silent: true });
   assert.ok("error" in await silent.play.track(silent.albums[0], { oid: "9", title: "x", session: silent.s }, "16aa", "queue"));
+});
+
+// 2.0.10-t18 (native-remote.md §19.17): a TIDAL or Qobuz album or playlist the server sent, played by the object itself.
+test("a streamed album or playlist: PlayAlbum or PlayPlaylist on the very object, on the connection it was read on", async () => {
+  for (const [what, kind, sig, name, args] of [
+    ["album", "play_next", SIG.playAlbum, 'Add Next: "Blue" on "TV Speaker"', (s) => playAlbumArgs(s.g, 60n, PROFILE, false, 7000n, 3)],
+    ["album", "shuffle", SIG.playAlbum, 'Shuffle: "Blue" on "TV Speaker"', (s) => playAlbumArgs(s.g, 60n, PROFILE, true, 7000n, 0)],
+    ["playlist", "shuffle", SIG.playPlaylist, 'Shuffle: the playlist "Blue" on "TV Speaker"', (s) => playPlaylistArgs(s.g, 60n, PROFILE, true, 7000n, 0)],
+    ["playlist", "queue", SIG.playPlaylist, 'Queue: the playlist "Blue" on "TV Speaker"', (s) => playPlaylistArgs(s.g, 60n, PROFILE, false, 7000n, 4)],
+  ]) {
+    const { play, calls, lines, s } = rig({ off: "The library hasn't been read on this connection." });
+    assert.equal((await play.streamed({ what, oid: 7000n, title: "Blue", session: s }, "16aa", kind)).ok, true, "no library read waited for");
+    assert.deepEqual([calls.length, calls[0].oid, calls[0].sig, calls[0].args.toString("hex")], [1, "50", sig, args(s).toString("hex")]);
+    assert.deepEqual(lines, [name]);
+  }
+  const { play, calls } = rig();
+  assert.match((await play.streamed({ what: "album", oid: 7000n, title: "Blue", session: {} }, "16aa", "play_now")).notSent, /earlier connection/);
+  assert.match((await rig({ playlistOff: "Native mode is off." }).play.streamed({ what: "album", oid: 7000n, title: "Blue", session: {} }, "16aa", "play_now")).notSent, /off/);
+  assert.match((await play.streamed({ what: "album", oid: 7000n, title: "Blue", session: {} }, "16aa", "radio")).notSent, /isn't a way to play/);
+  assert.match((await rig({ noPlaylistOff: true }).play.streamed({ what: "album", oid: 7000n, title: "Blue", session: {} }, "16aa", "play_now")).notSent, /can't be checked/);
+  assert.equal(calls.length, 0);
 });

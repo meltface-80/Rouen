@@ -227,3 +227,49 @@ test("2.0.10-t14 (§19.13): an album's page from the server says whether the lib
   native.level = async () => ({ title: "New", count: 0, offset: 0, items: [], page: null });
   assert.equal((await s.level({ service: "tidal", path: "[]" })).page, null, "a level: no page made up");
 });
+
+test("2.0.10-t18 (§19.17): a play sent by the server first; not sent, the official browse's; sent and not answered, an error never played again", async () => {
+  const asked = [], lines = [];
+  let answer = { ok: true, invoked: 'Queue: "Selected Ambient Works 85-92" on "TV"' };
+  const native = { level: async () => ({ notSent: "Native mode is off." }),
+    play: async (...a) => { asked.push(["play", ...a]); if (answer instanceof Error) throw answer; return answer; },
+    playTrack: async (...a) => { asked.push(["track", ...a]); if (answer instanceof Error) throw answer; return answer; } };
+  const unpaired = rig({ native: () => native, log: (l) => lines.push(l), paired: false });
+  assert.deepEqual(await unpaired.s.play({ service: "tidal", path: SAW, kind: "queue", zone_or_output_id: "z1" }), { invoked: answer.invoked }, "the server's, even unpaired");
+  assert.deepEqual(await unpaired.s.playTrack({ service: "qobuz", path: SAW, pos: 1, title: "1. Opening", kind: "play_now", zone_or_output_id: "z1" }),
+    { invoked: answer.invoked, track: "1. Opening" });
+  assert.deepEqual(asked, [["play", "tidal", SAW, "queue", "z1"], ["track", "qobuz", SAW, 1, "1. Opening", "play_now", "z1"]]);
+  assert.deepEqual(unpaired.f.done, [], "the official browse asked as well");
+  const { f, s } = rig({ native: () => native, log: (l) => lines.push(l) });
+  // The usual reasons are not a line each (the review); a page moved, a failure, are.
+  for (const [a, logged] of [[{ notSent: "\"Blue\" has moved on the list." }, 2], [new Error("boom"), 2],
+    [{ notSent: "An album's \"radio\" is the official browse's." }, 0], [{ notSent: "That list isn't kept: the official way plays it." }, 0],
+    [{ notSent: "Native mode is off." }, 0], [{ notSent: "Rouen can't send plays to your server." }, 0], [{ notSent: "Only TIDAL's and Qobuz's own pages." }, 0],
+    [{ notSent: "Not an album's or a playlist's page: the official way plays it." }, 0], [{ notSent: "Rouen isn't connected to your server." }, 0]]) {
+    answer = a;
+    lines.length = 0;
+    assert.deepEqual(await s.play({ service: "tidal", path: SAW, kind: "queue", zone_or_output_id: "z1" }), { invoked: "Queue" });
+    assert.deepEqual(await s.playTrack({ service: "tidal", path: SAW, pos: 1, title: "1. Opening", kind: "play_now", zone_or_output_id: "z1" }),
+      { invoked: "Play Now", track: "1. Opening" });
+    assert.equal(lines.length, logged, JSON.stringify([a, lines]));
+    if (logged) assert.match(lines[0], /^\[streaming\] play from the official browse: (".+" has moved|boom)/);
+  }
+  assert.equal(f.done.length, 18);
+  f.done.splice(4);
+  answer = { error: "Your server didn't answer the play." };
+  await assert.rejects(s.play({ service: "tidal", path: SAW, kind: "queue", zone_or_output_id: "z1" }), (e) => e.status === 502 && /didn't answer/.test(e.message));
+  await assert.rejects(s.playTrack({ service: "tidal", path: SAW, pos: 1, title: "1. Opening", kind: "queue", zone_or_output_id: "z1" }), (e) => e.status === 502);
+  assert.equal(f.done.length, 4, "a play sent and not answered was played again the official way");
+  asked.length = 0;
+  answer = { ok: true, invoked: "x" };
+  await s.playTrack({ service: "tidal", path: [], pos: 0, title: "Search TIDAL", kind: "play_now", zone_or_output_id: "z1" }).catch(() => null);
+  await s.play({ service: "search", q: "homogenic", path: [["Albums", 0], ["Homogenic", 0]], kind: "play_now", zone_or_output_id: "z1" }).catch(() => null);
+  await s.playTrack({ service: "search", q: "homogenic", path: [["Albums", 0], ["Homogenic", 0]], pos: 1, title: "Hunter", kind: "play_now", zone_or_output_id: "z1" }).catch(() => null);
+  assert.deepEqual(asked, [], "a search, or a track at the root, sent by the server");
+  lines.length = 0;
+  const levelsOnly = rig({ native: () => ({ level: native.level }), log: (l) => lines.push(l) });
+  assert.deepEqual(await levelsOnly.s.play({ service: "tidal", path: SAW, kind: "queue", zone_or_output_id: "z1" }), { invoked: "Queue" });
+  assert.deepEqual(lines, [], "no plays to send is not a play refused");
+  const none = rig({ native: () => null });
+  assert.deepEqual(await none.s.play({ service: "tidal", path: SAW, kind: "queue", zone_or_output_id: "z1" }), { invoked: "Queue" }, "no connection: the official browse");
+});

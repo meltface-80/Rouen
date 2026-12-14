@@ -61,7 +61,7 @@ function rig(o = {}) {
   const levels = createStreamingLevels({ link, inTurn, off, log: (l) => lines.push(l), answerMs: 150 });
   // The list of artists read (o.swap: the connection a new one after it), then its albums.
   const listed = { list: levels.list, kindOf: levels.kindOf,
-    listAt: async (/** @type {any} */ sv, /** @type {any} */ p) => { const r = await levels.listAt(sv, p); swapped = !!o.swap; return r; } };
+    listAt: async (/** @type {any} */ sv, /** @type {any} */ p, /** @type {any} */ only) => { const r = await levels.listAt(sv, p, only); swapped = !!o.swap; return r; } };
   const artist = createStreamingArtist({ levels: listed, log: (l) => lines.push(l) });
   const album = createStreamingAlbum({ levels, artist, link, inTurn, off, log: (l) => lines.push(l), answerMs: 150 });
   return { album, artist, levels, calls, lines, g };
@@ -152,4 +152,19 @@ test("a PerformerId as the graph has it: a long, a whole number; 0 or none: null
   put(g, 5, "PerformerLite", { [k("PerformerLite", "PerformerId")]: 0n });
   put(g, 6, "PerformerLite", { [k("PerformerLite", "PerformerId")]: 0 });
   assert.deepEqual([1, 2, 3, 4, 5, 6].map((o) => performerOf(g, ref(o))).concat(performerOf(g, null)), [7n, 8n, null, undefined, null, null, null]);
+});
+
+test("2.0.10-t18 (§19.17): a play's album of an artist's page: the artists and the artist's albums kept, nothing read", async () => {
+  const { album, calls } = rig();
+  const at = [...FAV, ["Nick Drake", 0], ["Pink Moon", 1]];
+  assert.match((await album.held("tidal", at, true)).notSent, /isn't kept/);
+  assert.equal(calls.length, 0, "the artists read for a play");
+  await album.level("tidal", FAV, 0, 60);
+  assert.match((await album.held("tidal", at, true)).notSent, /isn't kept/);
+  assert.equal(calls.length, 1, "the artist's albums read for a play");
+  await album.level("tidal", at, 0, 60);
+  assert.equal(calls.length, 3);
+  assert.equal((await album.held("tidal", at, true)).album, 7000n);
+  assert.match((await album.held("tidal", [...FAV, ["Nick Drake", 0], ["Pink Moon", 2]], true)).notSent, /has moved/);
+  assert.equal(calls.length, 3);
 });
