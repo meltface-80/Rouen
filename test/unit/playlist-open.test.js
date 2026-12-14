@@ -131,3 +131,13 @@ test("the review: a title met early in a partial read never stands for the row t
   assert.equal(r.track, "Intro");
   assert.deepEqual(invoked, ["menu:t1299", "act"], "the row at its own place, not t0");
 });
+
+test("the playlist list (moved in from index.js, 2.0.10-t11): each row's place is its offset, headers skipped and counted", async () => {
+  const ctx = new Map([["stale", 9]]);
+  const rows = [{ title: "Yours", hint: "header" }, { title: "Sunday", subtitle: "12 tracks", image_key: "k1" }, { title: "Road trip" }];
+  const { open } = rig(0, { deps: { loadLevel: async (sk, h, max) => { assert.deepEqual([sk, h, max], ["sk", "playlists", 5000]); return { items: rows, total: 3 }; },
+    browseOffsetCtx: (c) => { assert.equal(c, "playlists:root"); return ctx; } } });
+  assert.deepEqual(await open.listPlaylists(), { total: 3, playlists: [
+    { offset: 1, title: "Sunday", subtitle: "12 tracks", image_key: "k1" }, { offset: 2, title: "Road trip", subtitle: "", image_key: null }] });
+  assert.deepEqual([...ctx], [["sunday", 1], ["road trip", 2]], "the title search's hints made afresh");
+});

@@ -84,6 +84,7 @@ const { createNativePlaylists, mountNativePlaylists } = require("./lib/playlists
 const { mountListenLater } = require("./lib/routes/listen-later");
 const { mountPlay } = require("./lib/routes/play");
 const { createAlbumPlay } = require("./lib/album-play");
+const { createPlaylistPlay } = require("./lib/playlist-play");
 const { createNativeAlbumPage } = require("./lib/album-page");
 const { mountAlbum } = require("./lib/routes/album");
 const { mountQobuzLink } = require("./lib/routes/qobuz-link");
@@ -1388,37 +1389,12 @@ function playlistKeyOf(title) {
   return String(title || "").trim().toLowerCase();
 }
 
-// Every playlist, with the offset each one sits at. Also refreshes the offset
-// cache so a later open can jump straight to its position.
-async function listPlaylists() {
-  return withBrowseSession(async (sessionKey) => {
-    await browse({ hierarchy: "playlists", pop_all: true, multi_session_key: sessionKey });
-    const { items, total } = await loadLevel(sessionKey, "playlists", PLAYLIST_MAX);
-    const ctx = browseOffsetCtx(PLAYLIST_CTX);
-    ctx.clear();
-    const out = [];
-    // The raw index IS the offset (loadLevel pages from 0), so headers are
-    // skipped for display without shifting anyone else's position.
-    items.forEach((it, i) => {
-      if (it.hint === "header") return;
-      const key = playlistKeyOf(it.title);
-      if (key) ctx.set(key, i);
-      out.push({
-        offset:    i,
-        title:     it.title || "",
-        subtitle:  it.subtitle || "",
-        image_key: it.image_key || null
-      });
-    });
-    console.log(`[playlists] listed ${out.length} playlist(s)`);
-    return { playlists: out, total };
-  });
-}
-
 // One playlist's rows, and it or one of its tracks played (lib/provider/public/playlist-open.js, moved out in
 // 2.0.4-t1, where its rows are now read a page at a time past 1,000).
-const { loadPlaylistSession, invokePlaylistAction, invokePlaylistTrackAction } = createPlaylistOpen({
-  browse, load, withBrowseSession, findItemByTitle, playlistKeyOf, PLAYLIST_MAX, PLAYLIST_CTX,
+// The playlist list moved in beside them in 2.0.10-t11; a whole playlist played by the server's own PlayPlaylist first
+// (lib/playlist-play.js, native-remote.md §19.10).
+const { listPlaylists, loadPlaylistSession, invokePlaylistAction, invokePlaylistTrackAction } = createPlaylistOpen({
+  browse, load, withBrowseSession, findItemByTitle, playlistKeyOf, PLAYLIST_MAX, PLAYLIST_CTX, loadLevel, browseOffsetCtx,
   isTrackItem, stripTrackNumber, normalize, roonBrowseError, noActionError, drillActionMenu, matchAction });
 
 // ---------------------------------------------------------------------------
@@ -9163,8 +9139,9 @@ app.get("/api/playlists", async (req, res) => {
 });
 
 // One Roon playlist's tracks and its play actions (lib/routes/roon-playlist.js, moved out in v2.0.3-t4).
+const playlistPlay = createPlaylistPlay({ official: invokePlaylistAction, play: () => roonDirect.play, log: (l) => console.log(l) });
 mountRoonPlaylist(app, { core: () => core, withBrowseSession, loadPlaylistSession, isTrackItem, stripTrackNumber, trackNumberOf,
-  PLAYLIST_ITEMS, invokePlaylistAction, invokePlaylistTrackAction, playlistArtists: { read: (t) => roonDirect.playlistArtists.read(t) },
+  PLAYLIST_ITEMS, invokePlaylistAction: playlistPlay.invoke, invokePlaylistTrackAction, playlistArtists: { read: (t) => roonDirect.playlistArtists.read(t) },
   albumArtists: createAlbumArtists(() => albumIndex.albums, () => albumIndex.builtAt) });   // a row's album artist, by its cover (2.0.5-t1)
 
 // A library album's page, from the server's own album first (lib/routes/album.js, moved out in 2.0.10-t5).

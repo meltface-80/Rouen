@@ -6,6 +6,18 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.10-t11] — 2026-12-14
+
+### Changed
+
+- **A Roon playlist is played by your server itself** (native-remote.md §19.10). A whole playlist's Play Now,
+  Shuffle, Add Next and Queue go through the server's own `PlayPlaylist`, as Roon's own playlist menu sends them,
+  where until now an ordinary playlist was played through the official browse (smart playlists already were). The
+  playlist is the one of that name your server lists for the household's profile; when there are two of a name, or
+  the server's way can't send or is refused, the official browse plays it, as before. Add Next and Queue send their
+  priority to `PlayPlaylist` for the first time: believed when the owner sees them land where they should.
+- The playlist list's walk moved out of `index.js` beside the rest of the official playlist code.
+
 ## [2.0.10-t10] — 2026-12-14
 
 ### Changed
