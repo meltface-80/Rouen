@@ -3288,3 +3288,47 @@ and artists', genres' and search's hidden albums (§19.3 step 6, when they are r
 **Proof.** `IncludeHidden` has never been sent by Rouen. It is believed when the owner's library counts about 21,800
 albums, the Focus's counts are Roon's with "Show hidden" on, and a duplicate's tile opens its own page and plays its
 own copy.
+
+### 19.7 The queue (§19.3 step 5, 2.0.10-t8)
+
+The Queue tab's list (`/api/queue`), its play from here (`/api/play-from-here`), and the next tracks the waveform and
+the zone dump peek at (`peekQueueRaw`), from the server's own queue. The official API's queue is the server's
+`TransportService_3` (the decompiled `Roon.Broker.RoonApi`, 2026-12-14): `subscribe_queue` asks the zone's
+`Queue::ItemsQuery`, skips to `CurrentItemIndex` (all of it when there is none) and takes `max_item_count`, each item
+made by `MakeQueueItem`; `play_from_here` is `Queue::PlayFromHere(long)` with the `queue_item_id`. Rouen does the same
+on its own connection:
+
+- **The read** is `Queue::GetItems` (proven, §16.5; in use by the Queue tab's edits since 2.0.9-t16,
+  `queue-select.md` §1), not `ItemsQuery`: a `Query<TransportItem>` is a live, persistent object whose element reads are
+  in a part of the server not in the decompiled source (`RemoteQueryAdapter`), so its form is not known; `GetItems`
+  answers the same items in the same order. It is asked only of a queue the server says holds at most 1,000 items with
+  its history (`queue-place.js`, §16.5: 8,000 took longer than the connection waits); a longer queue is read the
+  official way until `ItemsQuery` is proven (before §19.3 step 7, which needs it).
+- **Where it starts:** the one playing, as the queue's edits find it (`currentIn`: the zone's `NowPlaying` in the read,
+  else `CurrentItemIndex`, else `Count` less `TrackCountRemaining`); none of them, nothing to come: an empty list, as
+  `Skip(CurrentItemIndex ?? Count)` is. Then up to the count asked (100 for the tab, as before; 2 or 3 for a peek).
+- **Each item** is `MakeQueueItem`'s: `queue_item_id` its `TransportItemId` (proven the same as the official id,
+  `queue-select.md` §2.3); `length` the sum of its tracks' `LengthSeconds`; `image_key` its first track's album's
+  `Image`; its title the first track's `Title`, or, when the item holds more than one track (a work), that track's
+  `Performance.Work.Title`; its artists the first track's credits of type MainPerformer, Conductor and Ensemble, and
+  Composer when the album's genres name Jazz, Classical or "vocal", each name once, joined " / "; its album the first
+  track's album's `Title`; `one_line`, `two_line` and `three_line` as the server writes them, each line ellipsized
+  past 256 characters. The tab's row is unchanged: `three_line`'s first two lines, the image and the length.
+- **Waited for:** the items' objects come in their own pushes, a moment after `GetItems` answers. The items to be shown
+  are waited for together (3 s, outside the connection's turn); one still not whole after that (a track, album,
+  credit's performer or work named and never pushed) sends the whole read the official way, logged with why.
+- **Play from here** is `Queue::PlayFromHere(long)` (method 174, never sent by Rouen: the proxy's form, the
+  `queue_item_id` written as a long) on the zone's `Queue`, as the official API itself calls it. The server sends no
+  answer, for either way; Rouen answers once it is sent, and the tab reads the zone and the queue again as before.
+- **The official way back**, logged with why, for each read and each play from here: native mode off or not ready, no
+  zone or queue of that id on the connection, a queue over 1,000 items or of no known size, `GetItems` refused or
+  unanswered, an item not whole in time, the call not sendable. The answer keeps the official one's shape (`items` and
+  `history` for the tab; the official items for a peek).
+
+**Not in this step:** `Queue::RemoveAll` (Rouen has no "clear queue"), the queue's live pushes (the tab reads again when
+the zone moves, as before) and `ItemsQuery` for a long queue.
+
+**Proof.** `GetItems` and the items' `TransportItemId`s and titles are proven (§16.5, `queue-select.md` §2.3); that the
+same pushes bring each track's album, image, credits and length is what the zone feed already reads of the item playing
+(§18.3), believed when the owner's Queue tab shows its rows as before, artists and covers and lengths. `PlayFromHere`
+has never been sent by Rouen: believed when a tap on Play from here plays from that track.

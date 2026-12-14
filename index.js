@@ -32,6 +32,7 @@ const { createDiscogs, sanitizeDiscogsSearchTerm } = require("./lib/discogs");
 const { createLabelScan, createRoonLabelLayer, createLabelResolver, createRoonWait, startLabelsRescan, createLabelMisses,
   createLabelLookups, ITUNES_BLOCKED } = require("./lib/labels");
 const { createWaveforms } = require("./lib/wave");
+const { createQueuePeek } = require("./lib/queue-peek");
 const { createServices } = require("./lib/services");
 const { createReleaseLookup } = require("./lib/release-lookup");
 const { createRoonReleases } = require("./lib/roon-releases");
@@ -10946,6 +10947,9 @@ function wfParseFile(file, opts) {
 // Qobuz and TIDAL paths, and their routes, mounted below where they always were. A value this file may replace is
 // handed in as a getter (and, where those routes set it, a setter). The token minted under the signing app_id is
 // the Qobuz session's (lib/services/qobuz-session.js), read and written through its own getter and setters.
+// The next items in a zone's queue, for the waveform and the zone dump (lib/queue-peek.js, moved out in 2.0.10-t8):
+// through your server first (native-remote.md §19.7), the official API's otherwise.
+const { peekQueueRaw } = createQueuePeek({ core: () => core, native: () => roonDirect.queueRead });
 const waveforms = createWaveforms({
   DEBUG, MUSIC_DIR, persisted: _persisted, WFD, qobuz, tidal, QOA,
   labelsDb: () => labelsDb,
@@ -11097,40 +11101,6 @@ async function wfResolveFile(albumKey, trackTitle) {
     if (near.length === 1) hit = near[0];
   }
   return hit ? hit.file : null;
-}
-
-/*
- * The next item in a zone's queue.
- *
- * RoonApiTransport has no one-shot get_queue, so this is the same
- * subscribe / read the first payload / unsubscribe dance /api/queue does. Two
- * items is all it asks for, and it runs once per track change — cheap next to
- * the ~8 browse round trips a single track resolution costs elsewhere.
- *
- * Resolves null for anything at all rather than rejecting: this is a
- * best-effort warm-up, and a queue it cannot read simply means the next track
- * is decoded on demand like the current one was.
- */
-function peekQueueRaw(zoneId, count) {
-  return new Promise((resolve) => {
-    if (!core || !zoneId) return resolve([]);
-    let done = false, sub = null;
-    const finish = (v) => {
-      if (done) return;
-      done = true;
-      clearTimeout(timer);
-      if (sub) { try { sub.unsubscribe(() => {}); } catch (e) { /* already gone */ } }
-      resolve(v);
-    };
-    const timer = setTimeout(() => finish([]), 5000);
-    if (timer.unref) timer.unref();
-    try {
-      sub = core.services.RoonApiTransport.subscribe_queue(zoneId, count, (response, msg) => {
-        if (response !== "Subscribed") return;
-        finish((msg && msg.items) || []);
-      });
-    } catch (e) { finish([]); }
-  });
 }
 
 // Qobuz sign-in (lib/routes/qobuz-oauth.js, moved out in v1.9.72-t54, unchanged).
@@ -12183,9 +12153,9 @@ mountPlay(app, { core: () => core, parseFilter, playAlbumByOffset, invokeTrackAc
 // playing is a 404 there, not a 500).
 mountNowPlayingAlbum(app, { core: () => core, zones: () => zones, withBrowseSession, browse, load, normalize, creditHasArtist, debug: DEBUG });
 
-// GET /api/queue (lib/routes/queue.js, moved out in 2.0.6-t2): a zone's queue, and what it already played (capped at
-// 50: lib/queue-history.js).
-mountQueue(app, { core: () => core, history: (zoneId) => recentHistory(zoneHistory.get(zoneId), 50) });
+// GET /api/queue (lib/routes/queue.js, moved out in 2.0.6-t2): a zone's queue, through your server first (§19.7), and
+// what it already played (capped at 50: lib/queue-history.js).
+mountQueue(app, { core: () => core, native: () => roonDirect.queueRead, history: (zoneId) => recentHistory(zoneHistory.get(zoneId), 50) });
 
 
 // Playing, seeking and volume (lib/routes/transport.js, moved out in v1.9.65): through your server itself with native
@@ -12388,8 +12358,8 @@ app.post("/api/queue/play-history-next", async (req, res) => {
 // Several played tracks at once (lib/routes/queue-history-multi.js, moved out unchanged in 2.0.9-t1).
 mountHistoryMulti(app, { core: () => core, resolvePlayedTrack, invokeTrackAction });
 
-// Play from a queue item onwards (lib/routes/play-from-here.js, moved out unchanged in 2.0.9-t2).
-mountPlayFromHere(app, { core: () => core });
+// Play from a queue item onwards (lib/routes/play-from-here.js, moved out in 2.0.9-t2): through your server first (§19.7).
+mountPlayFromHere(app, { core: () => core, native: () => roonDirect.queueRead });
 
 
 // ---------------------------------------------------------------------------

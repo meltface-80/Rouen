@@ -6,6 +6,16 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.10-t8] — 2026-12-14
+
+### Changed
+
+- **The queue comes from your Roon server itself**, not the extension API: the Queue tab's list, the next tracks
+  the waveform gets ready, and Play from here (`Queue::GetItems`, `Queue::PlayFromHere`). Each track is written as
+  Roon writes it for the official API (a classical work by its work's title, its conductor, ensemble and composer
+  named). A queue of more than 1,000 tracks with its history is still read through the extension API, as is anything
+  your server's connection can't answer; that fallback goes in a later step.
+
 ## [2.0.10-t6] — 2026-12-14
 
 ### Changed
