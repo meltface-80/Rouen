@@ -7713,11 +7713,11 @@ mountDatesDebug(app, {
 
 // Read-only diagnostics of the public browse API (/api/debug/labels, /filter,
 // /browse-probe): lib/debug-browse-routes.js since v1.9.11.
-// TIDAL and Qobuz as Roon shows them (N2c-1, v1.9.39, native-remote.md §10.3): the official API's
-// browse, so there with native mode or without it.
+// TIDAL and Qobuz as Roon shows them (N2c-1, v1.9.39, native-remote.md §10.3): their menus and lists from the
+// server first (§19.12, 2.0.10-t13), the rest the official API's browse, so there with native mode or without it.
 mountStreaming(app, createStreaming({ browse, load, withBrowseSession, drillActionMenu, matchAction,
   libraryRecord: libraryRecordOf,
-  defaultZone: () => Object.keys(zones)[0] || null, hasCore: () => !!core }));
+  defaultZone: () => Object.keys(zones)[0] || null, hasCore: () => !!core, native: () => roonDirect.streamingLevels, log: (l) => console.log(l) }));
 mountBrowseDebug(app, {
   hasCore: () => !!core,
   withBrowseSession, browse, load, loadLevel, findItemByTitle, navigateToAlbumList, parseFilter,
