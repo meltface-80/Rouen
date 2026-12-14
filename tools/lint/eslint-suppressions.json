@@ -4,13 +4,13 @@
       "count": 5
     },
     "no-promise-executor-return": {
-      "count": 8
+      "count": 7
     },
     "no-unused-vars": {
       "count": 1
     },
     "no-use-before-define": {
-      "count": 44
+      "count": 43
     }
   },
   "lib/discovery.js": {
