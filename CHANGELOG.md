@@ -6,6 +6,18 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.10-t9] — 2026-12-14
+
+### Changed
+
+- **Grouping, transfer and device power go through your Roon server itself**, not the extension API: grouping and
+  ungrouping zones, moving the queue to another zone (and the phone's handover), Pause all, Mute all, a device's
+  standby and its power toggle, and the convenience switch, each the call Roon's own extension handler makes. When
+  your server's connection can't take one, it goes through the extension API as before.
+- A device's keyed convenience switch is answered truly: through the extension API Roon answers "source control not
+  found" even when it switched (its handler has no `return` after the switch), which is why Rouen retried without the
+  key. Through your server, the answer is the control's own.
+
 ## [2.0.10-t8] — 2026-12-14
 
 ### Changed

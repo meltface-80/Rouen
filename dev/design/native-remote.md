@@ -3344,3 +3344,63 @@ the zone moves, as before) and `ItemsQuery` for a long queue.
 same pushes bring each track's album, image, credits and length is what the zone feed already reads of the item playing
 (§18.3), believed when the owner's Queue tab shows its rows as before, artists and covers and lengths. `PlayFromHere`
 has never been sent by Rouen: believed when a tap on Play from here plays from that track.
+
+### 19.8 Devices (§19.3 step 5, §18.1 step 6, 2.0.10-t9)
+
+Grouping and ungrouping (`/api/group-outputs`, `/api/ungroup-outputs`), transfer (`/api/transfer-zone`, and the
+phone's handover, `queue-transfer.md` §2), pause all and mute all (`/api/pause-all`, `/api/mute-all`), a device's
+standby and its toggle (`/api/output/standby`) and the convenience switch (`/api/output/convenience-switch`, moved out
+of `index.js` beside standby), through the server itself (`lib/roon-direct/devices.js`), with the official API the
+way back (`lib/routes/devices-first.js`, which has the official transport's shape for these eight calls, so each route
+and its own fallbacks stay as they were). Each is the call the official API's own handler makes
+(`TransportService_3`, the decompiled `Roon.Broker.RoonApi`, read 2026-12-14), each argument as the server's proxy
+writes it (`Roon_Broker_Api_Transport_Proxy`, `_Endpoint_Proxy`, `_SourceControl_Proxy`):
+
+| Official call | The server's own (method id) | Arguments | Told taken by |
+|---|---|---|---|
+| `group_outputs` | `Transport::LinkEndpoints(Zone, IEnumerable<Endpoint>, cb)` (78) | the first output's `Zone`, then the outputs, each by reference in a length-prefixed collection (`refsOf`, proven by `InsertTracks`) | its answer |
+| `ungroup_outputs` | `Transport::UnlinkEndpoints(IEnumerable<Endpoint>, cb)` (79) | the outputs, as above | its answer |
+| `transfer_zone` | `Transport::Transfer(Zone, Zone, cb)` (80) | the two zones by reference | its answer |
+| `pause_all` | `Transport::PauseZones()` (83) | none | each zone that was playing (and could pause) no longer playing, within 3 s |
+| `mute_all` | `Endpoint::SetMute(bool)` (proven, §14.3), on each available output of the Transport's `Endpoints` | the bool | each output with a volume showing `IsMuted` as asked, within 3 s |
+| `standby`, a key | `SourceControl::Standby()` (135) on the control of that `ControlKey` | none | the control's `Status` (or the official feed's) "standby", within 3 s |
+| `standby`, no key | `Endpoint::Standby()` (127), when one of its controls `SupportsStandby` | none | the endpoint's `IsStandby`, or each such control in standby |
+| `toggle_standby` | `SourceControl::ToggleStandby()` (136) | none | the control's status changed (its own, or the official feed's) |
+| `convenience_switch`, a key | `SourceControl::ConvenienceSwitch(cb)` (137) | none | its answer |
+| `convenience_switch`, no key | `Endpoint::ConvenienceSwitch(cb)` (128) | none | its answer |
+
+- **Which object:** an output is the `Endpoint` whose `EndpointId` as hex is its id (as `EndpointToJson` writes it, and
+  as the zone feed already says it, §18.3); of two with that id, the one the Transport's `Endpoints` lists. A zone is
+  §12.3's `zoneFor`. A source control is one of the endpoint's `SourceControls`, each an object of its own, by its
+  `ControlKey`, as the official handler finds it.
+- **Pause all is `PauseZones`**, the server's own one call (`Roon.Broker.Transport.Module`: `Pause()` on each zone, as
+  `req_pause_all` does zone by zone). Mute all has no such call; it is the handler's own loop.
+- **The toggle is the source control's**, not `Endpoint::ToggleStandby` as §18.1 step 6 named it: the official API
+  never sends the endpoint's toggle (its `toggle_standby` needs a key and calls the control's), and Rouen's toggle is
+  always for one control. `Endpoint::ToggleStandby` stays off the allowlist.
+- **Standby is a device's power, not a setting**: §14's "device settings read only" (and §15's one setting at a time)
+  is about a device's configuration; standby is what the official API has always sent from Rouen's power button.
+- **Watched on the server's own objects:** a `Zone`'s and an `Endpoint`'s pushes are whole (§15.4: a member left out
+  is back at its default), so a zone resumed reads Playing and an output unmuted reads `IsMuted` false, as the zone
+  feed already reads them (§18.3). A source control's `Status` is a string the server always writes; its status in the
+  official feed is read beside it.
+- **Not seen in time:** pause all, mute all and standby are safe twice, so the official API is asked as well, unless a
+  newer control for the same thing has been asked for since (mute all then unmute all; a device's standby then its
+  wake): sent again it would undo the newer one, so it is not, as the transport's resend is guarded (§14.3). Pause
+  all's resend is not held back by a zone's own play asked meanwhile (that is the transport's, not this): pausing
+  again within those 3 s is what pause all was asked to do. A toggle is not safe twice, so it is said ("your server
+  took it, but didn't show it") and never sent again. A call answered with a
+  refusal, or anything not sent (native mode off or busy past 0.5 s, no such output, zone or control, a control with
+  no standby, the lists not held whole, a toggle whose status isn't known either way), goes the official way, logged
+  with why. An answered call that never answered is an error, not sent again.
+- **The convenience switch's key:** the official handler's keyed form (`req_convenience_switch`) switches the control
+  and then answers `SourceControlNotFound` whatever happened (its loop has no `return`): what a WiiM showed, and why
+  the route falls back to the keyless form on that answer. Sent natively, the answer is the control's own; the
+  fallback stays for the official way.
+
+**Not in this step:** `UnpauseZones` (Rouen has no "play all"), the endpoint's mute toggle, volume limits, a device's
+name, and anything of a device's configuration.
+
+**Proof.** None of these nine calls has been sent by Rouen before; `SetMute` is proven (§14.3). The forms are the
+proxy's, the objects found as the zone feed finds them. Each is believed when the owner's server does it: a group
+made and split, a queue moved, every zone paused and muted, a device put in standby, toggled and woken from Rouen.
