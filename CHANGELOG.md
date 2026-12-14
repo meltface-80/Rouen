@@ -6,6 +6,15 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.10-t23] — 2026-12-14
+
+### Changed
+
+- **An artist opened from Roon's search on the streaming screen comes from your server itself** (native mode,
+  `dev/design/native-remote.md` §19.22): their albums in your library, in the order Roon's own app shows them, as Roon's
+  own artist page asks for them, and an album opened from there, with its plays. "Play Artist" (Shuffle, Start Radio)
+  stays the official way's.
+
 ## [2.0.10-t22] — 2026-12-14
 
 ### Changed
