@@ -80,6 +80,8 @@ const { createServiceFavourites, mountServiceFavourites } = require("./lib/route
 const { createLibraryAdd, mountLibraryAdd } = require("./lib/library-add");
 const { createNativePlaylists, mountNativePlaylists } = require("./lib/playlists-native");
 const { mountListenLater } = require("./lib/routes/listen-later");
+const { mountPlay } = require("./lib/routes/play");
+const { createAlbumPlay } = require("./lib/album-play");
 const { mountQobuzLink } = require("./lib/routes/qobuz-link");
 const { createPitchfork } = require("./lib/routes/pitchfork");
 const { mountQobuzOAuth } = require("./lib/routes/qobuz-oauth");
@@ -5048,6 +5050,10 @@ const albumIndex = {
   progress: 0,      // 0..1 while building
   building: null    // Promise while a build is in flight
 };
+
+// A library album played by the server's own PlayAlbum first, else the official way (lib/album-play.js, 2.0.10-t4).
+const { playAlbumByOffset, oneByOne } = createAlbumPlay({ official: openAlbumByOffset, play: () => roonDirect.play,
+  albums: () => albumIndex.albums, matches: albumIdentityMatches, log: (line) => console.log(line) });
 
 // The albums whose tags gave no catalogue number and that Discogs has not been asked about
 // (v1.9.67-t2, the label scan's pass 4). Declared here, after albumIndex, as the lint rule asks.
@@ -11614,7 +11620,7 @@ async function radioTopUp(zoneId, mode) {
     // "play" REPLACES the queue, so it is the one automatic action in this
     // extension that can destroy something the user set up.
     console.log("[radio] " + mode + " -> " + zoneId + " : " + JSON.stringify(pick.title || ""));
-    await openAlbumByOffset(pick.offset, zoneId, mode === "play" ? "play_now" : "queue", null,
+    await playAlbumByOffset(pick.offset, zoneId, mode === "play" ? "play_now" : "queue", null,
                             { title: pick.title || "", subtitle: pick.subtitle || "" });
     // Not again from the radio for six months (v1.9.3). Noted once it is
     // with Roon, so an add that failed does not use the album up.
@@ -12190,170 +12196,8 @@ app.get("/api/debug/label-scan", async (req, res) => {
   }
 });
 
-// Play an album: body { offset, zone_or_output_id, kind }
-app.post("/api/play", async (req, res) => {
-  if (!core) return res.status(503).json({ error: "Not paired with Roon Core yet" });
-  const { offset, zone_or_output_id, kind, title, subtitle } = req.body || {};
-  const filter = parseFilter(req.body || {});
-  if (!Number.isFinite(offset)) return res.status(400).json({ error: "offset required" });
-  if (!zone_or_output_id)       return res.status(400).json({ error: "zone_or_output_id required" });
-  if (!kind)                    return res.status(400).json({ error: "kind required" });
-  // Identity check: never play whatever happens to sit at a stale offset.
-  const expect = title ? { title: String(title), subtitle: String(subtitle || "") } : null;
-  try {
-    const r = await openAlbumByOffset(offset, zone_or_output_id, kind, filter, expect);
-    res.json({ ok: true, action: r.invoked, offset: r.offset });
-  } catch (e) {
-    res.status(e.stale ? 409 : 500).json({ error: e.message });
-  }
-});
-
-// Play or queue a single track of an album.
-// body { offset, track (index into /api/album's tracks), title, zone_or_output_id, kind }
-// album_title / album_subtitle are OPTIONAL and carry the album's own identity,
-// which lets a drifted offset be relocated instead of playing whatever record
-// now sits at that position. Callers that have it should send it.
-app.post("/api/play-track", async (req, res) => {
-  if (!core) return res.status(503).json({ error: "Not paired with Roon Core yet" });
-  const { offset, track, title, zone_or_output_id, kind,
-          album_title, album_subtitle } = req.body || {};
-  const filter = parseFilter(req.body || {});
-  if (!Number.isFinite(offset)) return res.status(400).json({ error: "offset required" });
-  if (!Number.isInteger(track) || track < 0) return res.status(400).json({ error: "track index required" });
-  if (!zone_or_output_id)       return res.status(400).json({ error: "zone_or_output_id required" });
-  if (kind !== "play_now" && kind !== "queue" && kind !== "play_next") {
-    return res.status(400).json({ error: "kind must be play_now, queue or play_next" });
-  }
-  try {
-    const expect = album_title
-      ? { title: String(album_title), subtitle: String(album_subtitle || "") }
-      : null;
-    const r = await invokeTrackAction(offset, track, title || "", zone_or_output_id,
-                                      kind, filter, expect);
-    res.json({ ok: true, action: r.invoked, track: r.track });
-  } catch (e) {
-    // stale = the modal's track list no longer matches the library
-    res.status(e.stale ? 409 : 500).json({ error: e.message });
-  }
-});
-
-// Play multiple albums: first uses `kind`, subsequent albums are always queued —
-// except play_next, where every album is Add Next, sent last first (below).
-// body { offsets: [N, ...], zone_or_output_id, kind }
-// One play-multi at a time per zone. A 400-album run takes minutes, and the
-// client's fetch has no way to cancel the server side of it — backgrounding
-// the PWA drops the fetch, the button re-enables, and a second tap starts a
-// run whose FIRST album is play_now, wiping the queue the first run is still
-// filling. The two then interleave and the queue order is garbage.
-const playMultiZones = new Set();
-
-app.post("/api/play-multi", async (req, res) => {
-  if (!core) return res.status(503).json({ error: "Not paired with Roon Core yet" });
-  const { offsets, items, zone_or_output_id, kind } = req.body || {};
-  const filter = parseFilter(req.body || {});
-  // Prefer `items` ({offset,title,subtitle} each) so the stale-offset defense
-  // covers multi-select too; bare `offsets` kept for backward compatibility.
-  // The list each offset indexes travels with it (v1.9.2): an item may name
-  // its own, because one selection can hold the whole-library albums of the
-  // artist page or a label while a genre filter is on. An item that names none
-  // takes the request's — what every page before v1.9.2 sent.
-  const ownList = (it) => Object.prototype.hasOwnProperty.call(it, "filter_type");
-  const list = Array.isArray(items) && items.length
-    ? items.map(it => ({
-        offset: it.offset,
-        expect: it.title ? { title: String(it.title), subtitle: String(it.subtitle || "") } : null,
-        filter: ownList(it) ? parseFilter({ filter_type: String(it.filter_type || ""),
-                                            filter_value: String(it.filter_value || ""),
-                                            filter_parent: String(it.filter_parent || "") })
-                            : filter,
-      }))
-    : (Array.isArray(offsets) ? offsets.map(off => ({ offset: off, expect: null, filter })) : []);
-  if (!list.length)       return res.status(400).json({ error: "offsets required" });
-  if (!zone_or_output_id) return res.status(400).json({ error: "zone_or_output_id required" });
-  if (!kind)              return res.status(400).json({ error: "kind required" });
-  if (playMultiZones.has(zone_or_output_id)) {
-    return res.status(409).json({
-      error: "Still filling this zone's queue — let that finish before starting another"
-    });
-  }
-  playMultiZones.add(zone_or_output_id);
-  try {
-    // PLAY NEXT (v1.8.80, Mandarin v0.6.22): EVERY album goes in straight after
-    // the track playing, in the order picked, with the old queue following on.
-    // Queueing the rest behind the first would put them at the END of the
-    // queue, after everything already waiting. Each Add Next lands in front
-    // of the one before it, so they are sent last album first
-    // (sendOrderFor — the one place that order is decided), and one at a time:
-    // a parallel batch would land in whatever order the Core finished them.
-    if (kind === "play_next") {
-      let failed = 0, firstError = null, firstStale = false;
-      for (const it of sendOrderFor("play_next", list)) {
-        try {
-          await openAlbumByOffset(it.offset, zone_or_output_id, "play_next", it.filter, it.expect);
-        } catch (e) {
-          // One refusal does not abandon the rest — the same rule as the
-          // queue path's allSettled below.
-          if (!firstError) { firstError = e.message; firstStale = !!e.stale; }
-          failed++;
-        }
-      }
-      if (failed === list.length) {
-        return res.status(firstStale ? 409 : 500).json({ error: firstError });
-      }
-      return res.json({
-        ok: true,
-        queued: list.length - failed,
-        failed,
-        total: list.length,
-        first_error: firstError,
-      });
-    }
-    // First album uses the requested kind (play_now / queue).
-    // Remaining albums are always "queue", in batches of 4 — each open is
-    // ~7 browse round-trips on its own session, and an uncapped Promise.all
-    // over a large selection burst dozens of parallel navigations onto the
-    // single multiplexed Roon websocket (and that many simultaneous sessions
-    // onto the Core). allSettled so one failed album doesn't abandon the
-    // rest of the selection — every album is attempted, then failures are
-    // reported together.
-    await openAlbumByOffset(list[0].offset, zone_or_output_id, kind, list[0].filter, list[0].expect);
-    const MULTI_QUEUE_BATCH = 4;
-    const rest = list.slice(1);
-    let failed = 0, firstError = null;
-    for (let i = 0; i < rest.length; i += MULTI_QUEUE_BATCH) {
-      const results = await Promise.allSettled(
-        rest.slice(i, i + MULTI_QUEUE_BATCH)
-            .map(it => openAlbumByOffset(it.offset, zone_or_output_id, "queue", it.filter, it.expect))
-      );
-      for (const r of results) {
-        if (r.status === "rejected") {
-          failed++;
-          if (!firstError) firstError = (r.reason && r.reason.message) || String(r.reason);
-        }
-      }
-    }
-    // A partial result is a SUCCESS, not a failure: the first album is already
-    // playing and every album that queued is in the queue. Answering 500 threw
-    // all of that away — the caller returned early on !ok and could no longer
-    // tell the user how much of the playlist made it, or that the request had
-    // been truncated at the album cap in the first place. Counts travel instead.
-    res.json({
-      ok: true,
-      queued: list.length - failed,
-      failed,
-      total: list.length,
-      first_error: firstError,
-    });
-  } catch (e) {
-    // stale = the FIRST album's offset drifted and couldn't be relocated —
-    // same 409 contract as /api/album and /api/play.
-    res.status(e.stale ? 409 : 500).json({ error: e.message });
-  } finally {
-    // Must release on every path, or one failed run locks the zone out of
-    // multi-album playback until the extension restarts.
-    playMultiZones.delete(zone_or_output_id);
-  }
-});
+// Playing library albums: /api/play, /api/play-track, /api/play-multi (lib/routes/play.js, moved out in 2.0.10-t4).
+mountPlay(app, { core: () => core, parseFilter, playAlbumByOffset, invokeTrackAction, sendOrderFor, oneByOne });
 
 // ---------------------------------------------------------------------------
 // Mini-transport: live now-playing for a zone + playback / volume control
@@ -12610,7 +12454,7 @@ app.post("/api/play-unheard", async (req, res) => {
   try {
     const pick = await pickUnheardAlbum();
     if (!pick) return res.status(503).json({ error: "No albums available" });
-    await openAlbumByOffset(pick.offset, zoneId, "play_now", null,
+    await playAlbumByOffset(pick.offset, zoneId, "play_now", null,
                             { title: pick.title || "", subtitle: pick.subtitle || "" });
     res.json({ ok: true, album: pick.title, artist: pick.subtitle });
   } catch (e) {
@@ -12619,7 +12463,7 @@ app.post("/api/play-unheard", async (req, res) => {
 });
 
 // Apple Shortcuts (lib/routes/shortcuts.js, moved out in v1.9.72-t67, unchanged).
-mountShortcuts(app, { core: () => core, zones: () => zones, pickRandomAlbums, pickUnheardAlbum, openAlbumByOffset });
+mountShortcuts(app, { core: () => core, zones: () => zones, pickRandomAlbums, pickUnheardAlbum, openAlbumByOffset: playAlbumByOffset });
 // Audio Time Machine (dev/design/time-machine.md): its tiles' picks from the albums' stored release dates and the plays.
 mountTimeMachine(app, { core: () => core, albums: () => albumIndex.albums, dateOf: (al) => storedReleaseDate(albumYearKey(al)),
   genresOf: albumGenresBest, listenKey, today: () => aotd.dayKey(),

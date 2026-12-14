@@ -102,7 +102,7 @@ test("index.js wires it in where the radio picks and plays", async (t) => {
   await t.test("an album is noted only after Roon has taken it", () => {
     const at = src.indexOf("async function radioTopUp(");
     const body = src.slice(at, at + 4000);
-    const play = body.indexOf("await openAlbumByOffset(pick.offset");
+    const play = body.indexOf("await playAlbumByOffset(pick.offset");   // lib/album-play.js since 2.0.10-t4
     const note = body.indexOf("radioMemory().note(");
     assert.ok(play > 0 && note > play, "the album is used up before the add is known to have worked");
   });

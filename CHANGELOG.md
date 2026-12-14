@@ -6,6 +6,21 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.10-t4] — 2026-12-14
+
+### Changed
+
+- **Albums play through your server's own play, as Roon's apps do.** Play Now, Add Next, Queue and Shuffle on an album,
+  several albums at once, the random pick, the Shelf's player, the wall display, Random Album Radio, Play something
+  unheard and the shortcuts now send Transport::PlayAlbum over native mode's connection, with Roon's own Next or Queue
+  priority, instead of walking the extension API's browse menus. A duplicate plays as the copy shown, not the one Roon
+  picks. Where it can't be sent (a Genre, Tag or Label list's place, the library read on an earlier connection, no
+  zone) or your server refuses it, the album plays the old way and the log says why. Add Next and Queue are sent this
+  way for the first time: check that Add Next plays next and Queue lands at the end.
+- Several albums at once are queued one at a time while this is in force, so they land in the order chosen.
+- `/api/play`, `/api/play-track` and `/api/play-multi` moved out of `index.js` into `lib/routes/play.js`; their albums
+  play as above.
+
 ## [2.0.10-t3] — 2026-12-14
 
 ### Changed

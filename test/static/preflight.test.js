@@ -349,7 +349,7 @@ test("CSS integrity", async (t) => {
 function requiredFieldsOf(indexSrc, route) {
   const at = indexSrc.indexOf(`app.post("${route}"`);
   if (at < 0) return null;
-  const end = indexSrc.indexOf('\napp.', at + 10);
+  const rel = indexSrc.slice(at + 10).search(/\n[ \t]*app\./), end = rel < 0 ? -1 : at + 10 + rel;   // the next route, or a module's
   const body = indexSrc.slice(at, end < 0 ? indexSrc.length : end);
   // Only names the route actually takes OUT of req.body count — a 400 guard can
   // just as easily test a local derived from them (play-multi guards on `list`,
@@ -399,8 +399,8 @@ test("checklist — POST bodies carry the fields their route requires", async (t
   const app   = read("public/app.js");
 
   // Routes whose 400 guards name concrete body fields.
-  // /api/control moved to lib/routes/transport.js in v1.9.65.
-  const where = { "/api/control": read("lib/routes/transport.js") };
+  // /api/control moved to lib/routes/transport.js in v1.9.65, /api/play-track and /api/play-multi to lib/routes/play.js in 2.0.10-t4.
+  const where = { "/api/control": read("lib/routes/transport.js"), "/api/play-track": read("lib/routes/play.js"), "/api/play-multi": read("lib/routes/play.js") };
   for (const route of ["/api/play-track", "/api/play-multi", "/api/control"]) {
     await t.test(route, () => {
       const need = requiredFieldsOf(where[route] || index, route);

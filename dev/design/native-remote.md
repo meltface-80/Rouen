@@ -3147,3 +3147,47 @@ is, as each area's way back while its native way is first tried.
    (step 8).
 7. **Discovery by SOOD**, then the official API removed: the pairing, `lib/provider/public/`, the zone feed's official
    half and every fallback it guards (§17.3 D).
+
+### 19.4 Playing an album (§19.3 step 2, 2.0.10-t4)
+
+Every way Rouen plays a library album by its place in the library (the album page's Play Now, Add Next, Queue and
+Shuffle; several albums chosen at once; the random pick, the Shelf's player and the wall display; Random Album Radio,
+Play something unheard and the shortcuts: `/api/play`, `/api/play-multi` and the rest that played an album through
+`openAlbumByOffset`, now through `lib/album-play.js`) goes through the server's own `Transport::PlayAlbum`, already on
+the allowlist and proven (§12.3, `album-versions.md` §4):
+
+`PlayAlbum(Zone, the household's profile id, PlayParameters, AlbumLite, favoritesonly false, includehidden true)`
+
+- **PlayParameters** as `Roon_Broker_Api_PlayParameters_Adapter` writes it, each member left out at its default:
+  `Priority` (an enum, the protocol's integer) **Now 0** for Play Now and Shuffle, left out; **Next 3** for Add Next;
+  **Queue 4** for Queue (the values read from `Roon.Broker.Api.dll`'s `PlayPriority`, 2026-12-14: Now 0, Interrupt 1,
+  PlayBefore 2, Next 3, Queue 4). `Shuffle` true for Shuffle alone. Nothing else is sent.
+- **The album** is the server's own: the record at that place in the whole library (no list narrowing it, or a
+  Decade's, whose places are the whole library's; a Genre's, Tag's or Label's place is in the official API's list of
+  it, not the library's) whose server album native mode read, and, when the caller names the album it means, that
+  album. Its object id names it only on the connection it was read on, so it is sent only when the library in force was
+  read on the connection up now (`readsOff` says nothing), and the record's album is one of that read's. A duplicate
+  plays as itself, not as the copy Roon shows (§19.2 point 1 needs this).
+- **The zone** is the server's `Zone` that is the official zone or output asked for (`smart.js zoneFor`, as smart
+  playlists and versions find it).
+- **One call an album, each in a turn of its own, in the order asked**: several albums keep their order and their
+  count of how many went in (Add Next's last-first order is the route's, unchanged). While the server's own albums are
+  the library shown, `/api/play-multi` queues them one at a time, not four at once: one that goes the official way
+  (several browse round-trips) would otherwise land behind the quick ones asked for after it. `PlayAlbums` is not
+  used: one album refused would refuse them all, and each album keeps its own way back.
+- **A play waits at most 4 s for its turn** (a library read holds one for as long as it takes); given up on, it goes
+  the official way, and its turn, when it comes, sends nothing.
+- **The outcome:** answered Success, it is done (`PlayFeedback` comes back inline, a value: nothing to let go). Not
+  sendable (no library read on this connection, no such album, the record not the album named, no zone, no profile,
+  the connection being checked after an unanswered call, native mode off, the call refused before it went out: the
+  connection closed, too many calls waiting) or refused: the
+  official way, as before, the way back until §19.3 step 7, and the log says why. No answer: an error, and not tried
+  the official way, since an Add Next or a Queue sent twice would land twice.
+- **Not in this step:** a track's own Play Now, Add Next and Queue (the album page's track list is the official API's
+  until album pages are native, step 3, so a track is named there by the official list's place); Start Radio
+  (`Transport::PlaySwim`); an album opened from Roon's search (a TIDAL or Qobuz album not in the library). These stay
+  the official API's.
+
+**Proof.** `PlayAlbum` with `Shuffle` is proven on the owner's server (live, audio confirmed, §12.3; a version played
+whole, 2.0.3-t16). `Priority` has never been sent: its form is the adapter's (an enum written as an integer, member 1),
+and the first use is believed only when the owner sees Add Next play next and Queue land at the end.
