@@ -3445,3 +3445,46 @@ the owner's library shows them already; the walls are believed when a genre's al
 owner's server has no tags (`GetAllTagLites`, §16.6), so the tag read is the decompiled server's form only until a
 library with tags shows it.
 
+
+### 19.10 Playing a playlist (§19.3 step 6, §18.1 step 7, 2.0.10-t11)
+
+A whole Roon playlist's Play Now, Shuffle, Add Next and Queue (`/api/playlist/play`) go through the server's own
+`Transport::PlayPlaylist`, already on the allowlist and proven for smart playlists (§12.4), where until now an
+ordinary playlist was played through the official browse. The official browse's playlist menu is
+`Universe.cs PlayPlaylist(Playlist, PlaylistItem)` on the server (the decompiled `Roon.Broker`, 2026-12-14): Play Now,
+Shuffle, Add Next, Queue and Start Radio, each but the last `_api.Transport.PlayPlaylist(zone, profile,
+CreateApiPlayParameters(priority, shuffle, from_playlist_item != null), playlist, from_playlist_item)` with no item.
+Rouen sends the same:
+
+`PlayPlaylist(Zone, the household's profile id, PlayParameters, Playlist, null)`
+
+- **PlayParameters** as §19.4 writes them: Priority Now 0 (left out) for Play Now and Shuffle, Next 3 for Add Next,
+  Queue 4 for Queue; `Shuffle` true for Shuffle alone; no `IsFromHere` (there is no item to start from). At Now this is
+  byte for byte what the smart playlists' proven play sends.
+- **The playlist** is the one of the name the page asked for (the title of Rouen's `(offset, title)` identity) among
+  the playlists the server lists (playlists.js's read, on the connection up now), the household's Roon profile's (one
+  naming another profile is left out, as playlist-artists.js finds one): that name exactly, and exactly one, else the
+  official way. Never one in another case: the name is the official list's row, and a playlist named alike in another
+  case (or one the server lists without its id, which the read leaves out) would be another playlist than the one
+  tapped. The offset stays the official list's hint and is not used.
+- **The zone, the profile, the turn, the 4 s wait and the outcome** are §19.4's (`play.js`), with one difference: a
+  playlist is not an album of the library, so the play waits for no library read; native mode on and connected, and
+  no check after an update pending (stage1.js), is enough. The zone is found before the playlists are read, so a play
+  with no zone waits for nothing. Answered Success, it is done; an answer Rouen can't read is an error, as no answer
+  is. Not sendable (native mode off or not connected, the check after an update, the connection being checked,
+  the playlists not sent within playlists.js's wait, no playlist of that name or two of it, several Roon profiles and
+  none chosen, no zone, the call refused before it went out) or refused: the official way, as before, and the log
+  says why. No answer: an error, not tried the official way.
+- **The answer** is the official one's shape (`invoked`, `playlist`), with `native: true`. Play Now and Shuffle still
+  end a run in the order shown first (`ordered.takeOver`), as before.
+
+**Not in this step:** a playlist's tracks (`/api/playlist`), the playlist list (`/api/playlists`) and their covers, a
+track's own Play Now, Add Next and Queue (`/api/playlist/play-track`), and a run in the order shown
+(`/api/playlist/play-ordered`), which plays track by track: each names a track by its place in the official list of
+the playlist's rows, so they move together when the page is read from the server (Roon's own menu for a playlist's
+track is `PlayPlaylistItem`: Play From Here, `PlayPlaylist` from that item; Play Now, Add Next and Queue,
+`PlayTrack` of the item's track; Rouen's track actions are the last three). Start Radio (`PlaySwim`).
+
+**Proof.** `PlayPlaylist` is proven on the owner's server for smart playlists, Play and Shuffle (§12.4), with
+`Shuffle` alone in its PlayParameters. An ordinary playlist through it, and its `Priority` (the form §19.4 sends to
+`PlayAlbum`), are believed when the owner sees a playlist's Play Now, Shuffle, Add Next and Queue land where they should.
