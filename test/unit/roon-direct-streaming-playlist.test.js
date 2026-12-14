@@ -100,7 +100,7 @@ test("not read for the connection's state now (a busy turn, too little room): as
 });
 
 test("the list holding the playlist by value, not an object: the official page's", async () => {
-  const p = createStreamingPlaylist({ levels: { list: async () => ({ items: [{ title: "Folk", subtitle: "2 Tracks", hint: "list", image_key: null }],
+  const p = createStreamingPlaylist({ levels: { kindOf: () => "playlist", listAt: async () => ({ items: [{ title: "Folk", subtitle: "2 Tracks", hint: "list", image_key: null }],
     refs: [{ [k("Playlist", "Name")]: "Folk" }], s: {} }) }, rows: async () => { throw new Error("not to be read"); } });
   assert.ok(/by value/.test((await p.page("tidal", [...NEW, ["Folk", 0]])).notSent));
 });

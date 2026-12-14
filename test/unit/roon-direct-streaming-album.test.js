@@ -12,6 +12,7 @@ const assert = require("node:assert/strict");
 const { ObjectGraph } = require("../../lib/roon-direct/objects");
 const { BinaryWriter } = require("../../lib/roon-direct/wire");
 const { SIG } = require("../../lib/roon-direct/methods");
+const { nodeAt } = require("../../lib/roon-direct/streaming-tree");
 const { createStreamingAlbum, tracksOf, ACTIONS } = require("../../lib/roon-direct/streaming-album");
 
 const A = "Sooloos.Broker.Api.";
@@ -52,8 +53,11 @@ function rig(o = {}) {
   const items = [["Blue", "Joni Mitchell"], ["Hejira", "[[1|Joni Mitchell]]"], ["Blue", "Someone Else"]]
     .map(([title, subtitle], i) => ({ title, subtitle, hint: "list", image_key: "c" + i }));
   const listed = [];
-  const levels = { list: async (service, node) => { listed.push([service, node.call]); return o.notListed ? { notSent: "Your server refused the list." }
-      : { items, refs: o.byValue ? items.map(() => ({})) : [ref(101), ref(102), ref(103)], s }; },
+  const list = async (service, node) => { listed.push([service, node.call]); return o.notListed ? { notSent: "Your server refused the list." }
+    : { items, refs: o.byValue ? items.map(() => ({})) : [ref(101), ref(102), ref(103)], s }; };
+  // A menu's lists, as streaming-levels.js names them (the leaves of §19.16 are its own tests').
+  const levels = { list, listAt: (service, path) => list(service, nodeAt(service, path)),
+    kindOf: (service, path) => { const n = nodeAt(service, path); return n && !("kids" in n) ? n.kind : null; },
     level: async (...a) => ({ levels: a }) };
   const lines = [];
   const turns = [];

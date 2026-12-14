@@ -6,6 +6,15 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.10-t17] — 2026-12-14
+
+### Changed
+
+- **TIDAL's moods and genres come from your Roon server itself** (native mode, `dev/design/native-remote.md` §19.16):
+  a mood's playlists, a genre's New Playlists, New Albums and New Tracks, as Roon's own browse makes them, each asked
+  for by the mood or the genre the server listed (4 new reads, `streaming-sig.js`); an album or a playlist opened from
+  them is the server's page. Plays, and any level not read whole, stay the official browse's.
+
 ## [2.0.10-t16] — 2026-12-14
 
 ### Changed

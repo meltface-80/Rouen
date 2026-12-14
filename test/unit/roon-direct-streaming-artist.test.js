@@ -59,7 +59,9 @@ function rig(o = {}) {
   const link = { session: () => (swapped ? s2 : s) };
   const off = () => o.off || null;
   const levels = createStreamingLevels({ link, inTurn, off, log: (l) => lines.push(l), answerMs: 150 });
-  const listed = { list: async (/** @type {any} */ sv, /** @type {any} */ n) => { const r = await levels.list(sv, n); swapped = !!o.swap; return r; } };
+  // The list of artists read (o.swap: the connection a new one after it), then its albums.
+  const listed = { list: levels.list, kindOf: levels.kindOf,
+    listAt: async (/** @type {any} */ sv, /** @type {any} */ p) => { const r = await levels.listAt(sv, p); swapped = !!o.swap; return r; } };
   const artist = createStreamingArtist({ levels: listed, log: (l) => lines.push(l) });
   const album = createStreamingAlbum({ levels, artist, link, inTurn, off, log: (l) => lines.push(l), answerMs: 150 });
   return { album, artist, levels, calls, lines, g };

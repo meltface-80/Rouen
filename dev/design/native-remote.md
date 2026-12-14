@@ -3669,3 +3669,30 @@ the path and the places this page gave (the official ones).
 **Proof.** `VirtualItemsQuery` is proven on library playlists (§12.2); on a TIDAL or Qobuz playlist object it is
 believed when the owner's streaming playlist pages show their tracks and lines as before and the log says
 `[streaming] playlist "…": N tracks from your server`.
+
+### 19.16 TIDAL's moods and genres (§18.1 step 8, 2.0.10-t17)
+
+The levels under TIDAL's Playlists (its moods) and Genres, from the server, as its browse makes them
+(`Universe.cs` `LoadTidalMoodPlaylists`, `LoadTidalGenre`, `LoadTidalGenreNewPlaylists` / `NewAlbums` / `NewTracks`);
+Qobuz's browse has no such level (its Moods and Genres are §19.12's lists):
+
+- **A mood:** its playlists, `Tidal::GetMoodPlaylists(TidalMood, 0, 50)`, each made as `MakePlaylistItem` makes it.
+- **A genre:** its menu, New Playlists, New Albums, New Tracks (in that order, no read of its own, shown only for a
+  genre on the list the server sent); each of them a list, `Tidal::GetGenrePlaylists` / `GetGenreAlbums` /
+  `GetGenreTracks(TidalGenre, 0, 50)`, each item made as §19.12's lists make theirs.
+- **The mood or the genre** is the list of them as §19.12 reads it (kept a minute), its item at the place asked for
+  when its name is the one asked for, else the first of that name (§19.13's rule); it is sent as the server's own
+  object, by reference, as `Library::GetAlbum` is sent its album (both adapters read the argument with `GetObject`).
+  One held by value, or one not on the list: the official level. The object is sent only on the connection that list
+  was read on (an object id names an object on its own connection alone), or the official level. A mood's level and a
+  genre's menu are titled with its name as the server sent it.
+- **Each list** is read as §19.12's are (one quiet call, kept a minute per connection and mood or genre, a refusal
+  remembered a minute, a read under way shared), so an album or a playlist opened from one is the server's page
+  (§19.13, §19.15), the very one shown. Four new reads (`streaming-sig.js`, 39 in all).
+
+**Not in this step:** every play, which stays the official browse's, by the path and the places these levels gave (the
+official ones).
+
+**Proof.** None of the four reads has been sent before; each is a read (`Get…`, its answer a callback) and changes
+nothing. They are believed when the owner's TIDAL moods and genres show their lists as before and the log says
+`[streaming] TIDAL moodPlaylists: N from your server` (and `genrePlaylists`, `genreAlbums`, `genreTracks`).
