@@ -165,7 +165,10 @@ test("a page's plays: PlayAlbum on the version kept, at its very place; its trac
   assert.deepEqual(sent.pop(), ["album", { what: "album", oid: 7103n, title: "Blue (Remaster)", session: s }, "z1", "queue"]);
   await open.playTrack("blue", PAGE, 2, "2. Blue", "play_next", "z2");
   assert.deepEqual(sent.pop(), ["track", { oid: "5002", title: "2. Blue", session: s }, "z2", "play_next"]);
-  for (const [r, why] of [[open.play("blue", PAGE, "radio", "z1"), /"radio" is the official browse's/],
+  // 2.0.10-t24 (§19.23): its Start Radio on the very version, by PlaySwim.
+  await open.play("blue", PAGE, "radio", "z1");
+  assert.deepEqual(sent.pop(), ["album", { what: "album", oid: 7103n, title: "Blue (Remaster)", session: s }, "z1", "radio"]);
+  for (const [r, why] of [[open.play("blue", PAGE, "shuffle", "z1"), /"shuffle" is the official browse's/],
     [open.play("blue", [["Albums", 1], ["Blue", 0], ["Blue (Remaster)", 0]], "play_now", "z1"), /has moved/],
     [open.play("blue", [["Albums", 0], ["Blue", 0], ["Blue (Remaster)", 1]], "play_now", "z1"), /Albums have moved/],
     [open.play("blue", [["Albums", 1], ["Blue Train", 0], ["Blue Train", 0]], "play_now", "z1"), /"Blue Train" has moved on the search's Albums/],
@@ -275,7 +278,10 @@ test("2.0.10-t21: a search playlist's plays: PlayPlaylist and its items, from wh
   assert.deepEqual(sent.pop(), ["album", { what: "playlist", oid: 502n, title: "Blue Mood", session: s }, "z1", "shuffle"]);
   await open.playTrack("blue", PAGE, 2, "Ceremony", "queue", "z2");
   assert.deepEqual(sent.pop(), ["track", { oid: "8002", title: "Ceremony", session: s }, "z2", "queue"]);
-  for (const [r, why] of [[open.play("blue", PAGE, "radio", "z1"), /A playlist's "radio" is the official browse's/],
+  // 2.0.10-t24 (§19.23): its Start Radio on the very playlist, by PlaySwim.
+  await open.play("blue", PAGE, "radio", "z1");
+  assert.deepEqual(sent.pop(), ["album", { what: "playlist", oid: 502n, title: "Blue Mood", session: s }, "z1", "radio"]);
+  for (const [r, why] of [[open.play("blue", PAGE, "play_later", "z1"), /A playlist's "play_later" is the official browse's/],
     [open.play("blue", [["Playlists", 2], ["Blue Mood", 0]], "play_now", "z1"), /"Blue Mood" has moved on the search's Playlists/],
     [open.play("blue", [["Playlists", 1], ["Blue Mood", 1]], "play_now", "z1"), /The search's Playlists have moved/],
     [open.playTrack("blue", PAGE, 1, "Ceremony", "queue", "z1"), /That track has moved/],

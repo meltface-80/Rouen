@@ -101,7 +101,7 @@ test("each kind: PlayAlbum to the Transport, on the server's zone, as the househ
 
 test("what can't be sent says why and sends nothing", async () => {
   const cases = [
-    [{}, (a) => [a[0], "16aa", "radio"], /isn't a way to play/],
+    [{}, (a) => [a[0], "16aa", "play_later"], /isn't a way to play/],
     [{ off: "The library in force was read on an earlier connection." }, (a) => [a[0], "16aa", "queue"], /earlier connection/],
     [{ noSession: true }, (a) => [a[0], "16aa", "queue"], /isn't connected/],
     [{ uncertain: "GetAlbum" }, (a) => [a[0], "16aa", "queue"], /being checked/],
@@ -179,7 +179,8 @@ test("a track: PlayTrack to the Transport, the page's Track by its id, with each
 test("a track not sendable says why and sends nothing; refused and unanswered as an album's", async () => {
   const one = rig();
   const t = { oid: "1001", title: "Dogs", session: one.s };
-  for (const [args, why] of [[[one.albums[1], t, "16aa", "shuffle"], /isn't shuffled/], [[one.albums[1], t, "16aa", "radio"], /isn't a way/],
+  for (const [args, why] of [[[one.albums[1], t, "16aa", "shuffle"], /isn't shuffled/], [[one.albums[1], t, "16aa", "radio"], /Start Radio is the official browse's/],
+    [[one.albums[1], t, "16aa", "play_later"], /isn't a way/],
     [[{ oid: "227007", title: "Animals" }, t, "16aa", "queue"], /isn't in the library/],
     [[one.albums[1], { oid: "1001", title: "Dogs", session: {} }, "16aa", "queue"], /earlier connection/]]) {
     const r = await one.play.track(...args);
@@ -208,7 +209,7 @@ test("a streamed album or playlist: PlayAlbum or PlayPlaylist on the very object
   const { play, calls } = rig();
   assert.match((await play.streamed({ what: "album", oid: 7000n, title: "Blue", session: {} }, "16aa", "play_now")).notSent, /earlier connection/);
   assert.match((await rig({ playlistOff: "Native mode is off." }).play.streamed({ what: "album", oid: 7000n, title: "Blue", session: {} }, "16aa", "play_now")).notSent, /off/);
-  assert.match((await play.streamed({ what: "album", oid: 7000n, title: "Blue", session: {} }, "16aa", "radio")).notSent, /isn't a way to play/);
+  assert.match((await play.streamed({ what: "album", oid: 7000n, title: "Blue", session: {} }, "16aa", "play_later")).notSent, /isn't a way to play/);
   assert.match((await rig({ noPlaylistOff: true }).play.streamed({ what: "album", oid: 7000n, title: "Blue", session: {} }, "16aa", "play_now")).notSent, /can't be checked/);
   assert.equal(calls.length, 0);
 });

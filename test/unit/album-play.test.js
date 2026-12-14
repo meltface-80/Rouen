@@ -48,6 +48,13 @@ test("the server's own way: the record's own album, on the zone asked, as the ki
   assert.deepEqual([decade.native.length, decade.official.length], [1, 0], "a decade's offsets are the whole library's; no name asked, none checked");
 });
 
+// 2.0.10-t24 (native-remote.md §19.23): Start Radio is the server's own too, by PlaySwim on the record's own album.
+test("Start Radio: the server's own way, on the record's own album", async () => {
+  const { playAlbumByOffset, official, native, albums } = rig({ answer: { ok: true, invoked: "Start Radio" } });
+  const r = await playAlbumByOffset(0, "z1", "radio", null, { title: "Animals", subtitle: "Pink Floyd" });
+  assert.deepEqual([native, official.length, r.invoked, r.native], [[{ album: albums[0].roon, zoneId: "z1", kind: "radio" }], 0, "Start Radio", true]);
+});
+
 test("the official way, with the same arguments, whenever the server's own can't be taken", async () => {
   const E = { title: "Animals", subtitle: "Pink Floyd" };
   const cases = [

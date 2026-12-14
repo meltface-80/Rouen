@@ -126,7 +126,11 @@ test("the playlist: at its place with its name, else the one of that name, exact
   const noZone = rig();
   assert.ok("notSent" in await noZone.play.playlist(0, "Sunday", "nope", "queue"));
   assert.equal(noZone.reads.length, 0, "no zone: the playlists aren't waited for");
-  assert.ok("notSent" in await noZone.play.playlist(0, "Sunday", "16aa", "radio"), "Start Radio isn't PlayPlaylist");
+  assert.match((await noZone.play.playlist(0, "Sunday", "16aa", "play_later")).notSent, /isn't a way to play/);
+  // 2.0.10-t24 (§19.23): Start Radio is PlaySwim's, not PlayPlaylist's (roon-direct-swim.test.js).
+  const radio = rig();
+  await radio.play.playlist(0, "Sunday", "16aa", "radio");
+  assert.deepEqual(radio.calls.map((c) => c.sig), [SIG.playSwim], "Start Radio isn't PlayPlaylist");
   assert.equal(noZone.calls.length, 0);
 });
 

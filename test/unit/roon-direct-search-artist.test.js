@@ -62,7 +62,8 @@ function rig(o = {}) {
     return { tracks: [{ title: "1. Bad Timing", subtitle: "Blue Rodeo", oid: 5001n }], album: 7000n + lite };
   } };
   const play = { streamed: async (it, zone, kind) => { sent.push(["album", it.oid, it.title, zone, kind]); return { ok: true }; },
-    playlistTrack: async (t, zone, kind) => { sent.push(["track", t.oid, t.title, zone, kind]); return { ok: true }; } };
+    playlistTrack: async (t, zone, kind) => { sent.push(["track", t.oid, t.title, zone, kind]); return { ok: true }; },
+    artist: async (it, zone, kind) => { sent.push(["artist", it.oid, it.title, it.session === s, zone, kind]); return { ok: true }; } };
   const open = createSearchOpen({ search, artist, album, playlist: { rowsFor: async () => [] }, play: () => play, off: () => null, log: (l) => lines.push(l), answerMs: 100 });
   return { open, search, reads, lines, asked, sent, at: (t) => { clock = t; } };
 }
@@ -98,8 +99,14 @@ test("the top hit an artist opens the same; an album of the page its page; its p
   assert.deepEqual(sent.at(-1), ["track", "5001", "1. Bad Timing", "z1", "play_now"]);
   assert.match((await open.play("blue", [["Blue Rodeo", 0], ["Outskirts", 2]], "play_now", "z1")).notSent, /isn't on the artist's page/, "a play: at its very place");
   assert.equal((await open.search("blue", [["Blue Rodeo", 0], ["Outskirts", 2]], 0, 60)).page.self.pos, 2, "opened: the first of its title, its self where asked");
-  assert.match((await open.play("blue", [["Blue Rodeo", 0]], "shuffle", "z1")).notSent, /official browse's/, "Play Artist: the official way's");
-  assert.match((await open.play("blue", [["Blue Rodeo", 0]], "play_now", "z1")).notSent, /Play Artist is the official browse's/, "the artist's page itself: no album to play");
+  // 2.0.10-t24 (§19.23): Play Artist's Shuffle and Start Radio on the search's artist; an album of the page isn't shuffled.
+  assert.deepEqual(await open.play("blue", [["Blue Rodeo", 0]], "shuffle", "z1"), { ok: true });
+  assert.deepEqual(await open.play("blue", [["Blue Rodeo", 0]], "radio", "z2"), { ok: true });
+  assert.deepEqual(sent.slice(-2), [["artist", 401n, "Blue Rodeo", true, "z1", "shuffle"], ["artist", 401n, "Blue Rodeo", true, "z2", "radio"]]);
+  assert.match((await open.play("blue", [["Blue Rodeo", 0], ["Outskirts", 1]], "shuffle", "z1")).notSent, /album's "shuffle" is the official browse's/);
+  assert.deepEqual(await open.play("blue", [["Blue Rodeo", 0], ["Outskirts", 1]], "radio", "z1"), { ok: true });
+  assert.deepEqual(sent.at(-1), ["album", 9002n, "Outskirts", "z1", "radio"], "an album of the page: its own Start Radio");
+  assert.match((await open.play("blue", [["Blue Rodeo", 0]], "play_now", "z1")).notSent, /artist's page's "play_now" is the official browse's/, "the artist's page itself: no album to play");
   assert.match((await open.search("blue", [["Blue Rodeo", 0], ["Outskirts", 1], ["1. Bad Timing", 1]], 0, 60)).notSent, /An item of an album's page/);
 });
 
@@ -144,7 +151,7 @@ test("not an artist, or the query not read: said, and the official way opens it"
   await kept.open.search("blue", [["Artists", 0], ["Blue Rodeo", 0]], 0, 60);
   assert.equal(kept.reads.length, 2, "past a minute: read again");
   kept.at(1000 + 200000);
-  assert.match((await kept.open.play("blue", [["Artists", 0], ["Blue Rodeo", 0]], "play_now", "z1")).notSent, /Play Artist is the official browse's/);
+  assert.match((await kept.open.play("blue", [["Artists", 0], ["Blue Rodeo", 0]], "play_now", "z1")).notSent, /artist's page's "play_now" is the official browse's/);
   assert.equal(kept.reads.length, 2, "a play on the artist's own page, kept past its minute: nothing read again");
 });
 
@@ -177,4 +184,17 @@ test("appears-on.js's kindOids carries the order asked for to the query", async 
   const capped = await kindOids(big, 5n, Buffer.alloc(16), "mainPerformers", [401n], 5000, { ordering: TITLE, capFirst: true, countGraceMs: 10, timeoutMs: 100 });
   assert.deepEqual(capped, { oids: [], capped: true });
   assert.equal(pages.length, 1, "more than the pages read take: said at once, none paged");
+});
+
+// 2.0.10-t24 (native-remote.md §19.23): Play Artist goes by the search kept, the artist's page read or not; nothing read.
+test("Play Artist: from the search as kept, at the artist's very place, by reference; nothing read for it", async () => {
+  const fresh = rig();
+  assert.match((await fresh.open.play("blue", [["Artists", 0], ["Blue Rodeo", 0]], "shuffle", "z1")).notSent, /search isn't kept/, "the artist's own reason");
+  await fresh.open.search("blue", [], 0, 60);
+  assert.deepEqual(await fresh.open.play("blue", [["Artists", 0], ["Blue Rodeo", 0]], "radio", "z1"), { ok: true });
+  assert.deepEqual(await fresh.open.play("blue", [["Artists", 0], ["Blue Öyster Cult", 1]], "shuffle", "z1"), { ok: true });
+  assert.deepEqual(fresh.sent, [["artist", 401n, "Blue Rodeo", true, "z1", "radio"], ["artist", 402n, "Blue Öyster Cult", true, "z1", "shuffle"]]);
+  assert.match((await fresh.open.play("blue", [["Artists", 0], ["Blue Rodeo", 1]], "radio", "z1")).notSent, /moved|isn't/, "at its very place");
+  assert.match((await fresh.open.play("blue", [["Artists", 0], ["Nope", 0]], "radio", "z1")).notSent, /"Nope"/);
+  assert.deepEqual([fresh.reads.length, fresh.sent.length], [0, 2], "nothing read, nothing more sent");
 });
