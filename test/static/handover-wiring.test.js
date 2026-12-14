@@ -10,14 +10,16 @@ const { REPO_ROOT } = require("../lib/extract");
 
 const read = (rel) => fs.readFileSync(path.join(REPO_ROOT, rel), "utf8");
 
-test("the server mounts the handover beside the phones, with Roon's transfer_zone as the move", () => {
+test("the server mounts the handover beside the phones, with Roon's transfer as the move (native first, 2.0.10-t9)", () => {
   const mount = read("lib/tailscale/mount.js");
   assert.match(mount, /mountHandover\(app, createHandover\(\{ zones: o\.zones, devices, control: o\.control, transfer: o\.transfer, settings: o\.settings \}\)\);/,
     "the handover is not mounted with the phones' devices and the move");
   const index = read("index.js");
   const away = index.slice(index.indexOf("const away = mountAway(app, {"));
-  assert.match(away.slice(0, 1500), /transfer: \(from, to, done\) => \(core \? core\.services\.RoonApiTransport\.transfer_zone\(from, to, done\)/,
-    "mountAway is not given Roon's transfer_zone");
+  // The devices' native-first transport (lib/routes/devices-first.js, native-remote.md §19.8): Transport::Transfer through
+  // your server, the official transfer_zone otherwise.
+  assert.match(away.slice(0, 1500), /transfer: \(from, to, done\) => devicesFirst\.transfer_zone\(from, to, \(err\) => done\(err\)\)/,
+    "mountAway is not given Roon's transfer through the devices' native-first transport");
 });
 
 test("Rouen for Android starts the handover with the way to Rouen", () => {

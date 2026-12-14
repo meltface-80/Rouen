@@ -146,12 +146,20 @@ test("the allowlist: the signatures, and a guard that refuses the rest", async (
   const FOCUS = [SIG.albumQueryInfo, SIG.albumQueryInfoDispose];
   assert.deepEqual(FOCUS.map((x) => x.replace(/Sooloos\.Broker\.Api\./g, "")), [
     "Library::GetAlbumQueryInfo(System.Sooid, AlbumQueryCriteria, Base.ResultCallback<AlbumQueryInfo>)", "AlbumQueryInfo::Dispose()"]);
+  // 2.0.10-t9 (native-remote.md §19.8): grouping, transfer, pause all, standby and the convenience switch, TypeDirectory's
+  // strings, each as the official API's own handler calls it (TransportService_3).
+  const DEVICES = [SIG.linkEndpoints, SIG.unlinkEndpoints, SIG.transferZone, SIG.pauseZones, SIG.endpointStandby, SIG.endpointSwitch,
+    SIG.controlStandby, SIG.controlToggle, SIG.controlSwitch];
+  assert.deepEqual(DEVICES.map((x) => x.replace(/Sooloos\.Broker\.Api\.|System\.Collections\.Generic\./g, "")), [
+    "Transport::LinkEndpoints(Zone, IEnumerable<Endpoint>, Base.ResultCallback)", "Transport::UnlinkEndpoints(IEnumerable<Endpoint>, Base.ResultCallback)",
+    "Transport::Transfer(Zone, Zone, Base.ResultCallback)", "Transport::PauseZones()", "Endpoint::Standby()", "Endpoint::ConvenienceSwitch(Base.ResultCallback)",
+    "SourceControl::Standby()", "SourceControl::ToggleStandby()", "SourceControl::ConvenienceSwitch(Base.ResultCallback)"]);
   assert.deepEqual([...ALLOWED].sort(), [SIG.trackQuery, SIG.retainPage, SIG.releasePage, SIG.dispose, SIG.albumQuery, SIG.albumDispose, SIG.albumEditInfo, SIG.trackEditInfo,
     ...READS_N7,
     SIG.albumRetainPage, SIG.albumReleasePage, SIG.favoriteAlbums, SIG.favoriteTrack, SIG.unifiedSearch, SIG.searchDispose,
     SIG.getListenLater, SIG.addToLibrary, SIG.createPlaylist, SIG.insertTracks, SIG.insertAlbums, SIG.renamePlaylist, SIG.deletePlaylist, SIG.setListenLater,
     SIG.playlistItems, SIG.playlistItemsRetainPage, SIG.playlistItemsReleasePage, SIG.playlistItemsDispose, SIG.playPlaylist, SIG.playAlbum, SIG.playTrack, SIG.albumTrackLitesIncludingHidden,
-    SIG.createSmartPlaylist, SIG.updateSmartPlaylist, ...PLAYLIST_EDIT, ...QUEUE_EDIT, ...QUEUE_PLAY, ...PROFILES, ...TRANSPORT, ...SETTINGS, ...ZONE_SETTINGS, ...DSP_ITEMS, ...DSP_SETTINGS, ...DSP_PEQ, ...REVIEW, ...FOCUS].sort());
+    SIG.createSmartPlaylist, SIG.updateSmartPlaylist, ...PLAYLIST_EDIT, ...QUEUE_EDIT, ...QUEUE_PLAY, ...PROFILES, ...TRANSPORT, ...SETTINGS, ...ZONE_SETTINGS, ...DSP_ITEMS, ...DSP_SETTINGS, ...DSP_PEQ, ...REVIEW, ...FOCUS, ...DEVICES].sort());
   assert.equal(SIG.dspPeqSpec, "Sooloos.Broker.Api.ParametricEqualizerItem::SetSpec(Sooloos.Broker.Api.ParametricEqualizerSpec, bool, Base.ResultCallback)",
     "the catalogue's string (8b67208)");
   assert.deepEqual(DSP_SETTINGS.map((x) => x.replace(/Sooloos\.Broker\.Api\./g, "")), ["HeadroomAdjustmentItem::SetGainDb(double, Base.ResultCallback)",
@@ -202,8 +210,11 @@ test("the allowlist: the signatures, and a guard that refuses the rest", async (
   assert.throws(() => g.callNoReply(1n, "Sooloos.Broker.Api.Library::AddToLibrary(Sooloos.Broker.Api.Profile, Sooloos.Broker.Api.AlbumBase)", Buffer.alloc(0)), /not on the allowlist/);
   assert.throws(() => g.callNoReply(1n, "Sooloos.Broker.Api.Library::AddToLibrary(Sooloos.Broker.Api.Profile, long)", Buffer.alloc(0)), /not on the allowlist/);
   assert.throws(() => g.call(1n, "Sooloos.Broker.Api.Library::FavoriteOrBan(System.Sooid, Sooloos.Broker.Api.PerformerBase, Sooloos.Broker.Api.FavoriteBanState, Base.ResultCallback)", Buffer.alloc(0)), /not on the allowlist/);
-  // Zone::Pause() is allowed since v1.9.65 (§14.3); standby is not, and device settings stay read only (the owner, §14).
-  assert.throws(() => g.callNoReply(1n, "Sooloos.Broker.Api.Endpoint::Standby()", Buffer.alloc(0)), /not on the allowlist/);
+  // Zone::Pause() is allowed since v1.9.65 (§14.3), standby since 2.0.10-t9 (§19.8: a device's power, as the official
+  // API's standby; not a device setting). Device settings stay as §15 has them: nothing else of a device is written, and
+  // the Endpoint's own toggle (the official API never sends it) is not sent.
+  assert.throws(() => g.callNoReply(1n, "Sooloos.Broker.Api.Endpoint::ToggleStandby()", Buffer.alloc(0)), /not on the allowlist/);
+  assert.throws(() => g.callNoReply(1n, "Sooloos.Broker.Api.Endpoint::SetName(string)", Buffer.alloc(0)), /not on the allowlist/);
   assert.throws(() => g.callNoReply(1n, "Sooloos.Broker.Api.RaatAudioDevice::SetMaxBitsPerSample(int?)", Buffer.alloc(0)), /not on the allowlist/);
   assert.throws(() => g.getService(Buffer.alloc(16)), /only the root service/);
   await g.getService(ROOT_SERVICE);

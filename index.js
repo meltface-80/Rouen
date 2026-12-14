@@ -91,6 +91,7 @@ const { mountQobuzOAuth } = require("./lib/routes/qobuz-oauth");
 const { mountShortcuts } = require("./lib/routes/shortcuts");
 const { mountTransferZone } = require("./lib/routes/transfer-zone");
 const { mountGroupOutputs } = require("./lib/routes/group-outputs");
+const { createDevicesFirst } = require("./lib/routes/devices-first");
 const { createExactIndex } = require("./lib/library-exact");
 const { createLaterStore } = require("./lib/listen-later/store"), { createLaterOwners } = require("./lib/listen-later/owners");
 const { mountLastfmSimilar } = require("./lib/routes/lastfm-similar");
@@ -12162,11 +12163,14 @@ mountQueue(app, { core: () => core, native: () => roonDirect.queueRead, history:
 // mode on, the official API otherwise and as the fallback (native-remote.md §14.3); /api/zone-settings below too.
 const nativeFirst = createNativeFirst({ official: () => (core ? core.services.RoonApiTransport : null), native: () => roonDirect.transport });
 mountTransport(app, { core: () => core, zones: () => zones, outputs: () => outputs, transport: nativeFirst });
+// Grouping, transfer, pause and mute all, standby and the convenience switch (lib/routes/devices-first.js, 2.0.10-t9):
+// through your server itself, the official API otherwise and as the fallback (native-remote.md §19.8).
+const devicesFirst = createDevicesFirst({ official: () => (core ? core.services.RoonApiTransport : null), native: () => roonDirect.devices });
 // The phones Rouen plays to, each a Roon zone of its own, and Tailscale built in for them away (lib/tailscale/mount.js,
 // dev/design/android-app.md §4.7, §4.9, §4.10, §4.23; v1.9.72-t7; back as a Roon zone in v1.9.72-t67).
 const away = mountAway(app, { root: __dirname, port: PORT, version: pkg.version, ffmpeg: WFD.ffmpegPath, host: roonCoreHost,
   zones: () => zones, control: (zoneId, op, done) => nativeFirst.control(zoneId, op, (err) => done(err || null)),
-  transfer: (from, to, done) => (core ? core.services.RoonApiTransport.transfer_zone(from, to, done) : done("Not paired with Roon Core")),
+  transfer: (from, to, done) => devicesFirst.transfer_zone(from, to, (err) => done(err)),
   settings: { load: loadPersistedSettings, save: savePersistedSettings },
   downloads: { dirOf: albumDirOf, readdir: filesIn, parseFile: wfParseFile, size: (f) => fs.statSync(f).size } });
 phoneFormats.of = away.devices.formatFor;
@@ -12176,7 +12180,7 @@ mountZoneSettings(app, { core: () => core, zones: () => zones, outputs: () => ou
     stop: (id) => { radioZones.delete(id); forgetRadioZone(id); persistRadio(); } } });
 
 // Group outputs into one synchronised zone: lib/routes/group-outputs.js (moved out in 2.0.9-t12, unchanged).
-mountGroupOutputs(app, { core: () => core, outputs: () => outputs });
+mountGroupOutputs(app, { core: () => core, outputs: () => outputs, transport: devicesFirst });
 
 // Roon's transport errors arrive as bare names ("SourceControlNotFound"). Those
 // are useful in a log and useless in a toast, so the ones a user can actually
@@ -12247,64 +12251,17 @@ function roonErrorPayload(err) {
 //                    with control_key omitted, and is how "all off" works.
 const STANDBY_MODES = ["toggle", "standby"];
 // POST /api/output/standby (lib/routes/output-standby.js, moved out in Rouen Lite's L1): a device's standby.
-mountOutputStandby(app, { core: () => core, outputs: () => outputs, modes: STANDBY_MODES, roonErrorPayload, shouldRetryKeyless,
+mountOutputStandby(app, { core: () => core, outputs: () => outputs, transport: devicesFirst, modes: STANDBY_MODES, roonErrorPayload, shouldRetryKeyless,
   controlStatusOf, keylessStandbyFallback });
 
-// Switch a device's input to Roon, waking it from standby if needed.
-// body: { output_id, control_key? } — control_key omitted switches every
-// control on the output, which is what Roon's own API does.
-app.post("/api/output/convenience-switch", (req, res) => {
-  if (!core) return res.status(503).json({ error: "Not paired with Roon Core" });
-  const { output_id, control_key } = req.body || {};
-  if (!output_id) return res.status(400).json({ error: "output_id required" });
-  if (control_key !== undefined && typeof control_key !== "string") {
-    return res.status(400).json({ error: "control_key must be a string" });
-  }
-  const name = (outputs[output_id] && outputs[output_id].display_name) || output_id;
-  const t = core.services.RoonApiTransport;
-
-  // Roon defines TWO forms of this call: addressed at one source control by
-  // control_key, or — with the key omitted — at every control on the output.
-  // A real WiiM/Linkplay endpoint answered the keyed form with
-  // SourceControlNotFound while happily reporting that very control_key to us,
-  // so the keyed form is not universally honoured by device-provided source
-  // controls. Rather than pick one and hope, try the keyed form and fall back to
-  // the keyless one, which is the broader request and can only do more.
-  //
-  // The retry rule itself lives in shouldRetryKeyless() so it can be tested.
-  const attempt = (opts, label, onFail) => {
-    console.log(`[convenience-switch] ${name} ${label}`);
-    t.convenience_switch(output_id, opts, (err) => {
-      if (!err) return res.json({ ok: true, form: label });
-      const raw = typeof err === "string" ? err : JSON.stringify(err);
-      console.warn(`[convenience-switch] ${label} failed: ${raw}`);
-      // Dump BEFORE deciding to retry. Behind the retry it never fired at all:
-      // the keyed attempt always retries on a not-found, so the one diagnostic
-      // that explains the failure was unreachable in the only case it existed
-      // for. A recovered failure is still the failure worth recording.
-      if (raw === "SourceControlNotFound") {
-        console.warn("[convenience-switch] core reported source_controls:",
-                     JSON.stringify((outputs[output_id] || {}).source_controls || null));
-      }
-      if (onFail && shouldRetryKeyless(raw, true)) return onFail();
-      res.status(500).json(roonErrorPayload(err));
-    });
-  };
-
-  if (control_key) {
-    attempt({ control_key }, "keyed(" + control_key + ")",
-            () => attempt({}, "keyless-fallback", null));
-  } else {
-    attempt({}, "keyless", null);
-  }
-});
+// The convenience switch moved into lib/routes/output-standby.js beside standby (2.0.10-t9).
 
 // Pause all, mute all and ungroup (lib/routes/all-zones.js, moved out in v1.9.53).
-mountAllZones(app, { core: () => core, outputs: () => outputs });
+mountAllZones(app, { core: () => core, outputs: () => outputs, transport: devicesFirst });
 
 
 // Transfer zone (lib/routes/transfer-zone.js, moved out in v1.9.72-t71, unchanged).
-mountTransferZone(app, { core: () => core, zones: () => zones });
+mountTransferZone(app, { core: () => core, zones: () => zones, transport: devicesFirst });
 
 // Play a track from the zone's played-earlier list, NEXT.
 // body: { zone_or_output_id, track, artist, album }
