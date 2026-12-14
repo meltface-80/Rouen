@@ -12,7 +12,8 @@ for wider testing, marked as pre-releases on GitHub.
 
 - **A playlist found by Roon's search on the streaming screen opens and plays from your Roon server itself** (native
   mode, `dev/design/native-remote.md` §19.20): its page (Play Playlist and its tracks) and its plays, as a TIDAL or
-  Qobuz playlist's. An artist's page from the search stays the official browse's.
+  Qobuz playlist's. An artist's page from the search stays the official browse's. An album that is the search's top hit
+  and is titled "Playlists" still opens and plays from your server, as in 2.0.10-t20.
 
 ## [2.0.10-t20] — 2026-12-14
 

@@ -240,7 +240,22 @@ test("2.0.10-t21 (§19.20): a playlist of the Playlists list opens its page from
   const none = rig({ lists: { Performers: [401] } });
   assert.match((await none.open.search("blue", [["Playlists", 1], ["Blue Mood", 0]], 0, 60)).notSent, /Not a playlist of the search/);
   const top = rig({ top: ["TopAlbum", 310] });
-  assert.match((await top.open.search("blue", [["Playlists", 0], ["Blue Mood", 0]], 0, 60)).notSent, /Not a playlist of the search/, "the top hit isn't the list");
+  assert.match((await top.open.search("blue", [["Playlists", 0], ["Blue Mood", 0]], 0, 60)).notSent, /Not an album of the search/, "the top hit isn't the list");
+  // The review's: an album top hit titled "Playlists" opens and plays as t20's album, never refused as a playlist.
+  const titled = rig({ top: ["TopAlbum", 330] });
+  put(titled.g, 104, "AlbumLite", { [k("AlbumLite", "Title")]: "Playlists", [k("AlbumLite", "PerformedBy")]: "Someone", [k("AlbumLite", "Image")]: null });
+  list(titled.g, 3301, [104]);
+  put(titled.g, 330, "AlbumLiteVersions", { [k("AlbumLiteVersions", "Albums")]: ref(3301) });
+  const TOP = [["Playlists", 0], ["Playlists", 0]];
+  assert.equal((await titled.open.search("blue", TOP, 0, 60)).page.kind, "album");
+  assert.deepEqual((await titled.open.play("blue", TOP, "play_now", "z1")), { ok: true, invoked: "Play Now" });
+  assert.deepEqual((await titled.open.playTrack("blue", TOP, 2, "2. Blue", "queue", "z1")), { ok: true, invoked: "Play Now" });
+  assert.deepEqual([titled.sent[0][1].oid, titled.sent[1][1].oid, titled.rowsAsked], [7104n, "5002", []]);
+  // The review's: the list itself not shown, the level's own reason, as an album list's.
+  const lost = createSearchOpen({ search: { search: async () => ({ notSent: "The search's Playlists didn't all come within the wait." }),
+    playlistAt: async () => ({ notSent: "Not a playlist of the search: the official way opens it." }) },
+  playlist: {}, album: {}, play: () => null, off: () => null });
+  assert.match((await lost.search("blue", [["Playlists", 2]], 0, 60)).notSent, /didn't all come within the wait/);
   // A playlist held by value: said so, never read.
   const w = rig();
   const byValue = createSearchOpen({ search: { search: async () => ({ notSent: "An item of a list: the official way opens it." }),

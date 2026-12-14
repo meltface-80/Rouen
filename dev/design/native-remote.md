@@ -3785,7 +3785,9 @@ The search's Playlists list (`MakePlaylistItem`) opens `LoadPlaylist`, the page 
 Playlist", then its items (`Playlist::VirtualItemsQuery`, proven, §12.2), kept as §19.15 keeps a service playlist's.
 
 - **Which one:** the list's item at its place, else the first of its name, from the search kept (§19.18); the top hit
-  (never a playlist) is not the list, whatever its title. Its self is at the place asked for.
+  (never a playlist) is not the list, whatever its title: an album top hit titled "Playlists" opens and plays as
+  §19.19's album. Its self is at the place asked for. The list itself not shown (not all come, or one it can't show):
+  the level's own reason, logged, as an album list's.
 - **Its plays,** as §19.17 sends a service playlist's: Play Now, Shuffle, Add Next and Queue by `PlayPlaylist`, an
   item by `PlayPlaylistItem`'s track, only from what is kept (the search whatever its age, the rows read), the
   playlist at its very place; Start Radio the official browse's.
