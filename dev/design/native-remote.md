@@ -3612,3 +3612,34 @@ which stays the official browse's, by the path and the places this page gave (th
 
 **Proof.** `GetAlbum` is proven on library albums (§16.6); sent with a TIDAL or Qobuz album object, it is believed when
 the owner's streaming album pages show their tracks and lines as before and the log says `[streaming] album …`.
+
+### 19.14 A TIDAL or Qobuz artist's page (§18.1 step 8, 2.0.10-t15)
+
+An artist opened from one of §19.12's lists of artists (TIDAL's Your Favorites › Artists, Qobuz's My Qobuz › Favorite
+Artists), from the server: the official browse's page is `Universe.cs` `LoadTidalArtist` / `LoadQobuzArtist`, and
+Rouen's is made by its rules (`streaming-artist.js`):
+
+- **Which artist:** the list as §19.12 reads it, its item at the place asked for when its name is the one asked for,
+  else the first of that name (§19.13's rule); what the list holds there is the server's `PerformerLite`, whose
+  `PerformerId` (the service's own id, a long) its albums are asked for by. An artist without one (0, or none): the
+  official page, and so is one the connection no longer holds.
+- **The page:** its menu "Play Artist", whose actions are `PlayArtist`'s, in its order: Shuffle, Start Radio; then each
+  album of the service's `GetPerformerMainAlbumLites(long PerformerId, cb)` as `MakeAlbumItem` makes it (§19.12's row:
+  its title, its artist's names, its picture). The level's title and `self` are the list's artist, `self`'s place the
+  one asked for.
+- **Its albums are a list:** read as §19.12 reads one (one quiet call, kept a minute per connection and artist, a
+  refusal remembered a minute, a read asked for again while it is asked for the same request); the artist's list and
+  its albums read on one connection, or the official page. The room checked for is a page's 500 albums (the official
+  page's most); no albums (a null answer reads as none) or more than 500: the official page, which says which. A list
+  read again within its minute is kept as the latest again, so the list of artists stays while artist after artist is
+  opened from it. Two new reads, `Tidal::GetPerformerMainAlbumLites` and
+  `Qobuz::GetPerformerMainAlbumLites` (`streaming-sig.js`, 35 reads in all).
+- **An album opened from the page** is §19.13's, the very one shown: its place on the page less the menu (the page's
+  places are the official ones, the menu first), else the first of its title.
+
+**Not in this step:** a playlist's page, a mood's or a genre's level; Shuffle, Start Radio and every play, which stay
+the official browse's, by the path and the places this page gave (the official ones).
+
+**Proof.** Neither read has been sent before; each is a read (`Get…`, its answer a callback) and changes nothing. They
+are believed when the owner's TIDAL and Qobuz artist pages show their albums as before and the log says
+`[streaming] artist "…": N albums from your server`.
