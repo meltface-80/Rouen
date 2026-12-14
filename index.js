@@ -10943,13 +10943,13 @@ function wfParseFile(file, opts) {
   return _wfParseFile(file, opts);
 }
 
+// The next items in a zone's queue, for the waveform and the zone dump (lib/queue-peek.js, moved out in 2.0.10-t8):
+// through your server first (native-remote.md §19.7), the official API's otherwise.
+const { peekQueueRaw } = createQueuePeek({ core: () => core, native: () => roonDirect.queueRead });
 // The waveforms (lib/wave/, moved out in v1.9.72-t61): the stored peaks, the local decode and its prefetch, the
 // Qobuz and TIDAL paths, and their routes, mounted below where they always were. A value this file may replace is
 // handed in as a getter (and, where those routes set it, a setter). The token minted under the signing app_id is
 // the Qobuz session's (lib/services/qobuz-session.js), read and written through its own getter and setters.
-// The next items in a zone's queue, for the waveform and the zone dump (lib/queue-peek.js, moved out in 2.0.10-t8):
-// through your server first (native-remote.md §19.7), the official API's otherwise.
-const { peekQueueRaw } = createQueuePeek({ core: () => core, native: () => roonDirect.queueRead });
 const waveforms = createWaveforms({
   DEBUG, MUSIC_DIR, persisted: _persisted, WFD, qobuz, tidal, QOA,
   labelsDb: () => labelsDb,

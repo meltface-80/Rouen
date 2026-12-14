@@ -13,8 +13,8 @@ for wider testing, marked as pre-releases on GitHub.
 - **The queue comes from your Roon server itself**, not the extension API: the Queue tab's list, the next tracks
   the waveform gets ready, and Play from here (`Queue::GetItems`, `Queue::PlayFromHere`). Each track is written as
   Roon writes it for the official API (a classical work by its work's title, its conductor, ensemble and composer
-  named). A queue of more than 1,000 tracks with its history is still read through the extension API, as is anything
-  your server's connection can't answer; that fallback goes in a later step.
+  named). A queue of more than 1,000 items with its history is still read through the extension API, as is anything
+  your server's connection can't answer; reading a long queue from your server comes in a later step.
 
 ## [2.0.10-t6] — 2026-12-14
 

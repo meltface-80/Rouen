@@ -88,6 +88,15 @@ test("the official way when your server's can't be had, the reason said once unt
   const t = nativeRoute(core, async () => { throw new Error("boom"); });
   assert.equal((await t.call({ zone: "z1" })).body.items[0].title, "Official");
   assert.deepEqual(t.logged, ["[queue] the official way: boom"]);
+  // The answer failing to be made is said, never left hanging.
+  let handler = null;
+  mountQueue({ get: (p, h) => { handler = h; } }, { core: () => null, history: () => { throw new Error("bad history"); }, log: () => {},
+    native: () => ({ items: async () => ({ items: [] }) }) });
+  const failed = await new Promise((resolve) => {
+    const res = { code: 200, status(c) { this.code = c; return this; }, json(b) { resolve({ status: this.code, body: b }); } };
+    handler({ query: { zone: "z1" } }, res);
+  });
+  assert.deepEqual(failed, { status: 500, body: { error: "bad history" } });
   // Not paired and the native read not had: 503, as before.
   assert.equal((await nativeRoute(null, async () => ({ fallback: "x" })).call({ zone: "z1" })).status, 503);
 });

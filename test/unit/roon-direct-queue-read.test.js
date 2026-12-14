@@ -95,15 +95,25 @@ test("a work: its Work's title, its tracks' lengths summed, the composer named o
 });
 
 test("not whole, never guessed: an item, a track, a work or a performer named and never pushed", () => {
-  assert.deepEqual(queueItemOf(server(), "99"), { whole: false, why: "an item named, never pushed" });
-  assert.deepEqual(queueItemOf(server(), null), { whole: false, why: "an item named, never pushed" });
+  assert.deepEqual(queueItemOf(server(), "99"), { whole: false, why: "an item named, never pushed", final: false });
   const g = server({ noWork: true });
-  assert.deepEqual(queueItemOf(g, "33"), { whole: false, why: "a work's title named, never pushed" });
+  assert.deepEqual(queueItemOf(g, "33"), { whole: false, why: "a work named, never pushed", final: false });
   const p = server({ credits: [credit(3, 59)] });
-  assert.deepEqual(queueItemOf(p, "30"), { whole: false, why: "a performer a track credits named, never pushed" });
+  assert.deepEqual(queueItemOf(p, "30"), { whole: false, why: "a performer a track credits named, never pushed", final: false });
   const t = server();
   t.put(71, "TrackLite", {}, false);
-  assert.deepEqual(queueItemOf(t, "33"), { whole: false, why: "an item's track named, never pushed" });
+  assert.deepEqual(queueItemOf(t, "33"), { whole: false, why: "an item's track named, never pushed", final: false });
+});
+
+test("can't be whole, so not waited for: sent without its id, its tracks, a work's Performance, or by reference", () => {
+  assert.deepEqual(queueItemOf(server(), null), { whole: false, why: "an item not sent by reference", final: true });
+  const g = server();
+  g.put(30, "TransportItem", { Tracks: [ref(31)] });
+  assert.deepEqual(queueItemOf(g, "30"), { whole: false, why: "an item came without its TransportItemId", final: true });
+  g.put(36, "TransportItem", { TransportItemId: 287, Tracks: [] });
+  assert.deepEqual(queueItemOf(g, "36"), { whole: false, why: "an item came without tracks", final: true });
+  g.put(70, "TrackLite", { Title: "I. Allegro", Album: ref(41), Credits: [] });
+  assert.deepEqual(queueItemOf(g, "33"), { whole: false, why: "a work came without its title", final: true });
 });
 
 /** The queue read with the fake graph, a GetItems stand-in, and what was sent. */
@@ -143,9 +153,32 @@ test("the official way, with why: off, not connected, no zone, too long, refused
   assert.match((await reader({ count: 1001 }).q.items(ZID, 100)).fallback, /holds 1001 items/);
   assert.deepEqual(await reader({ readError: "Your server refused GetItems (\"X\")." }).q.items(ZID, 100), { fallback: "Your server refused GetItems (\"X\")." });
   const slow = reader({ noWork: true });
-  assert.deepEqual(await slow.q.items(ZID, 100), { fallback: "the queue's items weren't all come in time: a work's title named, never pushed" });
+  assert.deepEqual(await slow.q.items(ZID, 100), { fallback: "the queue's items weren't all come in time: a work named, never pushed" });
   // Only the items to be shown are waited for: the work is past the two asked.
   assert.equal((await reader({ noWork: true, oids: ["30", "36", "33"] }).q.items(ZID, 2)).items.length, 2);
+});
+
+test("one that can't be whole sends the read the official way at once, not after the wait", async () => {
+  const g = server();
+  g.put(36, "TransportItem", { TransportItemId: 287, Tracks: [] });
+  const slowRead = createQueueRead({ link: { session: () => ({ graph: g, g: {} }) }, inTurn: (fn) => fn(), on: () => true,
+    zones: () => [{ zone_id: ZID }], read: async () => ({ count: 3, current: null, remaining: null, oids: ["30", "33", "36"] }), itemMs: 5000 });
+  const t0 = Date.now();
+  assert.deepEqual(await slowRead.items(ZID, 100), { fallback: "the queue's items can't all be said: an item came without tracks" });
+  assert.ok(Date.now() - t0 < 1000, "not waited out");
+});
+
+test("where it starts is never Count less TrackCountRemaining: tracks against items", async () => {
+  const g = server();
+  // NowPlaying not in the read, no CurrentItemIndex: only TrackCountRemaining would place it, and it isn't believed.
+  g.put(10, "Zone", { ZoneId: Buffer.from(ZID, "hex"), Name: "Stereo Fives", NowPlaying: ref(99), Queue: ref(60) });
+  const q = createQueueRead({ link: { session: () => ({ graph: g, g: {} }) }, inTurn: (fn) => fn(), on: () => true,
+    zones: () => [{ zone_id: ZID }], read: async () => ({ count: 3, current: null, remaining: 2, oids: ["30", "33", "36"] }), itemMs: 60 });
+  assert.deepEqual(await q.items(ZID, 100), { items: [] });
+  // CurrentItemIndex places it.
+  const c = createQueueRead({ link: { session: () => ({ graph: g, g: {} }) }, inTurn: (fn) => fn(), on: () => true,
+    zones: () => [{ zone_id: ZID }], read: async () => ({ count: 3, current: 1, remaining: 2, oids: ["30", "33", "36"] }), itemMs: 60 });
+  assert.deepEqual((await c.items(ZID, 100)).items.map((x) => x.queue_item_id), [217, 287]);
 });
 
 test("an item pushed while it is waited for is said", async () => {
@@ -177,8 +210,7 @@ test("play from here the official way, with why: off, no zone, a queue not by re
   assert.deepEqual(await reader({ graph: g }).q.playFromHere(ZID, 1), { fallback: "the zone's queue wasn't sent by reference" });
   assert.deepEqual(await reader({ sendFails: true }).q.playFromHere(ZID, 1), { fallback: "the connection closed before PlayFromHere could be sent" });
   const bad = reader();
-  assert.deepEqual(await bad.q.playFromHere(ZID, "x"), { fallback: "not a queue item's id" });
-  assert.deepEqual(await bad.q.playFromHere(ZID, -1), { fallback: "not a queue item's id" });
+  for (const id of ["x", -1, "", " ", true, [], "1.5", 1.5]) assert.deepEqual(await bad.q.playFromHere(ZID, id), { fallback: "not a queue item's id" }, JSON.stringify(id));
   assert.equal(bad.sent.length, 0);
   // Not limited to a queue Rouen may read whole: it reads nothing.
   assert.deepEqual(await reader({ count: 8000 }).q.playFromHere(ZID, 1), { ok: true });
@@ -201,6 +233,12 @@ test("the peek: your server's items first; the official API's otherwise, the rea
   assert.deepEqual(await peekQueueRaw("z", 2), [{ queue_item_id: 9 }]);
   assert.equal(subscribed, 202, "answered inside subscribe_queue, and still let go");
   assert.deepEqual(logged, ["[queue peek] the official way: native mode is off"]);
+  // Each zone's reason its own: another zone's doesn't make the first said again.
+  native = { items: async (zone) => ({ fallback: zone === "z" ? "native mode is off" : "no zone of that id" }) };
+  await peekQueueRaw("y", 2);
+  await peekQueueRaw("z", 2);
+  await peekQueueRaw("y", 2);
+  assert.deepEqual(logged, ["[queue peek] the official way: native mode is off", "[queue peek] the official way: no zone of that id"]);
   assert.deepEqual(await peekQueueRaw("", 2), []);
   native = null;
   const none = createQueuePeek({ core: () => null, native: () => null, log: () => {} });
