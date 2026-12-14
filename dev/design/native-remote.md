@@ -3796,3 +3796,51 @@ Playlist", then its items (`Playlist::VirtualItemsQuery`, proven, §12.2), kept 
 
 **Proof.** No new method. Believed when a playlist found by the owner's search opens and plays as before, and the log
 says `[streaming] playlist "…" of the search: N tracks from your server`.
+
+### 19.21 Finding the server itself (§19.3 step 7, §17.3 A, 2.0.10-t22)
+
+The native link needs only the server's address and its `core_id` (§17.1). Until now both came from the extension's
+pairing, so the link waited for Rouen to be enabled in Roon's Settings → Extensions. Rouen now finds the server as
+Roon's own apps do, by SOOD (`lib/roon-direct/discovery.js`):
+
+- **The query.** One UDP socket of Rouen's own (any port) sends SOOD's query for Roon Core's service id
+  (`00720724-5143-4a9b-abac-0e50cba674bb`, node-roon-api's) to port 9003: to the multicast group 239.255.90.90 (by the
+  system's default interface), to each IPv4 interface's broadcast address, and, when `ROON_CORE_IP` is set (Docker on
+  macOS, no multicast), straight to that address. Every 10 s until a server answers, then every minute. The packet is
+  node-roon-api's own (`sood.js`), written in the module so it can go to one address and be tested without a network.
+  A socket that fails is said and opened again at the next query; one that can't broadcast is said, and still asks
+  the group and `ROON_CORE_IP`.
+- **The answer.** A reply (type `R`) for that service id with a `unique_id` is a server: its address the one the
+  reply came from (never one it names: `_replyaddr` is for queries; one of Rouen's own addresses is reached on the
+  loopback, as node-roon-api does), its `unique_id` as the `core_id`. A server answering from a second address while
+  its first still answers (several network interfaces) stays where it is; it moves only when that address was silent
+  two whole rounds (130 s), or at once to `ROON_CORE_IP`'s (named as an address; a host name gets no preference).
+- **Which server.** While paired, the pairing's. Unpaired, the one native mode last read (stage 1's stored `coreId`);
+  a Rouen never tied to one (a first install, the extension never enabled) takes the first server that answers (the
+  first still answering, if it has gone silent two rounds), so
+  that once Roon is set up with its own remote app, Rouen reaches it with no Extensions step at all (the owner,
+  2026-12-14: "auto discover the Roon server and act as an unofficial Roon remote app"). Any other server is said once
+  in the log, "not used". (Choosing one in Settings, for a network with several, stays §17.3 A's.)
+- **What the link takes.** The pairing's address, `core_id` and version while paired (proven, §17.1). Without a
+  pairing, the server found, with the version the pairing last gave for that same `core_id` (stage 1's stored one),
+  else none; never SOOD's `display_version`: it is not proven the same, and a difference would read as a server
+  update, a whole read again on every start. A version unknown on either side is no update in stage 1 (a server
+  found before any pairing has none; the pairing that comes later gives one, and that is not a change). The pairing's
+  version for a server read without one is recorded then, so its next update is seen. A pairing that brings nothing new
+  while a check is already under way (SOOD's answer set it going, then the pairing came) does not start the check again. Unpaired, a
+  server update is not seen as one; the server restarts with it, and the link that opens again reads everything
+  afresh on its new session. The server found, or moved, asks stage 1 again as a pairing does (`paired()`) only
+  while unpaired, so the link comes up without the extension enabled. The link remembers the `core_id` and address
+  it opened to: named another server (the pairing comes for another than the one found first), it closes and opens
+  to that one at once, and one named while the link is still opening is not used: that opening is closed and the named
+  one opened; while down, the same server at a new address is tried at once, not at the retry. Covers
+  (`roonCoreHost()`) take the found address too, at the image port `ROON_CORE_PORT` or 9330 as before.
+  `ROUEN_NATIVE=off`, or native mode declined, asks nothing.
+- **What it is not.** SOOD calls nothing on the server: it is how every Roon app on the network finds it. The rest of
+  Rouen that still uses the official API (§17.2) still waits for the pairing; that goes with §17.3 D.
+
+**Proof.** That `unique_id` is the `core_id` is believed (node-roon-api pairs by it), not proven. The pairing usually
+comes after SOOD's first answer (and, on a first install, may never come), so when it comes the log says, once per server while Rouen runs, `[roon-direct] discovery: the
+pairing's server is "…" found at …: its id is the pairing's`, or `is not among those found`. Believed when the owner's
+log says `its id is the pairing's`, and, with Rouen disabled in Roon's Settings → Extensions, `[roon-direct] link up`
+follows `discovery: found Roon server "…"`.

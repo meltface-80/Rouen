@@ -6,6 +6,20 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.10-t22] — 2026-12-14
+
+### Changed
+
+- **Rouen finds your Roon server itself, as Roon's own apps do** (native mode, `dev/design/native-remote.md` §19.21):
+  once Roon is set up with its own remote app, Rouen's native connection reaches the server without Rouen being
+  enabled in Roon's Settings → Extensions, even on a first install. It asks the network every 10 s until a server
+  answers (and straight at `ROON_CORE_IP` when set), then every minute. Rouen keeps to the server it is paired with,
+  or last read; never tied to one, it takes the first that answers, and moves to the pairing's if that is another.
+  The log says whether the server found is the pairing's. The parts of Rouen that still use the official API still
+  need the extension enabled, until they are moved.
+- A server version that is not known (a server found before any pairing) no longer counts as a server update.
+- `ROON_CORE_IP` and `ROON_CORE_PORT` are read by `lib/core-address.js`, moved out of `index.js` unchanged.
+
 ## [2.0.10-t21] — 2026-12-14
 
 ### Changed
