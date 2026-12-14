@@ -6,6 +6,24 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.10-t5] — 2026-12-14
+
+### Changed
+
+- **An album's page comes from your server's own album, as Roon's apps read it.** The track list, each track's artists
+  and the discs now come from Library::GetAlbum over native mode's connection, by the same rules your server's own
+  browse uses: hidden tracks left out, each track's line its main performers, ensembles, composers and conductors (a
+  name counted once by Roon's own name matching), a set's discs as "Disc N", with the disc's own title where Roon has
+  one. A duplicate opens as itself, not as the copy Roon shows. The page offers Play Now, Add Next, Queue and Start
+  Radio, as before.
+- **A track's Play Now, Add Next and Queue go through your server's own PlayTrack**, as do a played track put next
+  again from the queue's history, alone or several at once. Sent this way for the first time: check that a track's Add
+  Next plays next and its Queue lands at the end.
+- Where the page can't be read (a Genre, Tag or Label list's place, the library read on an earlier connection, the
+  album or its tracks not come within 3 s) or a track can't be sent, the album opens and plays the old way, through
+  the extension API's browse, and the log says why.
+- `/api/album` moved out of `index.js` into `lib/routes/album.js`.
+
 ## [2.0.10-t4] — 2026-12-14
 
 ### Changed

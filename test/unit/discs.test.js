@@ -19,7 +19,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { discsOf, numberOf } = require("../../lib/discs");
 const { createAlbumOpen } = require("../../lib/provider/public/album-open");
-const { loadIndexFunctions, indexSource } = require("../lib/extract");
+const { loadIndexFunctions } = require("../lib/extract");
 
 const PLAY = { title: "Play Album", hint: "action_list", item_key: "p" };
 const T = (title) => ({ title, subtitle: "Pink Floyd", hint: "action_list", item_key: "t:" + title });
@@ -133,10 +133,10 @@ test("/api/album's album read carries the discs (v1.9.4)", async (t) => {
   });
 });
 
-test("the /api/album route hands the disc names on (v1.9.4)", () => {
-  const src = indexSource();
+test("the /api/album route hands the disc names on (v1.9.4; lib/routes/album.js since 2.0.10-t5)", () => {
+  const src = require("fs").readFileSync(require("path").join(__dirname, "../../lib/routes/album.js"), "utf8");
   const at = src.indexOf('app.get("/api/album",');
   assert.ok(at > -1, "the /api/album route moved");
-  const route = src.slice(at, src.indexOf("\n});", at));
+  const route = src.slice(at, src.indexOf("\n  });", at));
   assert.match(route, /discs:\s*r\.discs/, "/api/album no longer sends the discs Shelf lists");
 });
