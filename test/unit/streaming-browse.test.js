@@ -344,3 +344,35 @@ test("2.0.10-t19, the review's: a search's play or open takes the one the server
   await s.level({ service: "search", q: "blue", path: JSON.stringify([["Albums", 0], ["Blue", 0]]) });
   assert.deepEqual(opened.slice(0, 2), ["Albums/2 Results", "Blue/Weezer"], "nothing seen: the one at its place, as before");
 });
+
+test("2.0.10-t20 (§19.19): a search's plays sent by the server first; not sent, the official browse's; no search plays, the official's unlogged", async () => {
+  const asked = [], lines = [];
+  let answer = { ok: true, invoked: "Queue" };
+  const native = { level: async () => ({ notSent: "x" }), play: async () => { throw new Error("a service's play asked for a search"); },
+    searchPlay: async (...a) => { asked.push(["play", ...a]); return answer; },
+    searchPlayTrack: async (...a) => { asked.push(["track", ...a]); return answer; } };
+  const { s, f } = rig({ native: () => native, log: (l) => lines.push(l), paired: false });
+  assert.deepEqual(await s.play({ service: "search", q: "homogenic", path: [["Albums", 0], ["Homogenic", 0], ["Homogenic", 0]], kind: "queue", zone_or_output_id: "z1" }),
+    { invoked: "Queue" }, "the server's, even unpaired");
+  assert.deepEqual(asked.pop(), ["play", "homogenic", [["Albums", 0], ["Homogenic", 0], ["Homogenic", 0]], "queue", "z1"]);
+  assert.deepEqual(await s.playTrack({ service: "search", q: "homogenic", path: [["Tracks", 1]], pos: 0, title: "Jóga", kind: "play_now", zone_or_output_id: "z1" }),
+    { invoked: "Queue", track: "Jóga" });
+  assert.deepEqual(asked.pop(), ["track", "homogenic", [["Tracks", 1]], 0, "Jóga", "play_now", "z1"]);
+  const paired = rig({ native: () => native, log: (l) => lines.push(l) });
+  for (const [a, logged] of [[{ notSent: "That search isn't kept: the official way plays it." }, 0], [{ notSent: "The search's top hit, not an album: the official way opens it." }, 0],
+    [{ notSent: "The search's Albums have moved." }, 1]]) {
+    answer = a;
+    lines.length = 0;
+    await paired.s.play({ service: "search", q: "homogenic", path: [["Albums", 0], ["Homogenic", 0]], kind: "play_now", zone_or_output_id: "z1" });
+    assert.deepEqual(paired.f.done.slice(-1), ["Play Now @z1"], "the official browse's");
+    assert.equal(lines.length, logged, JSON.stringify([a, lines]));
+  }
+  answer = { error: "Your server didn't answer the play." };
+  await assert.rejects(paired.s.play({ service: "search", q: "homogenic", path: [["Albums", 0], ["Homogenic", 0]], kind: "play_now", zone_or_output_id: "z1" }), (e) => e.status === 502);
+  lines.length = 0;
+  const none = rig({ native: () => ({ level: native.level, play: native.play }), log: (l) => lines.push(l) });
+  await none.s.play({ service: "search", q: "homogenic", path: [["Albums", 0], ["Homogenic", 0]], kind: "play_now", zone_or_output_id: "z1" });
+  assert.deepEqual(none.f.done, ["Play Now @z1"]);
+  assert.equal(lines.length, 0);
+  assert.equal(f.done.length, 0);
+});
