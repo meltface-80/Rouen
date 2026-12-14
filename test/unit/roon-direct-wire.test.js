@@ -15,6 +15,7 @@ const { writeFlexInt, writeFlexLong, readFlexLong, BinaryReader, BinaryWriter } 
 const { encodeRequest, encodeResponse, FrameParser } = require("../../lib/roon-direct/frame");
 const { CONNECT_REQUEST_TEMPLATE } = require("../../lib/roon-direct/connection");
 const { SIG, ALLOWED, guarded, ROOT_SERVICE } = require("../../lib/roon-direct/methods");
+const { STREAM_READS } = require("../../lib/roon-direct/streaming-sig");
 const { parseCallResult } = require("../../lib/roon-direct/remoting");
 const { dotnetGuidBytes, plainGuidBytes, brokerIdCandidates } = require("../../lib/roon-direct/brokerid");
 
@@ -159,7 +160,7 @@ test("the allowlist: the signatures, and a guard that refuses the rest", async (
     SIG.albumRetainPage, SIG.albumReleasePage, SIG.favoriteAlbums, SIG.favoriteTrack, SIG.unifiedSearch, SIG.searchDispose,
     SIG.getListenLater, SIG.addToLibrary, SIG.createPlaylist, SIG.insertTracks, SIG.insertAlbums, SIG.renamePlaylist, SIG.deletePlaylist, SIG.setListenLater,
     SIG.playlistItems, SIG.playlistItemsRetainPage, SIG.playlistItemsReleasePage, SIG.playlistItemsDispose, SIG.playPlaylist, SIG.playAlbum, SIG.playTrack, SIG.albumTrackLitesIncludingHidden,
-    SIG.createSmartPlaylist, SIG.updateSmartPlaylist, ...PLAYLIST_EDIT, ...QUEUE_EDIT, ...QUEUE_PLAY, ...PROFILES, ...TRANSPORT, ...SETTINGS, ...ZONE_SETTINGS, ...DSP_ITEMS, ...DSP_SETTINGS, ...DSP_PEQ, ...REVIEW, ...FOCUS, ...DEVICES].sort());
+    SIG.createSmartPlaylist, SIG.updateSmartPlaylist, ...PLAYLIST_EDIT, ...QUEUE_EDIT, ...QUEUE_PLAY, ...PROFILES, ...TRANSPORT, ...SETTINGS, ...ZONE_SETTINGS, ...DSP_ITEMS, ...DSP_SETTINGS, ...DSP_PEQ, ...REVIEW, ...FOCUS, ...DEVICES, ...STREAM_READS].sort());
   assert.equal(SIG.dspPeqSpec, "Sooloos.Broker.Api.ParametricEqualizerItem::SetSpec(Sooloos.Broker.Api.ParametricEqualizerSpec, bool, Base.ResultCallback)",
     "the catalogue's string (8b67208)");
   assert.deepEqual(DSP_SETTINGS.map((x) => x.replace(/Sooloos\.Broker\.Api\./g, "")), ["HeadroomAdjustmentItem::SetGainDb(double, Base.ResultCallback)",
@@ -189,7 +190,10 @@ test("the allowlist: the signatures, and a guard that refuses the rest", async (
     "Endpoint::IncrementVolumeDouble(double, Base.ResultCallback)", "Endpoint::SetMute(bool)"]);
   // The reads whose names hold a write's word ("Playlist" holds "Play"; "AlbumEditInfo" holds "Edit"), named so the
   // pattern stays as wide as it was. "TrackEditInfo" holds "Edit" too (v1.9.70-t1): a read.
-  const READS = [SIG.playlistItems, SIG.playlistItemsRetainPage, SIG.playlistItemsReleasePage, SIG.playlistItemsDispose, SIG.albumEditInfo, SIG.trackEditInfo];
+  // TIDAL's and Qobuz's list reads (§19.12, 2.0.10-t13) are every one a Get, and "…Playlists" holds "Play" too.
+  assert.ok(STREAM_READS.length === 33 && STREAM_READS.every((x) => /^Sooloos\.Broker\.Api\.(Tidal|Qobuz)::Get[A-Za-z]+\(/.test(x) && x.includes("Base.ResultCallback<")),
+    "33 reads, each a service's Get…, each answering");
+  const READS = [SIG.playlistItems, SIG.playlistItemsRetainPage, SIG.playlistItemsReleasePage, SIG.playlistItemsDispose, SIG.albumEditInfo, SIG.trackEditInfo, ...STREAM_READS];
   const writes = [...ALLOWED].filter((sig) => !READS.includes(sig) && !TRANSPORT.includes(sig)
     && /FavoriteOrBan|AddToLibrary|Edit|Play|Set|Remove|Delete|Ban\b|Create|Insert|Rename|Move/.test(sig));
   assert.deepEqual(writes.sort(), [SIG.favoriteAlbums, SIG.favoriteTrack, SIG.addToLibrary, SIG.createPlaylist, SIG.insertTracks, SIG.insertAlbums,

@@ -27,7 +27,8 @@ function rig(o = {}) {
   const zonesAsked = [], loadsAsked = [];
   const s = createStreaming({ browse: (x) => { if (x.zone_or_output_id) zonesAsked.push(x.zone_or_output_id); return f.browse(x); },
     load: (x) => { loadsAsked.push([x.offset, x.count]); return f.load(x); }, withBrowseSession: f.withBrowseSession, drillActionMenu, matchAction,
-    libraryRecord: (t, a) => { const at = o.libraryOffset ? o.libraryOffset(t, a) : null; return at === null ? null : { offset: at, title: t + " (as Roon has it)", subtitle: a }; }, defaultZone: () => "z-default", hasCore: () => o.paired !== false });
+    libraryRecord: (t, a) => { const at = o.libraryOffset ? o.libraryOffset(t, a) : null; return at === null ? null : { offset: at, title: t + " (as Roon has it)", subtitle: a }; }, defaultZone: () => "z-default", hasCore: () => o.paired !== false,
+    native: o.native, log: o.log });
   return { f, s, zonesAsked, loadsAsked, tree };
 }
 const SAW = [["What's New", 2], ["New Albums", 0], ["Selected Ambient Works 85-92", 0]];
@@ -188,4 +189,31 @@ test("the routes: a malformed request is 400, unpaired 503, and a play needs a z
   assert.equal((await call("GET /api/streaming/level", { query: { service: "tidal", path: "[]" } })).code, 503);
   assert.equal((await call("POST /api/streaming/play", { body: { service: "tidal", path: SAW, kind: "play_now" } })).code, 400);
   assert.equal((await call("POST /api/streaming/play", { body: { service: "tidal", path: SAW, kind: "explode", zone_or_output_id: "z" } })).code, 400);
+});
+
+test("2.0.10-t13 (§19.12): a service's own level from the server first; what it doesn't send, and a search, the official browse's", async () => {
+  const asked = [], lines = [];
+  let answer = { title: "TIDAL", count: 5, offset: 0, items: [], page: null };
+  const native = { level: async (service, path, offset, count) => { asked.push([service, path, offset, count]);
+    if (answer instanceof Error) throw answer; return answer; } };
+  const { s, loadsAsked } = rig({ native: () => native, log: (l) => lines.push(l), paired: false });
+  assert.equal(await s.level({ service: "tidal", path: "[]", offset: "2", count: "500" }), answer, "the server's, even unpaired");
+  assert.deepEqual(asked, [["tidal", [], 2, 100]], "the service by its key, the path, the offset and the count as the route reads them");
+  assert.equal(loadsAsked.length, 0, "the official browse not asked");
+  const paired = rig({ native: () => native, log: (l) => lines.push(l) });
+  for (const [a, logged] of [[{ notSent: "Your server refused the list (\"NotFound\")." }, true], [{ notSent: "Native mode is off." }, false],
+    [{ notSent: "An item of a list: the official way opens it." }, false], [{ notSent: "Rouen isn't connected to your server." }, false],
+    [{ notSent: "Native mode is checking your server after an update." }, false], [new Error("boom"), true]]) {
+    answer = a;
+    lines.length = 0;
+    const r = await paired.s.level({ service: "tidal", path: "[]" });
+    assert.equal(r.items[2].title, "What's New", "the official browse's level");
+    assert.equal(lines.length, logged ? 1 : 0, JSON.stringify(lines));
+  }
+  assert.deepEqual(lines, ["[streaming] tidal level from the official browse: boom"]);
+  asked.length = 0;
+  await paired.s.level({ service: "search", q: "homogenic", path: "[]" });
+  assert.deepEqual(asked, [], "a search is never the server's in this step");
+  const none = rig({ native: () => null });
+  assert.equal((await none.s.level({ service: "tidal", path: "[]" })).items[2].title, "What's New", "no connection: the official browse");
 });

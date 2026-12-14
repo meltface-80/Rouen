@@ -276,7 +276,8 @@ test("methods (2.0.9): quiet only for QUIET's reads, the review alone", async ()
   const { guarded, SIG, QUIET } = require("../../lib/roon-direct/methods");
   const asked = [];
   const g = guarded(/** @type {any} */ ({ call: (_o, s, _a, opts) => { asked.push([s, opts]); return Promise.resolve({}); } }));
-  assert.deepEqual([...QUIET], [SIG.localizedEntityText]);
+  assert.deepEqual([...QUIET], [SIG.localizedEntityText, ...require("../../lib/roon-direct/streaming-sig").STREAM_READS],
+    "the review, and TIDAL's and Qobuz's list reads (§19.12)");
   await g.call(1n, SIG.localizedEntityText, Buffer.alloc(0), { timeoutMs: 30000, quiet: true });
   assert.deepEqual(asked, [[SIG.localizedEntityText, { timeoutMs: 30000, quiet: true }]]);
   assert.throws(() => g.call(1n, SIG.getAlbum, Buffer.alloc(0), { quiet: true }), /not a call that may go unanswered/);

@@ -3539,3 +3539,45 @@ Here (Rouen has none).
 **Proof.** `VirtualItemsQuery` is proven (§12.2), and its pages push each item's `Track`; that they push the track's
 credits, performers, album and picture too, which a row needs, is believed when the owner's playlist pages show their
 lines and covers as before; until then a page whose rows don't come whole is the official one. `PlayTrack` is §19.5's.
+
+### 19.12 TIDAL's and Qobuz's menus and lists (§19.3 step 6, §18.1 step 8, 2.0.10-t13)
+
+A service's own levels (`/api/streaming/level` from `tidal` or `qobuz`), from the server's own `Tidal` and `Qobuz`
+services, the `Broker`'s members of those names. The official browse's are `Universe.cs` (`LoadTidal…`, `LoadQobuz…`),
+and Rouen's are laid out and made by the same rules (`streaming-tree.js`, `streaming-levels.js`), so a level shows
+what the official one did, its items at the same places, and the official walk opens whatever is tapped on it:
+
+- **The menus** are the browse's own, in its order: TIDAL's What's New (Albums: New, Recommended, Top 20, Masters;
+  Playlists: New, Recommended, Exclusive; Tracks: New, Recommended, Top20), TIDAL Rising (Albums, Tracks), Playlists,
+  Genres, Your Favorites (Artists, Albums, Tracks); Qobuz's New Releases (Qobuz grand selection, Still Trending, Press
+  Awards, Top albums on Qobuz), Playlists (New Releases, Focus, Listening With, Label Stories, Moods, Events and Media),
+  Taste of Qobuz (Ideal Discography, Qobuzzissimes), My Qobuz (My Playlists, Favorite Artists, Favorite Albums,
+  Favorite Tracks): what the owner's server showed (§10.2). A menu is sent with nothing asked of the server.
+- **A list** is its one call (`streaming-sig.js`, 33 reads, the catalogue's strings), asked as the browse asks it: from
+  0 for 50, or for 4,700 for the favourites; Qobuz's editorial lists with no genre (an empty `IList<string>`, framed as
+  a collection argument is, §10.1); TIDAL's Playlists (`GetMoods`) and Genres (`GetGenres`) with nothing. The answer is
+  a `PartialList<T>` (its `Items` a length-prefixed list) or, for moods and genres, a bare list (`answer-list.js`).
+- **Each item** as the browse makes it: an album (`MakeAlbumItem`) its `Title`, under it its `PerformedBy`, its
+  `Image`; a playlist (`MakePlaylistItem`) its `Name` and `NTracks(TrackCount)`, no picture; a track `MakeTrackItem`
+  (§19.11's row); an artist (`MakeTidalArtistItem`, `MakeQobuzArtistItem`) its `Name` and `Avatar`; a mood or a genre
+  its `Name` and `Image`. A subtitle is read as names, as the official answer's is. The level's title is the menu's.
+- **Read whole or not at all:** the call sent in a turn, the turn not waited for longer than a play waits (play.js's
+  4 s); its answer awaited outside the turn, up to 15 s, a quiet call (methods.js `QUIET`, as the review's: the service
+  answers once its cloud has, so one left unanswered marks nothing uncertain and holds no play up); then every item,
+  its objects and its picture, within 8 s, and an item that never can be one (none, a track not by reference, an
+  object without its name) ends the wait at once; and never with under 25,000 objects of room left and ten more for
+  each item asked for (a favourites list of 4,700 is then the official browse's on a full connection). A list read is
+  kept a minute per connection (the 12 latest), so its pages are one read; one asked for again while it is read is the
+  same read; one the server refused, answered otherwise, or didn't send whole is the official browse's for a minute
+  without asking again. Native mode off or checking after an update, no connection, the connection changing, or any of
+  those: the official browse, and the log says why (not native mode off or checking, no connection, nor an item of a
+  list, which every request would say). The menus too are the server's only while native mode is in force with a
+  connection. A level read from the server needs no official pairing.
+
+**Not in this step:** an item of a list opened (an album's, a playlist's or an artist's page; a mood's or a genre's
+level, whose reads take the mood or genre itself), a search, and every play: the official browse's, by the path of
+titles and places the server's levels gave, which are the official ones.
+
+**Proof.** None of the 33 reads has been sent before; each is a read (`Get…`, its answer a callback) and changes
+nothing. They are believed when the owner's TIDAL and Qobuz show their menus and lists, with their covers, as before,
+and the log says `[streaming] … from your server`; until then a list not read whole is the official one.

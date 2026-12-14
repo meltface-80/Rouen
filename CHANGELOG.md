@@ -6,6 +6,17 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.10-t13] — 2026-12-14
+
+### Changed
+
+- **TIDAL's and Qobuz's menus and lists come from your Roon server itself** (native mode, `dev/design/native-remote.md`
+  §19.12): What's New, TIDAL Rising, Playlists, Genres and Your Favorites; New Releases, Playlists, Taste of Qobuz and
+  My Qobuz, and every list under them, laid out and made as Roon's own browse makes them (`streaming-tree.js`,
+  `streaming-levels.js`), each list one read of the service (33 new reads, `streaming-sig.js`), kept a minute so its
+  pages are one read. An album, a playlist or an artist opened from them, a search and every play stay the official
+  browse's, as does any list not read whole (native mode off, the server busy or refusing, too little room).
+
 ## [2.0.10-t12] — 2026-12-14
 
 ### Changed
