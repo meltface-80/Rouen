@@ -56,7 +56,8 @@ function rig(o = {}) {
   const list = async (service, node) => { listed.push([service, node.call]); return o.notListed ? { notSent: "Your server refused the list." }
     : { items, refs: o.byValue ? items.map(() => ({})) : [ref(101), ref(102), ref(103)], s }; };
   // A menu's lists, as streaming-levels.js names them (the leaves of §19.16 are its own tests').
-  const levels = { list, listAt: (service, path) => list(service, nodeAt(service, path)),
+  const onlys = [];
+  const levels = { list, listAt: (service, path, only) => { onlys.push(only); return list(service, nodeAt(service, path)); },
     kindOf: (service, path) => { const n = nodeAt(service, path); return n && !("kids" in n) ? n.kind : null; },
     level: async (...a) => ({ levels: a }) };
   const lines = [];
@@ -66,7 +67,7 @@ function rig(o = {}) {
   let other = !!o.otherSession;
   const album = createStreamingAlbum({ levels, link: { session: () => (other ? {} : s) }, inTurn, off: () => o.off || null,
     log: (l) => lines.push(l), waitMs: o.waitMs ?? 1000, answerMs: o.answerMs ?? 150, now: () => t });
-  return { album, calls, listed, lines, turns, g, later: (ms) => { t += ms; }, swap: () => { other = true; } };
+  return { album, calls, listed, lines, turns, g, onlys, later: (ms) => { t += ms; }, swap: () => { other = true; } };
 }
 const NEW = [["What's New", 0], ["Albums", 0], ["New", 0]];
 
@@ -165,4 +166,29 @@ test("the connection changed while the album was asked for: its answer not read 
   swap = r0.swap;
   const r = await r0.album.level("tidal", [...NEW, ["Blue", 0]], 0, 60);
   assert.ok(/connection to your server changed/.test(r.notSent), JSON.stringify(r));
+});
+
+test("2.0.10-t18 (§19.17): what an album's page holds for its plays: GetAlbum's Album and each track's Track, of the connection read on", async () => {
+  const { album, calls } = rig();
+  for (let i = 0; i < 2; i++) {
+    const got = await album.held("tidal", [...NEW, ["Blue", 0]]);
+    assert.deepEqual([got.album, got.tracks.map((t) => [t.title, t.oid]), got.self.title, got.item.image_key],
+      [7000n, [["1. All I Want", 7101n], ["2. My Old Man", 7102n]], "Blue", "c0"], i ? "kept" : "read");
+    assert.ok(got.s && got.s.graph, "the connection it was read on");
+  }
+  assert.equal(calls.length, 1);
+  assert.match((await rig({ refuse: true }).album.held("tidal", [...NEW, ["Blue", 0]])).notSent, /refused/);
+});
+
+test("2.0.10-t18 (§19.17): a play's album is the one kept whole, whatever its age, at its very place; nothing asked for", async () => {
+  const { album, calls, onlys, later } = rig();
+  assert.match((await album.held("tidal", [...NEW, ["Blue", 0]], true)).notSent, /isn't kept whole/);
+  assert.deepEqual([calls.length, onlys], [0, [true]], "GetAlbum sent, or the list read, for a play");
+  await album.level("tidal", [...NEW, ["Blue", 0]], 0, 60);
+  later(10 * 60000);
+  const got = await album.held("tidal", [...NEW, ["Blue", 0]], true);
+  assert.deepEqual([got.album, got.tracks.length, onlys.at(-1)], [7000n, 2, true]);
+  assert.match((await album.held("tidal", [...NEW, ["Blue", 1]], true)).notSent, /has moved/, "another Blue, or one moved: not sent");
+  assert.equal((await album.held("tidal", [...NEW, ["Blue", 1]])).album, 7000n, "a page's: the first of the title, as the official one");
+  assert.equal(calls.length, 1);
 });

@@ -115,3 +115,28 @@ test("only the 20 latest used playlists' tracks are kept", async () => {
   await album.level("tidal", [...NEW, ["Mix 501", 1]], 0, 60);
   assert.equal(read.length, 22, "the least lately used read again: no longer kept");
 });
+
+test("2.0.10-t18 (§19.17): what a playlist's page holds for its plays: the list's own playlist object and each row's Track", async () => {
+  const TRACKED = [{ title: "Pink Moon", subtitle: "Nick Drake", track: "9001" }, { title: "Solid Air", subtitle: "John Martyn", track: "9002" }];
+  const { playlist, read } = rig({ rows: () => TRACKED });
+  const got = await playlist.held("tidal", [...NEW, ["Folk", 1]]);
+  assert.deepEqual([got.oid, got.rows.map((r) => r.track), got.self], [402n, ["9001", "9002"], { title: "Folk", subtitle: "1 Track", hint: "list", image_key: null, pos: 1 }]);
+  assert.ok(got.s && got.s.graph);
+  assert.deepEqual(read.map((r) => r[1]), [402n]);
+  assert.match((await playlist.held("tidal", NEW)).notSent, /Not a playlist/);
+});
+
+test("2.0.10-t18 (§19.17): a play's playlist is the one kept, whatever its age, at its very place; nothing read", async () => {
+  const { album, playlist, calls, read, later } = rig();
+  assert.match((await playlist.held("tidal", [...NEW, ["Folk", 0]], true)).notSent, /isn't kept/, "its list not read");
+  assert.equal(calls.length, 0);
+  await album.level("tidal", NEW, 0, 60);
+  assert.match((await playlist.held("tidal", [...NEW, ["Folk", 0]], true)).notSent, /isn't kept/, "its rows not read");
+  assert.deepEqual([calls.length, read.length], [1, 0]);
+  await album.level("tidal", [...NEW, ["Folk", 0]], 0, 60);
+  later(10 * 60000);
+  const got = await playlist.held("tidal", [...NEW, ["Folk", 0]], true);
+  assert.deepEqual([got.oid, got.rows.length], [401n, 2]);
+  assert.match((await playlist.held("tidal", [...NEW, ["Folk", 2]], true)).notSent, /has moved/);
+  assert.deepEqual([calls.length, read.length], [1, 1]);
+});

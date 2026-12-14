@@ -3696,3 +3696,30 @@ official ones).
 **Proof.** None of the four reads has been sent before; each is a read (`Get…`, its answer a callback) and changes
 nothing. They are believed when the owner's TIDAL moods and genres show their lists as before and the log says
 `[streaming] TIDAL moodPlaylists: N from your server` (and `genrePlaylists`, `genreAlbums`, `genreTracks`).
+
+### 19.17 TIDAL's and Qobuz's plays (§18.1 step 8, 2.0.10-t18)
+
+The plays of the pages and lists §19.12–§19.16 read, sent by the server's own Transport on the very objects shown, as
+its browse's menus send them (`Universe.cs` `PlayAlbum`, `PlayPlaylist`, `PlayTrack`, `PlayPlaylistItem`); no new
+method:
+
+- **An album's page** (§19.13): Play Now, Add Next, Queue, `Transport::PlayAlbum` on the Album `Library::GetAlbum`
+  answered with, as §19.4 sends a library album's.
+- **A playlist's page** (§19.15): Play Now, Shuffle, Add Next, Queue, `Transport::PlayPlaylist` on the list's own
+  playlist object with no item, as §19.10 sends a library playlist's.
+- **A track** of an album's page (`LoadAlbum` makes each with `MakeTrackItem`), of a playlist's page (its row's Track,
+  as §19.11), or of a list of tracks (§19.12, §19.16: the list's item at its place): Play Now, Add Next, Queue,
+  `Transport::PlayTrack` on that Track, as §19.5 sends an album's track.
+- **Which one:** the page or the list the path ends on as it is kept, whatever its age (the one shown, or read since):
+  nothing is read on a play, so a play waits on no service's cloud and plays reach the server's turn in the order
+  asked. The album or playlist at the very place asked for when its title is the one shown there, a track likewise
+  (not §19.13's first of that title, which a page's read keeps); one not kept, moved, held by value, or read on an
+  earlier connection (an object id names an object on its own connection alone) is not sent.
+- **Not sent, the official browse's:** Start Radio, an artist's Shuffle, a playlist track's Play From Here, a search,
+  a page or list not kept whole, native mode off; the usual of these are not a log line each. A play sent and not answered is an error, never played again the
+  official way (§19.4's rule: a second play would play twice).
+
+**Proof.** `PlayAlbum`, `PlayTrack` and `PlayPlaylist` are proven (§19.4, §19.5, §19.10); what is new is the object
+they are sent: a TIDAL or Qobuz album, track or playlist, which the server's own browse sends the same methods. They
+are believed when the owner's TIDAL and Qobuz plays start as before and the log says `Queue: "…" on "…"` (the play sent)
+rather than `[streaming] play from the official browse: …`.
