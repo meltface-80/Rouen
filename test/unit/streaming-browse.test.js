@@ -273,3 +273,74 @@ test("2.0.10-t18 (§19.17): a play sent by the server first; not sent, the offic
   const none = rig({ native: () => null });
   assert.deepEqual(await none.s.play({ service: "tidal", path: SAW, kind: "queue", zone_or_output_id: "z1" }), { invoked: "Queue" }, "no connection: the official browse");
 });
+
+test("2.0.10-t19 (§19.18): Roon's search's own level and lists from the server first, by its terms; what it doesn't send, the official browse's", async () => {
+  const asked = [], lines = [];
+  let answer = { title: "Search", count: 1, offset: 0, items: [{ title: "Albums", subtitle: "1 Result", hint: "list", image_key: null, pos: 0 }], page: null };
+  const native = { level: async () => { throw new Error("a service's level asked for a search"); },
+    search: async (...a) => { asked.push(a); if (answer instanceof Error) throw answer; return answer; } };
+  const unpaired = rig({ native: () => native, log: (l) => lines.push(l), paired: false });
+  assert.equal(await unpaired.s.level({ service: "search", q: " homogenic ", path: JSON.stringify([["Albums", 0]]), offset: "1", count: "500" }), answer, "the server's, even unpaired");
+  assert.deepEqual(asked, [["homogenic", [["Albums", 0]], 1, 100]], "the terms as the route reads them, the path, the offset and the count");
+  assert.equal(unpaired.loadsAsked.length, 0);
+  const { s } = rig({ native: () => native, log: (l) => lines.push(l) });
+  for (const [a, logged] of [[{ notSent: "Your server refused the search (\"NotFound\")." }, 1], [new Error("boom"), 1],
+    [{ notSent: "An item of a list: the official way opens it." }, 0], [{ notSent: "The search's Composers: the official way shows them." }, 0],
+    [{ notSent: "Not one of the search's lists: the official way opens it." }, 0], [{ notSent: "Native mode is off." }, 0]]) {
+    answer = a;
+    lines.length = 0;
+    const r = await s.level({ service: "search", q: "homogenic", path: "[]" });
+    assert.equal(r.items[0].title, "Albums", "the official browse's level");
+    assert.equal(lines.length, logged, JSON.stringify([a, lines]));
+    if (logged) assert.match(lines[0], /^\[streaming\] search level from the official browse: (Your server refused|boom)/);
+  }
+  const levelsOnly = rig({ native: () => ({ level: native.level }) });
+  assert.equal((await levelsOnly.s.level({ service: "search", q: "homogenic", path: "[]" })).items[0].title, "Albums", "no search of its own: the official one");
+});
+
+test("2.0.10-t19, the review's: a search's play or open takes the one the server's own search showed there, of two of one title", async () => {
+  const track = (by) => ({ title: "Blue Moon", subtitle: `[[1|${by}]]`, hint: "action_list", items: [{ title: "Play Now", hint: "action" }, { title: "Queue", hint: "action" }] });
+  const album = (by) => ({ title: "Blue", subtitle: by, hint: "list", items: [{ title: "Play Album", hint: "action_list", items: [{ title: "Play Now", hint: "action" }] }] });
+  const f = fakeBrowse({ title: "Explore", items: [] }, { search: () => ({ title: "Search", items: [
+    { title: "Albums", subtitle: "2 Results", hint: "list", items: [album("Weezer"), album("Joni Mitchell")] },
+    { title: "Tracks", subtitle: "2 Results", hint: "list", items: [track("Chet Baker"), track("Nick Drake")] }] }) });
+  const { drillActionMenu, matchAction } = createAlbumOpen({ browse: f.browse, load: f.load, roonBrowseError: (_d, what) => new Error(what + " didn't open") });
+  const by = new Map(), opened = [];
+  let seen = null;
+  const asked = [];
+  const s = createStreaming({ browse: (x) => { if (x.item_key) opened.push(by.get(x.item_key)); return f.browse(x); },
+    load: async (x) => { const r = await f.load(x); for (const it of r.items) by.set(it.item_key, `${it.title}/${it.subtitle}`); return r; },
+    withBrowseSession: f.withBrowseSession, drillActionMenu: (h, k, key) => { opened.push(by.get(key)); return drillActionMenu(h, k, key); }, matchAction,
+    libraryRecord: () => null, defaultZone: () => "z", hasCore: () => true,
+    native: () => ({ level: async () => ({ notSent: "x" }), search: async () => ({ notSent: "An item of a list: the official way opens it." }),
+      seen: (...a) => { asked.push(a); return seen; } }) });
+  const play = () => s.playTrack({ service: "search", q: "blue", path: [["Tracks", 1]], pos: 0, title: "Blue Moon", kind: "play_now", zone_or_output_id: "z" });
+  const playedBy = () => opened.filter((o) => /^Blue Moon\//.test(o)).pop();
+  await play();
+  assert.equal(playedBy(), "Blue Moon/[[1|Chet Baker]]", "nothing seen: the one at its place, as before");
+  assert.deepEqual(asked.pop(), ["blue", [["Tracks", 1]], 0]);
+  seen = ["2 Results", "Nick Drake"];
+  await play();
+  assert.equal(playedBy(), "Blue Moon/[[1|Nick Drake]]", "the one the server showed there, found further on");
+  seen = ["2 Results", "Ella Fitzgerald"];
+  await play();
+  assert.equal(playedBy(), "Blue Moon/[[1|Chet Baker]]", "none that says it: the one at its place");
+  await s.playTrack({ service: "search", q: "blue", path: [["Tracks", 1]], pos: 1, title: "Blue Moon", kind: "play_now", zone_or_output_id: "z" });
+  assert.equal(playedBy(), "Blue Moon/[[1|Nick Drake]]", "none that says it: the one at its place, not the first so titled");
+  opened.length = 0;
+  seen = ["2 Results", "Joni Mitchell", null];
+  await s.level({ service: "search", q: "blue", path: JSON.stringify([["Albums", 0], ["Blue", 0]]) });
+  assert.deepEqual(opened.slice(0, 2), ["Albums/2 Results", "Blue/Joni Mitchell"], "a level opened from a list: the one shown");
+  assert.deepEqual(asked.pop(), ["blue", [["Albums", 0], ["Blue", 0]], -1]);
+  opened.length = 0;
+  await s.play({ service: "search", q: "blue", path: [["Albums", 0], ["Blue", 0]], kind: "play_now", zone_or_output_id: "z" });
+  assert.equal(opened[1], "Blue/Joni Mitchell", "and its play");
+  seen = ["2 Results", "Ella Fitzgerald", null];
+  opened.length = 0;
+  await s.level({ service: "search", q: "blue", path: JSON.stringify([["Albums", 0], ["Blue", 1]]) });
+  assert.equal(opened[1], "Blue/Joni Mitchell", "none that says it: the one at its place, not the first so titled");
+  seen = null;
+  opened.length = 0;
+  await s.level({ service: "search", q: "blue", path: JSON.stringify([["Albums", 0], ["Blue", 0]]) });
+  assert.deepEqual(opened.slice(0, 2), ["Albums/2 Results", "Blue/Weezer"], "nothing seen: the one at its place, as before");
+});

@@ -6,6 +6,15 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.10-t19] — 2026-12-14
+
+### Changed
+
+- **Roon's search on the streaming screen comes from your Roon server itself** (native mode,
+  `dev/design/native-remote.md` §19.18): its top hit and its lists, and the Artists, Albums, Playlists and Tracks
+  under it, as Roon's own browse makes them, from one search kept a minute (`streaming-search.js`). Anything opened
+  from a list, and every play, stay the official browse's.
+
 ## [2.0.10-t18] — 2026-12-14
 
 ### Changed
