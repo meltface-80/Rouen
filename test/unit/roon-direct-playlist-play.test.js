@@ -65,14 +65,14 @@ function rig(o = {}) {
   const inTurn = (fn) => { const t = turns.then(fn); turns = t.catch(() => {}); return t; };
   const reads = [];
   const playlists = { read: async () => (reads.push(1), o.notRead ? { notSent: "Your server didn't send its playlists." }
-    : { list: lists.map(([oid, name]) => ({ oid: BigInt(oid), name })) }) };
+    : { list: lists.map(([oid, name], at) => ({ oid: BigInt(oid), name, at })), total: lists.length }) };
   const play = createPlay({ link: { session: () => s }, inTurn, log: (l) => lines.push(l),
     // The library read is no part of a playlist's play: off says so for the album's, and is not asked.
     off: () => "The library in force was read on an earlier connection.", inForce: () => null,
     playlistOff: () => (o.checking ? "Native mode is checking your server after an update." : o.off ? "Native mode is off." : null),
     profile: () => o.chosen || null, playlists: o.noLists ? undefined : playlists,
     zone: (id) => (id === "16aa" ? { zone_id: "16aa", display_name: "TV Speaker" } : null) });
-  return { play, calls, lines, reads };
+  return { play, calls, lines, reads, session: () => s };
 }
 
 test("each kind: PlayPlaylist to the Transport with no item, the playlist of that name, with its Priority", async () => {
@@ -81,7 +81,7 @@ test("each kind: PlayPlaylist to the Transport with no item, the playlist of tha
     play_next: [{ Priority: 3, Shuffle: false }, "Add Next"], queue: [{ Priority: 4, Shuffle: false }, "Queue"] };
   for (const [kind, [params, name]] of Object.entries(want)) {
     const { play, calls, lines } = rig();
-    assert.deepEqual(await play.playlist("Road trip", "16aa", kind), { ok: true, invoked: name });
+    assert.deepEqual(await play.playlist(1, "Road trip", "16aa", kind), { ok: true, invoked: name });
     assert.deepEqual([calls.length, calls[0].oid, calls[0].sig], [1, "50", SIG.playPlaylist]);
     assert.deepEqual(readArgs(calls[0].args), { zone: 60n, profile: ME, params, playlist: 901n, item: 0n },
       kind + ": no library read asked for; Now's Priority left out, Next and Queue send theirs");
@@ -96,44 +96,73 @@ test("at Now the arguments are the bytes the smart playlists' proven play sent",
   assert.deepEqual(readArgs(proven).params, { Shuffle: true }, "Shuffle alone, as §12.4 proved it");
 });
 
-test("the name: exactly, never another case; another profile's left out; none or two: not sent", async () => {
-  const exact = rig({ lists: [[900, "Sunday", undefined], [902, "SUNDAY", undefined]] });
-  await exact.play.playlist("SUNDAY", "16aa", "queue");
-  assert.equal(readArgs(exact.calls[0].args).playlist, 902n, "the exact one, not one in another case");
-  const theirs = rig({ twoProfiles: true, chosen: ME.toString("hex"), lists: [[900, "Sunday", 71], [903, "Sunday", 70]] });
-  await theirs.play.playlist("Sunday", "16aa", "queue");
-  assert.equal(readArgs(theirs.calls[0].args).playlist, 903n, "another profile's playlist of that name is left out");
-  for (const [o, name, why] of [
-    [{}, "Nope", /no playlist called "Nope"/],
-    [{ lists: [[900, "SUNDAY", undefined]] }, "Sunday", /no playlist called "Sunday"/],
-    [{ twoProfiles: true, chosen: ME.toString("hex"), lists: [[900, "Sunday", 71], [903, "SUNDAY", 70]] }, "Sunday", /no playlist called "Sunday"/],
-    [{ checking: true }, "Sunday", /checking your server after an update/],
-    [{ lists: [[900, "Sunday", undefined], [904, "Sunday", undefined]] }, "Sunday", /2 playlists called "Sunday"/],
-    [{ twoProfiles: true }, "Sunday", new RegExp(WHY_HOUSEHOLD.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))],
-    [{ notRead: true }, "Sunday", /didn't send its playlists/],
-    [{ off: true }, "Sunday", /Native mode is off/],
-    [{ noLists: true }, "Sunday", /can't read your server's playlists/],
-    [{}, "", /No playlist named/],
+test("the playlist: at its place with its name, else the one of that name, exactly; none or two: not sent", async () => {
+  const sent = async (o, offset, name) => { const r = rig(o); await r.play.playlist(offset, name, "16aa", "queue"); return readArgs(r.calls[0].args).playlist; };
+  assert.equal(await sent({ lists: [[900, "Sunday", undefined], [902, "SUNDAY", undefined]] }, null, "SUNDAY"), 902n,
+    "the exact one, not one in another case");
+  const twins = { lists: [[900, "Sunday", undefined], [904, "Sunday", undefined]] };
+  assert.equal(await sent(twins, 1, "Sunday"), 904n, "two of a name: the one at the place asked");
+  assert.equal(await sent(twins, 0, "Sunday"), 900n);
+  assert.equal(await sent({}, 0, "Road trip"), 901n, "moved since: the one of that name");
+  assert.equal(await sent({ twoProfiles: true, chosen: ME.toString("hex"), lists: [[900, "Sunday", 71]] }, 0, "Sunday"), 900n,
+    "another profile's playlist is played, as the official list shows every profile's");
+  for (const [o, offset, name, why] of [
+    [{}, 0, "Nope", /no playlist called "Nope"/],
+    [{ lists: [[900, "SUNDAY", undefined]] }, 0, "Sunday", /no playlist called "Sunday"/],
+    [{ checking: true }, 0, "Sunday", /checking your server after an update/],
+    [twins, null, "Sunday", /2 playlists called "Sunday"/],
+    [twins, 5, "Sunday", /2 playlists called "Sunday"/],
+    [{ twoProfiles: true }, 0, "Sunday", new RegExp(WHY_HOUSEHOLD.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))],
+    [{ notRead: true }, 0, "Sunday", /didn't send its playlists/],
+    [{ off: true }, 0, "Sunday", /Native mode is off/],
+    [{ noLists: true }, 0, "Sunday", /can't read your server's playlists/],
+    [{}, 0, "", /No playlist named/],
   ]) {
     const { play, calls } = rig(o);
-    const r = await play.playlist(name, "16aa", "queue");
+    const r = await play.playlist(offset, name, "16aa", "queue");
     assert.ok("notSent" in r && why.test(r.notSent), JSON.stringify(o) + " → " + JSON.stringify(r));
     assert.equal(calls.length, 0, "nothing sent: " + JSON.stringify(o));
   }
   const noZone = rig();
-  assert.ok("notSent" in await noZone.play.playlist("Sunday", "nope", "queue"));
+  assert.ok("notSent" in await noZone.play.playlist(0, "Sunday", "nope", "queue"));
   assert.equal(noZone.reads.length, 0, "no zone: the playlists aren't waited for");
-  assert.ok("notSent" in await noZone.play.playlist("Sunday", "16aa", "radio"), "Start Radio isn't PlayPlaylist");
+  assert.ok("notSent" in await noZone.play.playlist(0, "Sunday", "16aa", "radio"), "Start Radio isn't PlayPlaylist");
   assert.equal(noZone.calls.length, 0);
 });
 
 test("refused is not sent (the official way may play it); no answer is an error", async () => {
   const refused = rig({ refused: true });
-  assert.deepEqual(await refused.play.playlist("Sunday", "16aa", "queue"), { notSent: 'Your server refused to play it ("InvalidArgument").' });
+  assert.deepEqual(await refused.play.playlist(0, "Sunday", "16aa", "queue"), { notSent: 'Your server refused to play it ("InvalidArgument").' });
   const silent = rig({ silent: true });
-  const r = await silent.play.playlist("Sunday", "16aa", "queue");
+  const r = await silent.play.playlist(0, "Sunday", "16aa", "queue");
   assert.ok("error" in r && !("notSent" in r), JSON.stringify(r));
   const odd = rig({ odd: true });
-  const o = await odd.play.playlist("Sunday", "16aa", "queue");
+  const o = await odd.play.playlist(0, "Sunday", "16aa", "queue");
   assert.ok("error" in o && !("notSent" in o), "an answer it can't read is no refusal: the official way must not play it again");
+});
+
+test("a track of a playlist's page (§19.11, 2.0.10-t12): PlayTrack with its Priority, on the connection the page was read on", async () => {
+  const { playTrackArgs } = require("../../lib/roon-direct/args");
+  const want = { play_now: [0, "Play Now"], play_next: [3, "Add Next"], queue: [4, "Queue"] };
+  for (const kind of Object.keys(want)) {
+    const w = rig();
+    const s = { graph: null };
+    const r0 = await w.play.playlistTrack({ oid: "5003", title: "Dogs", session: s }, "16aa", kind);
+    assert.ok("notSent" in r0 && /earlier connection/.test(r0.notSent), "another connection's track: not sent");
+    assert.equal(w.calls.length, 0);
+  }
+  for (const [kind, [prio, name]] of Object.entries(want)) {
+    const w = rig();
+    const sess = w.session();
+    assert.deepEqual(await w.play.playlistTrack({ oid: "5003", title: "Dogs", session: sess }, "16aa", kind), { ok: true, invoked: name });
+    assert.deepEqual([w.calls.length, w.calls[0].oid, w.calls[0].sig], [1, "50", SIG.playTrack]);
+    assert.equal(w.calls[0].args.toString("hex"), playTrackArgs(sess.g, 60n, ME, 5003n, prio).toString("hex"), kind);
+    assert.deepEqual(w.lines, [`${name}: "Dogs" on "TV Speaker"`]);
+  }
+  for (const [o, kind, why] of [[{}, "shuffle", /isn't shuffled/], [{ checking: true }, "queue", /checking your server/], [{ off: true }, "queue", /off/]]) {
+    const w = rig(o);
+    const r = await w.play.playlistTrack({ oid: "5003", title: "Dogs", session: w.session() }, "16aa", kind);
+    assert.ok("notSent" in r && why.test(r.notSent), JSON.stringify(r));
+    assert.equal(w.calls.length, 0);
+  }
 });

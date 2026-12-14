@@ -85,6 +85,7 @@ const { mountListenLater } = require("./lib/routes/listen-later");
 const { mountPlay } = require("./lib/routes/play");
 const { createAlbumPlay } = require("./lib/album-play");
 const { createPlaylistPlay } = require("./lib/playlist-play");
+const { createPlaylistPages } = require("./lib/playlist-pages");
 const { createNativeAlbumPage } = require("./lib/album-page");
 const { mountAlbum } = require("./lib/routes/album");
 const { mountQobuzLink } = require("./lib/routes/qobuz-link");
@@ -9120,27 +9121,14 @@ const playlistArt = mountPlaylistArt(app, { settings: { load: loadPersistedSetti
   keyOf: playlistKeyOf, core: () => core, isTrack: isTrackItem,
   walk: (offset, title) => withBrowseSession(sk => loadPlaylistSession(sk, offset, title, null)) });
 
-// Every Roon playlist. One browse walk, so the client should open this on
-// demand (the side menu) rather than on every Home load.
-app.get("/api/playlists", async (req, res) => {
-  if (!core) return res.status(503).json({ error: "Not paired with Roon Core yet" });
-  try {
-    const out = await listPlaylists();
-    const cache = playlistArt.cache();
-    out.playlists = out.playlists.map(p => {
-      const k = cache[playlistKeyOf(p.title)];
-      return Array.isArray(k) ? Object.assign({}, p, { art_keys: k }) : p;
-    });
-    res.json(out);
-  } catch (e) {
-    console.warn("[playlists] list failed:", e.message);
-    res.status(500).json({ error: e.message });
-  }
-});
-
-// One Roon playlist's tracks and its play actions (lib/routes/roon-playlist.js, moved out in v2.0.3-t4).
+// The playlist list (moved in 2.0.10-t12), one Roon playlist's tracks and its play actions (lib/routes/roon-playlist.js,
+// moved out in v2.0.3-t4).
+// The list, a page and a track's play from the server's own playlists first (lib/playlist-pages.js, §19.11, 2.0.10-t12).
 const playlistPlay = createPlaylistPlay({ official: invokePlaylistAction, play: () => roonDirect.play, log: (l) => console.log(l) });
+const playlistPages = createPlaylistPages({ native: () => roonDirect.playlistPage, play: () => roonDirect.play,
+  fold: (t) => normalize(stripTrackNumber(t)), shown: stripTrackNumber, log: (l) => console.log(l) });
 mountRoonPlaylist(app, { core: () => core, withBrowseSession, loadPlaylistSession, isTrackItem, stripTrackNumber, trackNumberOf,
+  listPlaylists, artCache: () => playlistArt.cache(), keyOf: playlistKeyOf, pages: playlistPages,
   PLAYLIST_ITEMS, invokePlaylistAction: playlistPlay.invoke, invokePlaylistTrackAction, playlistArtists: { read: (t) => roonDirect.playlistArtists.read(t) },
   albumArtists: createAlbumArtists(() => albumIndex.albums, () => albumIndex.builtAt) });   // a row's album artist, by its cover (2.0.5-t1)
 

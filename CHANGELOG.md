@@ -6,6 +6,20 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.10-t12] — 2026-12-14
+
+### Changed
+
+- **A Roon playlist's page comes from your server itself** (native-remote.md §19.11): the playlist list, a
+  playlist's tracks, each one's artists and cover, as Roon's own browse makes them, read from the server's own
+  playlist a hundred tracks at a time. A track's Play Now, Add Next and Queue, and a run in the order shown, are
+  sent by the server's own `PlayTrack`. A page that can't be read whole (it didn't all come in time, the connection
+  is too full, it is over 10,000 tracks) opens the official way, as before, and so does its tracks' play.
+- **A playlist is found by its place and its name** (§19.10 changed): 2.0.10-t11 played only the household
+  profile's playlist of that name, and nothing when two shared a name; now the one at the place tapped in the list
+  is played, whoever's profile it is, as the official list shows every profile's.
+- The playlist list's route moved out of `index.js` into `lib/routes/roon-playlist.js`.
+
 ## [2.0.10-t11] — 2026-12-14
 
 ### Changed
