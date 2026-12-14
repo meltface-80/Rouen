@@ -3723,3 +3723,35 @@ method:
 they are sent: a TIDAL or Qobuz album, track or playlist, which the server's own browse sends the same methods. They
 are believed when the owner's TIDAL and Qobuz plays start as before and the log says `Queue: "…" on "…"` (the play sent)
 rather than `[streaming] play from the official browse: …`.
+
+### 19.18 Roon's search on the streaming screen (§18.1 step 8, 2.0.10-t19)
+
+The streaming screen's search (its level for the words typed, and the lists under it) from the server, as its browse
+makes it (`Universe.cs` `LoadSearch`, `LoadSearchArtists` / `Albums` / `Playlists` / `Tracks`):
+
+- **The search:** `Library::UnifiedSearch` (proven, §9.1) as the profile chosen, the words typed, `MaxCount` 50 (what
+  `LoadSearch` asks for; §9.1's 20 stays for its own searches), its result object waited for whole: every list the
+  level counts, as §9.1 reads one (all its items come, none cut short).
+- **The level:** the top hit, the last of `LoadSearch`'s `Top…` the result holds in its order (an artist, an album's
+  versions or a track's here; a composer or a work: the official level), then each list that holds any, in its order,
+  Artists, Albums, Composers, Playlists, Tags, Tracks, Works, each "N Results"; "No Results" alone when none.
+- **A list:** Artists as `MakeArtistItem` (Name, "N Albums" of `MainPerformerAlbumCount`, Avatar), Albums as
+  `MakeAlbumVersionsItem` (each versions' first album as `MakeAlbumItem`), Playlists as `MakePlaylistItem`, Tracks as
+  `MakeTrackVersionsItem` (each versions' first track as `MakeTrackItem`); Composers, Tags and Works, the official
+  browse's. The top hit is an item (one titled as a list too), never a list.
+- **Kept:** the result per connection, profile and words, a minute, the 5 latest used, so the level's pages and its
+  lists are one search; one let go (asked for after its minute, or the oldest of more than 5) is
+  `UnifiedSearchResults::Dispose()`d (proven, §9.1), sent without waiting, and Rouen's copy of the result object alone
+  forgotten (what it named stays, §9.1). One not shown (not whole within the wait, a top hit the official way's, the
+  connection changed) is let go at once, and remembered as not shown the same minute (the 20 latest), so its pages and
+  lists go the official way at once rather than each asking again. Asked only while the connection has room (find.js
+  `noRoom`).
+
+**Not in this step:** anything opened from a list (an album's versions and its page, an artist's page, a playlist's
+page), and every play: the official browse's, by the terms, the path and the places this level gave. The official
+browse searches again, perhaps as another profile, so its places can differ from those shown: its walk takes, of two
+of one title, the one whose subtitle says what the kept search showed at that place (`seen`, nothing sent); none
+that says it, the one at its place as before.
+
+**Proof.** No new method; `MaxCount` 50 is a new value of a proven parameter. Believed when the owner's searches show
+as before and the log says `[streaming] search "…": N from your server`.
