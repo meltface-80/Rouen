@@ -3791,8 +3791,7 @@ Playlist", then its items (`Playlist::VirtualItemsQuery`, proven, §12.2), kept 
 - **Its plays,** as §19.17 sends a service playlist's: Play Now, Shuffle, Add Next and Queue by `PlayPlaylist`, an
   item by `PlayPlaylistItem`'s track, only from what is kept (the search whatever its age, the rows read), the
   playlist at its very place; Start Radio the official browse's.
-- **Still the official browse's:** an artist's page from the search (`LoadArtist`, a library album query and Play
-  Artist), Composers, Tags and Works.
+- **Still the official browse's:** Composers, Tags and Works; an artist's page from the search is §19.22's since 2.0.10-t23.
 
 **Proof.** No new method. Believed when a playlist found by the owner's search opens and plays as before, and the log
 says `[streaming] playlist "…" of the search: N tracks from your server`.
@@ -3844,3 +3843,36 @@ comes after SOOD's first answer (and, on a first install, may never come), so wh
 pairing's server is "…" found at …: its id is the pairing's`, or `is not among those found`. Believed when the owner's
 log says `its id is the pairing's`, and, with Rouen disabled in Roon's Settings → Extensions, `[roon-direct] link up`
 follows `discovery: found Roon server "…"`.
+
+### 19.22 An artist's page opened from Roon's search (§18.1 step 8, 2.0.10-t23)
+
+The search's artists (its top hit when it is one, and the items of its Artists list) were the last of its items opened
+by the official browse. Roon's own browse opens each by `LoadArtist` (Universe.cs, `MakeArtistItem`): a library
+`AlbumQuery` of `DefaultAlbumQuery` (ordered by `Title`) with `RequireMainPerformers = [the performer]`, and "Play
+Artist" (an action list: Shuffle, Start Radio, `PlayArtist`) before its albums, each `MakeAlbumItem` (title, the album's
+performers, its picture) opening `LoadAlbum`. Rouen now makes that page from the server (`lib/roon-direct/search-artist.js`):
+
+- **Which artist:** the top hit when the search's top is an artist, at its place (0); else the Artists list's item at
+  its place, else the first of its name (§19.18), from the search kept. Its object (the `PerformerLite` the search
+  sent) is the performer asked for, by reference, as §6 of plays-on.md asks for one.
+- **Its albums:** one `Library::VirtualAlbumQuery` of `UiLanguage "en"`, an `AlbumQueryOrdering` of `Title` (4,
+  ascending) and `RequireMainPerformers` = [the performer], read and released page by page and disposed, as
+  `appears-on.js` reads a credit kind (its `kindOids`, now with the order as a choice), in the connection's turn when
+  it is free within a play's wait (4 s; else the official page), each page waited for 4 s. Each album is named from
+  the library records the connection read (by object id: title, artist, picture), as "Appears on" names its own.
+  The official page instead, said why: one album the library read does not hold yet (left out, every later place
+  would differ from Roon's, and the official walk goes by places); a Count as large as the library (the criterion
+  misread, plays-on.md §4); more than five pages of 100 (said at once, none paged). None: "Play Artist" alone, as
+  Roon's own shows. Kept a minute per search and artist, so an album opened from the page is the very one shown; a
+  refusal (the server's, or one of those) remembered a minute, a busy turn or a changed connection not; a read
+  already going shared.
+- **An album opened from it:** its page as §19.19 makes a version's (`Library::GetAlbum`, `streaming-album.js`), and
+  its plays (Play Now, Add Next, Queue by `PlayAlbum`; a track by `PlayTrack`) as §19.17 sends them, only from what is
+  kept, at its very place.
+- **Still the official browse's:** "Play Artist" (Shuffle, Start Radio: `PlayArtist` and `SwimArtist`, not on the
+  allowlist), Composers, Tags and Works.
+
+**Proof.** The order with a performer is new: `AlbumQueryOrdering` (proven with genres, a smart playlist's Focus,
+§12.7) beside `RequireMainPerformers` (proven, plays-on.md §6). Believed when an artist found by the owner's search
+opens with their albums in the order Roon's own app shows, and the log says
+`[streaming] artist "…" of the search: N albums from your server`.
