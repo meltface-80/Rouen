@@ -6,6 +6,15 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.10-t21] — 2026-12-14
+
+### Changed
+
+- **A playlist found by Roon's search on the streaming screen opens and plays from your Roon server itself** (native
+  mode, `dev/design/native-remote.md` §19.20): its page (Play Playlist and its tracks) and its plays, as a TIDAL or
+  Qobuz playlist's. An artist's page from the search stays the official browse's. An album that is the search's top hit
+  and is titled "Playlists" still opens and plays from your server, as in 2.0.10-t20.
+
 ## [2.0.10-t20] — 2026-12-14
 
 ### Changed
