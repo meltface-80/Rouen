@@ -11,6 +11,7 @@
 // With the ownLists fault (2.0.9, native-remote.md §4), each album also names three lists of its own by reference,
 // pushed before it, once a connection: a DataList of Discs, of PerformerLites and of TagLites, as the owner's
 // server holds one of each per album (its objects view, 2026-12-12). The member names are the fake's own.
+// An album given `hidden: true` is listed only to a query that sends IncludeHidden, and sent with IsHidden true.
 // ---------------------------------------------------------------------------
 
 const { BinaryWriter } = require("../../lib/roon-direct/wire");
@@ -50,6 +51,8 @@ function createFacts(obj, T, f, raw) {
       if (!listSent.has(oid)) { listSent.add(oid); raw(oid, typeId, new BinaryWriter().integer(0).toBuffer()); }
       return /** @type {[number, (w: any) => void]} */ ([member, (w) => w.long(oid)]);
     });
+    // A hidden album (§19.6) says so: its IsHidden true, the member after the fake's others; a visible one leaves it out.
+    if (a.hidden) lists.push([f.ownLists ? 16 : 13, (w) => w.boolean(true)]);
     return Object.assign(albumFacts(a, i), { lists });
   };
 
@@ -106,7 +109,8 @@ function typesFor(types, f) {
     out = out.map(([id, name, members]) => [id, name, /AlbumLite$/.test(name) ? members.concat(OWN_MEMBERS) : members]);
     out = out.concat(/** @type {any} */ (OWN_TYPES));
   }
-  return out;
+  // IsHidden (2.0.10-t6, native-remote.md §19.6), last: 13th, or 16th after the own lists.
+  return out.map(([id, name, members]) => [id, name, /AlbumLite$/.test(name) ? members.concat([[`bool ${A}AlbumLite::IsHidden`, 2]]) : members]);
 }
 
 /**

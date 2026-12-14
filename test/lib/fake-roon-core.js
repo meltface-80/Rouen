@@ -361,13 +361,13 @@ function startFakeCore(o) {
         refuse: (rid, why) => sock.write(encodeResponse(rid, new BinaryWriter().string(why).toBuffer())) })) return;
       if (sig.includes("Library::VirtualAlbumQuery")) {
         r.sooid();
-        const { locations } = readCriteria(r, clientTypes);
+        const { locations, hidden } = readCriteria(r, clientTypes);   // hidden: IncludeHidden sent (§19.6)
         const names = locations ? locations.map((l) => (locs.find((x) => x.oid === l) || { name: `?${l}` }).name) : null;
         rec.albumQueries.push(names || "all");
         const refuse = o.faults && o.faults.refuseAlbumQuery;
         if (refuse === "all" || (refuse === "filtered" && locations)) { sock.write(encodeResponse(f.rid, new BinaryWriter().string("Refused").toBuffer())); return; }
-        const members = !locations || (o.faults && o.faults.ignoreLocations) ? o.albums.map((a, i) => i)
-          : [...new Set(locs.filter((l) => locations.includes(l.oid)).flatMap(holds))].sort((a, b) => a - b);
+        const members = (!locations || (o.faults && o.faults.ignoreLocations) ? o.albums.map((a, i) => i)
+          : [...new Set(locs.filter((l) => locations.includes(l.oid)).flatMap(holds))].sort((a, b) => a - b)).filter((i) => hidden || !o.albums[i].hidden);
         const count = members.length;
         const answer = () => {
           if (sock.destroyed) return;
@@ -469,8 +469,8 @@ function startFakeCore(o) {
 // struct it sent — the source criterion a track query set, and the Location
 // ids an album query's RequireLocations listed (null when not sent).
 function readCriteria(r, clientTypes) {
-  /** @type {{ source: string, locations: bigint[] | null, albumTitle: string | null, albumArtist: string | null }} */
-  const out = { source: "none", locations: null, albumTitle: null, albumArtist: null };
+  /** @type {{ source: string, locations: bigint[] | null, albumTitle: string | null, albumArtist: string | null, hidden: boolean }} */
+  const out = { source: "none", locations: null, albumTitle: null, albumArtist: null, hidden: false };
   if (r.long() !== 1n) return out;
   const t = clientTypes.get(r.integer());
   const sub = new BinaryReader(r.bytes(r.integer()));
@@ -478,7 +478,7 @@ function readCriteria(r, clientTypes) {
     const idx = sub.flexInt();
     if (idx === 0) break;
     const [name, prop] = t.members[idx - 1];
-    if (prop === 2) { const v = sub.boolean(); const m = /RequireIs(Local|Tidal|Qobuz)$/.exec(name); if (v && m) out.source = m[1].toLowerCase(); }
+    if (prop === 2) { const v = sub.boolean(); const m = /RequireIs(Local|Tidal|Qobuz)$/.exec(name); if (v && m) out.source = m[1].toLowerCase(); if (v && /::IncludeHidden$/.test(name)) out.hidden = true; }
     else if (prop === 20) {
       const v = sub.string();
       if (name.endsWith("::AlbumTitleTextFilter")) out.albumTitle = v;

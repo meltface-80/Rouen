@@ -118,6 +118,8 @@
       out.push("Your library is your server's own list: " + n(lib.albums) + " albums — Local " + n(lib.bySource.local) + " · Qobuz " + n(lib.bySource.qobuz) + " · TIDAL " + n(lib.bySource.tidal) + (lib.bySource.none ? " · no source " + n(lib.bySource.none) : "") + ".");
       // Opened through the official API until album pages go native (N1b).
       if (lib.unpaired) out.push(n(lib.unpaired) + " of them the official API lists under another name: those open through your server's search.");
+      // Hidden albums, read as "Show hidden" lists them (2.0.10-t6, native-remote.md §19.6): counted apart from those.
+      if (lib.hidden) out.push(n(lib.hidden) + " of them hidden on your server (duplicates, or hidden by hand), shown as its \"Show hidden\" shows them.");
     } else if (r) {
       out.push("Matched " + n(r.matched) + " of " + n(r.albums) + " albums — Local " + n(r.bySource.local) + " · Qobuz " + n(r.bySource.qobuz) + " · TIDAL " + n(r.bySource.tidal) + ".");
       // Rouen's own guesses are not asked while Roon direct is on (v1.9.20).

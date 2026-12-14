@@ -3210,7 +3210,7 @@ each track. Rouen's page is built from the same `Album`, by the same rules, so i
   server pushes to it since (a track hidden) is shown, and a page opened again, or a track played from it, asks nothing
   and waits for no turn. An album showing no tracks is not a page.
 - **The tracks:** `Album.Tracks` in the server's order, each `Track` whose `IsHidden` is false (the official browse
-  leaves hidden tracks out; hidden albums are §19.3 step 4). Each one's title is its `Title`; its line is
+  leaves hidden tracks out; since 2.0.10-t6 every track is shown, hidden ones too, §19.6). Each one's title is its `Title`; its line is
   `MakeTrackItem`'s: the names of its credits of type MainPerformer 3, Ensemble 5, Composer 1 or Conductor 2 (in the
   credits' order), leaving out a performer that `IsVariousArtists` or `IsUnknownComposer`, and a name whose merge key
   (`KeyNameHelper.DefaultMergeKey`, ported to `lib/roon-direct/merge-key.js` with Roon's own table) an earlier one had,
@@ -3249,3 +3249,42 @@ name their PerformerLites with `Name`, `IsVariousArtists` and `IsUnknownComposer
 (`TypeDirectory`), believed when the owner's album pages show their tracks' artists as before. `PlayTrack` has never
 been sent: its form is the proxy's (`Roon_Broker_Api_Transport_Proxy.PlayTrack`), and the first use is believed only
 when the owner sees a track's Play Now, Add Next and Queue land where they should.
+
+### 19.6 Hidden albums shown (§19.3 step 4, 2.0.10-t6)
+
+The owner's answer (§19.2 point 1): Rouen shows the library as Roon does with its "Show hidden" switch on. In the
+server that switch is one flag, `UContext.IncludeHidden` (the decompiled `Roon.Broker`, 2026-12-14), and it reaches
+every read the official browse makes: an album query's criteria (`LibraryAlbumMatcher` leaves an album whose
+`IsHidden` is true out unless `IncludeHidden`, `RequireHidden` or `RequireDuplicates`), an album page's tracks
+(`LoadAlbum`: `cx.IncludeHidden || !track.IsHidden`), a play (`PlayAlbum(..., favoritesonly: false, cx.IncludeHidden)`),
+genres and search. A hidden album is a duplicate of another (`DuplicateOf`) or one hidden by hand (`IsUserHidden`).
+
+- **The library read** (`albums.js`, `Library::VirtualAlbumQuery`, proven) sends `IncludeHidden` true in its
+  `AlbumQueryCriteria` (a member of the stock schema, `schemas.js`; not sent before). Its count is then Roon's with
+  hidden albums shown (about 21,800 on the owner's library, against 16,923). Each album keeps whether it is hidden: its
+  `AlbumLite.IsHidden` (`hidden`, true only when sent true; a sparse struct leaves false out).
+- **The Focus** (`format-sets.js`): `GetAlbumQueryInfo` and each value's `VirtualAlbumQuery` send `IncludeHidden` true
+  as well, so each count is Roon's with hidden albums shown and every row is an album of the library read. A facet whose
+  counts disagree is not believed, as before (shelf-focus.md §4).
+- **Album pages** (§19.5) show every track, hidden ones too, as `LoadAlbum` does with the switch on. That is also what
+  plays: Rouen's `PlayAlbum` has sent `includehidden` true since 2.0.3-t16. A copy hidden as a duplicate has only hidden
+  tracks, so without this its page would show none and go the official way. Track lengths
+  (`/api/album/track-times`) read `GetAlbumTrackLitesIncludingHidden` first, as a version's do (album-versions.md
+  §3.3), the plain read when it is refused.
+- **The tiles.** A hidden album is its own tile, as in Roon. The official list has no row for it, so it is never paired
+  with one (§3.2's pairing, `library.js`): it takes an offset past the official list's end (`PAST_END`), and a visible
+  album never loses its row to a hidden one. It opens and plays by its own album (§19.4, §19.5); the official way back,
+  when it is taken, finds the album by title and artist and so opens the visible copy, as it said before. Settings →
+  Roon counts hidden albums apart from the unpaired ones.
+- **One album by its title and artist.** Where Rouen finds the library's album from a title and an artist (a heart,
+  Listen Later, adding an album to a playlist, its credits, review, versions and track lengths, its release date, its
+  source), the visible copy is the one meant, as before this step; a hidden copy is found that way only when no visible
+  album has that title and artist. Two visible copies are still two.
+
+**Not in this step:** a mark on a hidden album's tile (Roon dims it; new UI, asked of the owner first), a heart or
+Listen Later on the hidden copy itself rather than the visible one (each names the album by title and artist today),
+and artists', genres' and search's hidden albums (§19.3 step 6, when they are read natively).
+
+**Proof.** `IncludeHidden` has never been sent by Rouen. It is believed when the owner's library counts about 21,800
+albums, the Focus's counts are Roon's with "Show hidden" on, and a duplicate's tile opens its own page and plays its
+own copy.

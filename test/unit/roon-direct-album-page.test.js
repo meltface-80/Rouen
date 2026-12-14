@@ -82,10 +82,10 @@ test("the page: GetAlbum for the album by its object, its shown tracks in order,
   assert.deepEqual(lines, ['[album page] "Animals": 3 tracks from your server']);
 });
 
-test("hidden tracks are left out; one disc gives no discs; a page kept is asked for once a connection", async () => {
+test("hidden tracks are shown, as Roon's \"Show hidden\" shows them (§19.6); one disc gives no discs; a page kept is asked for once a connection", async () => {
   const { page, calls, albums } = rig({ hidden: true });
   const r = await page.read(albums[0]);
-  assert.deepEqual(r.page.tracks.map((t) => t.title), ["Pigs on the Wing 1", "Pigs"]);
+  assert.deepEqual(r.page.tracks.map((t) => t.title), ["Pigs on the Wing 1", "Dogs", "Pigs"], "Dogs hidden, and shown");
   await page.read(albums[0]);
   assert.equal(calls.length, 1, "kept");
   const one = rig();
@@ -143,7 +143,11 @@ test("a list not come yet is waited for: a track's credits, the discs; none of t
   assert.ok("why" in await discs.page.read(discs.albums[0]), "a set's discs not come");
   const hidden = rig();
   for (const n of [1, 2, 3]) hidden.graph.get(BigInt(1000 + n)).fields[k("Track", "IsHidden")] = true;
-  assert.deepEqual(await hidden.page.read(hidden.albums[0]), { why: "Your server's album shows no tracks." });
+  assert.deepEqual((await hidden.page.read(hidden.albums[0])).page.tracks.map((t) => t.title), ["Pigs on the Wing 1", "Dogs", "Pigs"],
+    "a copy hidden as a duplicate, every track hidden: its page, not the official way (§19.6)");
+  const empty = rig();
+  empty.graph.get(901n).fields.$items = [];
+  assert.deepEqual(await empty.page.read(empty.albums[0]), { why: "Your server's album shows no tracks." });
   const none = rig({ answerMs: 10 });
   delete none.graph.get(900n).fields[k("Album", "Tracks")];
   assert.ok("why" in await none.page.read(none.albums[0]));
@@ -153,11 +157,11 @@ test("an album opened before: no turn, no call, its page made afresh from what t
   const x = rig({ waitMs: 20 });
   await x.page.read(x.albums[0]);
   x.hold();
-  x.graph.get(1002n).fields[k("Track", "IsHidden")] = true;                // the server pushes Dogs hidden
+  x.graph.get(1002n).fields[k("Track", "Title")] = "Dogs (2018 Remix)";    // the server pushes Dogs retitled
   const again = await x.page.read(x.albums[0]);
-  assert.deepEqual(again.page.tracks.map((t) => t.title), ["Pigs on the Wing 1", "Pigs"]);
+  assert.deepEqual(again.page.tracks.map((t) => t.title), ["Pigs on the Wing 1", "Dogs (2018 Remix)", "Pigs"]);
   assert.equal(x.calls.length, 1);
-  for (const n of [1, 3]) x.graph.get(BigInt(1000 + n)).fields[k("Track", "IsHidden")] = true;
+  x.graph.get(901n).fields.$items = [];                                    // the server pushes its tracks gone
   assert.ok("why" in await x.page.read(x.albums[0]), "a page with nothing to show is not given from what is kept");
 });
 
