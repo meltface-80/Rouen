@@ -337,18 +337,10 @@
     const f = JSON.parse(localStorage.getItem("rra-filter") || "null");
     if (f && f.type && f.value) activeFilter = f;
   } catch (e) {} // corrupt localStorage entry — start with no filter
-  function filterQSOf(f) {
-    if (!f) return "";
-    return "&filter_type=" + encodeURIComponent(f.type) +
-           "&filter_value=" + encodeURIComponent(f.value) +
-           (f.parent ? "&filter_parent=" + encodeURIComponent(f.parent) : "");
-  }
+  // The query string a filter is asked with, and the list a wall's offsets are places in (v1.9.2; a draw's own answer
+  // says when they are the whole library's, 2.0.10-t10): public/album-filter.js.
+  const { filterQSOf, wallListOf, pickWeightedSub } = window.RouenAlbumFilter;
   function filterQS() { return filterQSOf(activeFilter); }
-  // The list an offset from a wall drawn under filter `f` is a position IN
-  // (v1.9.2). A genre, tag or label filter is Roon's own list for it; a decade
-  // has none, so its offsets are whole-library positions (the server resolves
-  // them there too) and it is the whole library here — null.
-  function offsetListOf(f) { return f && f.type !== "decade" ? f : null; }
 
   // ===========================================================================
   // LIVE STATE (v1.8.65): a screen shows what the server holds NOW.
@@ -5105,15 +5097,6 @@
     wireSectionHeader("home-later-title", showListenLater);
   }
 
-  // Weighted-random pick from a list of { title, count }.
-  function pickWeightedSub(items) {
-    let total = 0;
-    for (const it of items) total += Math.max(1, it.count || 1);
-    let r = Math.random() * total;
-    for (const it of items) { r -= Math.max(1, it.count || 1); if (r <= 0) return it; }
-    return items[items.length - 1];
-  }
-
   // Render the genre buttons from card descriptors ({label, genre} or
   // {label, group, parent}). Shared by the live loader and the cache repaint;
   // the descriptors are plain data, so they persist and rebuild identically.
@@ -5708,7 +5691,7 @@
   }
 
   // Builds the random wall's tiles into the grid. `list` is the list their
-  // offsets index — the filter they were drawn under (offsetListOf).
+  // offsets index — the filter they were drawn under, or null for the whole library (wallListOf).
   function renderAlbumGrid(albums, list) {
     grid.innerHTML = "";
     const frag = document.createDocumentFragment();
@@ -5821,9 +5804,9 @@
     const stamp = liveStamp(["library"]);
     const current = () => seq === randomWallSeq &&
       (!live || (readSeq === randomWallReadSeq && randomWallOnScreen()));
-    // The list these offsets will be positions in: the filter they are drawn
-    // under, taken with the request rather than when a tile is tapped.
-    const wallList = offsetListOf(activeFilter);
+    // The filter they are drawn under, taken with the request rather than when a tile is tapped; the list the offsets
+    // are places in follows from it and the answer (wallListOf).
+    const drawnUnder = activeFilter;
     try {
       const r = await fetch(`/api/random-albums?count=${albumCount}${filterQS()}` +
                             (seeded ? "&seed=" + randomWallSeed : ""));
@@ -5842,6 +5825,7 @@
       const j = await r.json();
       if (!current()) return;
       const albums = j.albums || [];
+      const wallList = wallListOf(drawnUnder, j);
       if (seeded && albums.length) {
         setBanner(null);
         const m = document.querySelector("main");

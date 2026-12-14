@@ -38,7 +38,6 @@ const { createReleaseLookup } = require("./lib/release-lookup");
 const { createRoonReleases } = require("./lib/roon-releases");
 const { mountDisplaySettings } = require("./lib/routes/display-settings");
 const { mountLabelOfTheWeek } = require("./lib/routes/label-of-the-week");
-const { classifyPopRock } = require("./lib/genre-groups");
 const { mountSmartPicksSettings } = require("./lib/routes/smart-picks-settings");
 const { mountApiKeys } = require("./lib/routes/api-keys");
 const { createArtistLibraryAlbums, mountArtistAlbums } = require("./lib/routes/artist-albums");
@@ -57,6 +56,8 @@ const { mountSearchLibrary } = require("./lib/routes/search-library");
 const { createStreamingSearch } = require("./lib/search-streaming");
 const { mountIndexStatus } = require("./lib/routes/index-status");
 const { mountBrowseFilters } = require("./lib/routes/browse-filters");
+const { createLibraryGenres } = require("./lib/library-genres");
+const { genreParentOf } = require("./lib/roon-direct/album-facts");
 const { mountRandomPicks } = require("./lib/routes/random-picks");
 const { createChoices } = require("./lib/choices");
 const { updateNotice, updateLayout } = require("./lib/update-status");
@@ -890,38 +891,11 @@ function pickFromIndex(pool, want, seed) {
     withSource({ offset: al.offset, title: al.title || "", subtitle: al.subtitle || "", image_key: al.image_key || null }, al));
 }
 async function pickRandomAlbums(count, filter, seed) {
-  // Decade filter has no Roon list to navigate — pick from the in-memory album
-  // index filtered by the release year collected during scanning. Each record's
-  // `offset` is its full-library position (resolved on open via filter=null).
-  if (filter && filter.type === "decade") {
-    const decade = parseInt(filter.value, 10); // "1990s" → 1990
-    if (!Number.isFinite(decade)) return { albums: [], total: 0 };
-    const matches = [];
-    for (const al of albumIndex.albums) {
-      // albumYearOf, not a fourth hand-written copy of the key expression —
-      // these must agree with the Decade counts and the Library focus filter,
-      // and a future change to nTitle/nArtist would desynchronise a copy
-      // silently (the counts would say one thing, the results another).
-      const y = albumYearOf(al);
-      if (y !== null && y >= decade && y < decade + 10) matches.push(al);
-    }
-    if (!matches.length) return { albums: [], total: 0 };
-    const albums = pickFromIndex(matches, Math.min(count, matches.length), seed);
-    return { albums, total: matches.length };
-  }
-
-  // Unfiltered requests are served straight from the in-memory album index —
-  // the same {offset,title,subtitle,image_key} shape the browse path returns,
-  // with full-library offsets so open/play work unchanged (the Home unplayed
-  // row already serves from the index this way). This removes ~6 Roon browse
-  // round-trips + 30 single-item loads from every Home visit / wall refresh.
-  // Falls through to live browse only while the index is still empty (the
-  // first moments after pairing).
-  if (!filter && albumIndex.albums.length > 0) {
-    const pool = albumIndex.albums;
-    const albums = pickFromIndex(pool, Math.min(count, pool.length), seed);
-    return { albums, total: pool.length };
-  }
+  // From the in-memory album index, every offset the whole library's (`whole`): the whole library once built, a decade
+  // (no Roon list exists for one: the years collected during scanning, albumYearOf), and a genre or tag once the server's
+  // own are read with the library (native-remote.md §19.9). All of it in lib/library-genres.js.
+  const pool = libraryGenres.pool(filter || null);
+  if (pool) return { albums: pickFromIndex(pool, Math.min(count, pool.length), seed), total: pool.length, whole: true };
 
   // Live browse path (filtered, or index still empty) — needs a Roon session.
   return withBrowseSession(async (sessionKey) => {
@@ -5054,6 +5028,8 @@ const albumIndex = {
   progress: 0,      // 0..1 while building
   building: null    // Promise while a build is in flight
 };
+// Genres and tags from the server's own albums, and which albums a wall draws from (lib/library-genres.js, §19.9).
+const libraryGenres = createLibraryGenres({ albums: () => albumIndex.albums, parentOf: genreParentOf, yearOf: (al) => albumYearOf(al) });
 
 // A library album played by the server's own PlayAlbum first, else the official way (lib/album-play.js, 2.0.10-t4).
 const { playAlbumByOffset, oneByOne, recordAt } = createAlbumPlay({ official: openAlbumByOffset, play: () => roonDirect.play,
@@ -5551,6 +5527,8 @@ let genreHarvestRunning = false;
 async function harvestAlbumGenres(reason, force) {
   if (genreHarvestRunning) return;
   if (!core || !isIndexBuilt()) return;
+  // Not walked while the server's own genres are read with the library: they are its genres (§19.9). Rescan still walks.
+  if (!force && libraryGenres.genresRead()) return console.log("[genres] " + reason + ": the server's own genres are read; no walk");
   // Never walk while Roon is importing. Every other heavy path consults this —
   // the label scan and the snapshot rebuild both do — and this one only got it
   // transitively, via the rebuild that happened to call it. The manual Rescan
@@ -6664,8 +6642,9 @@ const LIB_SORTS = new Set(libSortIds());
 // ---------------------------------------------------------------------------
 
 // Album → its genre names, from the harvested side table.
+// The server's own where read (its top-level genres, as the harvest has them: native-remote.md §19.9).
 function albumGenresOf(al) {
-  return albumGenreCache.get(al.nTitle + "||" + al.nArtist) || [];
+  return libraryGenres.topOf(al) || albumGenreCache.get(al.nTitle + "||" + al.nArtist) || [];
 }
 // Roon's own genres for it where native mode read them, else the harvested ones (Audio Time Machine, the share card).
 function albumGenresBest(al) { return al.roon && al.roon.genres && al.roon.genres.length ? al.roon.genres : albumGenresOf(al); }
@@ -7443,35 +7422,10 @@ app.get("/api/home/history", async (req, res) => {
 // Home's "Label of the week": lib/routes/label-of-the-week.js (moved out unchanged in 2.0.9-t5).
 mountLabelOfTheWeek(app, { enabled: () => labelsEnabled, index: () => labelsIndex, hash: fnv1aHash, withSource });
 
-// Home "Browse by genre": split the "Pop/Rock" parent genre into two buttons.
-// Sub-genres whose name contains "pop" → the Pop group; everything else under
-// Pop/Rock → the Rock/Metal group. The frontend picks a random sub-genre from
-// the chosen group and applies it as a nested genre filter. Cached 30 min
-// (sub-genre lists change only on library edits).
-app.get("/api/home/genre-groups", async (req, res) => {
-  if (!core) return res.status(503).json({ error: "Not paired with Roon Core yet" });
-  try {
-    const data = await genreGroupsCache.get("groups", () => withBrowseSession(async (sessionKey) => {
-      await browse({ hierarchy: "genres", pop_all: true, multi_session_key: sessionKey });
-      // Find the Pop/Rock parent (tolerant of spacing/naming).
-      const top = await loadLevel(sessionKey, "genres", 1000);
-      const parentItem = top.items.find(i => /pop\s*\/\s*rock/i.test((i.title || "").trim()));
-      if (!parentItem) return { parent: null, pop: [], rockmetal: [] };
-      const parentTitle = parentItem.title.trim();
-      await browse({ hierarchy: "genres", item_key: parentItem.item_key, multi_session_key: sessionKey });
-      const lvl = await loadLevel(sessionKey, "genres", 1000);
-      // The Pop/Rock sub-genres sorted into Pop and Rock/Metal: lib/genre-groups.js (moved out unchanged in 2.0.9-t7).
-      const { pop, rockmetal } = classifyPopRock(lvl.items, parseAlbumCount);
-      return { parent: parentTitle, pop, rockmetal };
-    }));
-    res.json(data);
-  } catch (e) {
-    res.status(500).json({ error: e.message });
-  }
-});
-
-// GET /api/filters/genres and /api/filters/tags: lib/routes/browse-filters.js (moved out unchanged in 2.0.9-t28).
-mountBrowseFilters(app, { core: () => core, cache: genreListCache, withBrowseSession, browse, loadLevel, findItemByTitle, parseAlbumCount });
+// GET /api/filters/genres, /api/filters/tags (2.0.9-t28) and /api/home/genre-groups (2.0.10-t10): lib/routes/browse-filters.js,
+// the server's own genres and tags first (lib/library-genres.js, native-remote.md §19.9).
+mountBrowseFilters(app, { core: () => core, cache: genreListCache, groupsCache: genreGroupsCache, native: () => libraryGenres,
+  withBrowseSession, browse, loadLevel, findItemByTitle, parseAlbumCount });
 
 // GET /api/filters/labels (lib/routes/labels-list.js, moved out in 2.0.9-t26): the Labels screen's list, and the lazy trigger.
 mountLabelsList(app, { core: () => core, enabled: () => labelsEnabled, labels: () => labelsIndex, albums: () => albumIndex, seed: seedLabelsFromCache,

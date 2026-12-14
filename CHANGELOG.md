@@ -6,6 +6,20 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.10-t10] — 2026-12-14
+
+### Changed
+
+- **Genres and tags come from your Roon server's own albums**, not the extension API's browse: the filter sheet's
+  Genre and Tag lists, Home's genre buttons (Pop and Rock/Metal), and the walls they open. A genre holds the albums
+  of every genre under it, as Roon's own album filter has it. Counts take in hidden albums too, as the library's
+  total does since 2.0.10-t6, so a genre can count more than Roon's own Genres list shows.
+- **A genre or tag wall's albums open and play as themselves**: the wall is drawn from Rouen's album list, as a
+  decade's always was, so each album is your server's own (and a duplicate opens as itself), where until now a
+  genre's album went through the extension API's genre list.
+- The genre walk Rouen made of every genre's albums after each library sync is no longer made while your server's
+  genres are read; Smart Picks reads an album's genres from your server.
+
 ## [2.0.10-t9] — 2026-12-14
 
 ### Changed
