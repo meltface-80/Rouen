@@ -6,6 +6,23 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.1.1-t11] — 2026-12-15
+
+### Fixed
+
+- **Now playing's cover is one size for every track and never moves.** When the screen opened, the cover was larger
+  for a moment, then shrank: the rows under the title took the height of what they held. The signal path's button (the
+  dot and "FLAC 44.1kHz 16-bit") arrives after its own read, so the screen opened without its row. At a track change,
+  Rouen can name nothing for a moment (the title "—", no artist, no album), and the cover grew into the gap. Two lines
+  of credits also gave a smaller cover than one. Room is now kept for all of it: the title two lines, the artist two,
+  the album one, and the badge row at its tallest (the Opus badge). More than that ends in "…". Short credits leave a
+  gap above the seek bar, and the cover is a little smaller than the largest it used to be. On a screen 480 pixels
+  tall or less (a phone on its side) no room is kept: the cover is a column of its own there, sized by the screen, and
+  the room would push the controls off it. With Waveform switched on, the seek bar still grows when a track's waveform
+  arrives; that is unchanged. Class of error: a flexible piece sized by content that arrives late. The gate:
+  `test/dom/np-cover-room.test.js` (the cover and the seek bar measured on open, when the signal path answers, with
+  nothing named, and with every row at its longest, on a phone, a landscape screen and a phone on its side).
+
 ## [2.1.1-t10] — 2026-12-15
 
 ### Changed

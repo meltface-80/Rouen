@@ -27,3 +27,42 @@
 }
 .np-screen .np-track.has-sub .np-track-main { -webkit-line-clamp: 1; line-clamp: 1; }
 .np-screen .np-track-sub { flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* The rows under the title: one room of one height (2.1.1-t11; the owner, 2026-12-15: "when the now playing screen is
+   opened, the album cover is larger because the text under hasn't rendered quick enough … the current UI layout and
+   sizing needs to be locked to the final rendered style and size as seen", and of the ways offered "One size, every
+   track"). Each row took the height of what it held, so the cover moved: the signal path's button arrives after its
+   own read, a track change can name nothing for a moment (the title "—", no artist, no album), and two lines of
+   credits took a line more than one.
+
+   How: .np-meta (album-view.js) holds the artist, the album and the badge row (the format badge, or the signal path's
+   button signal-path.js puts after it), packed from the top, at the height they take at their tallest: two lines of
+   credits, one of album, the tallest badge. Short credits leave the gap above the seek bar. The rows' sizes are set
+   here, once, and the room is worked out from them; more than two lines of credits, or one of album, ends in "…". */
+.np-screen {
+  --np-artist-fs: calc(18px * var(--ui-chrome, 1)); --np-artist-lh: 1.2;
+  --np-album-fs: calc(14px * var(--ui-chrome, 1)); --np-album-lh: 1.25;
+  /* The tallest badge: Opus's logo (23px) in the badge's padding and border (album-view.css .np-format.is-opus). */
+  --np-badge-h: 29px;
+}
+.np-screen .np-meta {
+  width: 100%; display: flex; flex-direction: column; align-items: center;
+  /* The artist's 8px above it, two lines; the album's 3px, one line; the badge's 8px, the badge. */
+  height: calc(8px + 2 * var(--np-artist-fs) * var(--np-artist-lh) + 3px + var(--np-album-fs) * var(--np-album-lh)
+    + 8px + var(--np-badge-h));
+}
+.np-screen .np-artist {
+  font-size: var(--np-artist-fs); line-height: var(--np-artist-lh); overflow: hidden;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
+}
+.np-screen .np-artist:empty { display: none; }
+.np-screen .np-album {
+  font-size: var(--np-album-fs); line-height: var(--np-album-lh);
+  max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+/* A short screen (480px or less, where style.css lets Now playing scroll): no room kept. A phone on its side has the
+   cover in a column of its own (style.css's landscape grid), sized by the screen and not by these rows, so the room
+   would only push the controls off it (test/dom/phone-landscape.test.js). */
+@media (max-height: 480px) {
+  .np-screen .np-meta { height: auto; }
+}
