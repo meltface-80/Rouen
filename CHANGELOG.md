@@ -6,6 +6,21 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.10-t39] — 2026-12-15
+
+### Fixed
+
+- **Without the extension, the menu never showed TIDAL or Qobuz, and the log showed `/api/streaming/services` answered
+  503 every 30 seconds.** In the owner's log. The menu asks which services your server offers and shows their entries
+  once answered, asking again every 30 seconds until then. Only the extension's browse answered it, though everything
+  under those entries already comes from your server. Rouen now answers from your server itself, exactly as Roon's own
+  browse decides: a service is offered while your server says its sign-in succeeded (its `LoginStatus`, sent on
+  Rouen's connection with the service's object). Your server's answer comes first with the extension too; when it
+  can't be had, or offers neither, the extension's browse answers as before. Nothing is sent to your server for it, and the service's
+  account name is never read (`dev/design/native-remote.md` §19.31). Class of error: a screen's gate left asking only
+  the official API after everything behind it had moved to your server. The gate:
+  `test/unit/roon-direct-streaming-offered.test.js`.
+
 ## [2.0.10-t38] — 2026-12-15
 
 ### Changed
