@@ -387,7 +387,28 @@ and, asked:
   simple as that"; "I don't want this profile selector here for favourites"): Settings → Native mode's "Whose
   favourites" is gone, with its route. What still names a Roon profile on the wire without being anyone's (the library
   read, search, every background job) goes as the Roon profile paired with Rouen's first profile, else the server's
-  first; never shown, and never where a heart, an add, Listen later or a playlist is written.
+  first; never shown, and never where a heart, an add, Listen later or a playlist is written. A play is the device's
+  (next).
+- **A play goes as the device's Roon profile** (the owner, 2026-12-15, on issue #650: "plays should go as the linked
+  Roon profile"; 2.0.10-t35). Every play sent natively (Play Now, Add Next, Queue and Shuffle of an album, a track, a
+  playlist, a smart playlist, radio, a streamed album, playlist or track, an album's version, a track again from the
+  queue's history, a shortcut's) names the Roon profile paired with the playing device's Rouen profile, so Roon keeps
+  it in that profile's history. Guest, a profile paired with none, and a pairing the server no longer has play as the
+  household's: a play is never refused for want of a profile of its own.
+  - The play routes (`lib/profiles/routes.js` `PLAY_ROUTES`, POST) run as the device, as its own routes do
+    (`asDevice`), and so do the plays that only queue, which `PLAY_ROUTES` leaves out because they don't say whose a
+    zone's plays are (`lib/profiles/index.js` `MORE_PLAYS`: the queue's history, one track or several; the shortcuts'
+    GETs). stage1.js `playAs` is `actingFor` with NOBODY read as the household's, and `play.js`, `versions.js` and
+    `smart.js` send it, asked with the zone played on.
+  - A play no device asks for goes as the zone's player (`session.js` `zonePlayer`, set by `lib/profiles`): the Roon
+    profile of the Rouen profile the zone's plays count for (§4, `attribution.js` `whose`: who started something on it,
+    else the zone's own), else the household's. That is Rouen's radio: its first album is the device's that switched it
+    on, and each top-up after it, sent from the zone's events, is the same profile's while that start holds (the
+    review: before, the top-ups went as the household's, one radio in two histories).
+  - What a play reads to find what it plays is still read as the household's, as the list on screen is: a playlist by
+    its place in the list, a smart playlist among the household's. Only the play names the device's profile; a smart
+    playlist whose rules name favourites may so play another set of tracks than its page shows (the server decides).
+  - The official API's play names no profile, as before (the way back when the native play can't be sent).
 - **The pairing screen** shows once, at the first start of this build, when a Rouen profile has no Roon profile. Each
   Rouen profile gets a menu of the server's Roon profiles not yet paired, or "Create in Roon". Nothing is written
   until it is confirmed. Until then, those profiles have no hearts or playlists (as Guest).
@@ -455,7 +476,8 @@ New UI, settings persistence and Roon's private protocol: each build gets the mu
   (`later.js`, `listen-later.js`) are refused for it, with `WHY_NOBODY`. A pairing your server no longer has acts as
   nobody too (`stage1.js` `actingFor`).
 - **The household's Roon profile** (`session.js` `household`, set by `lib/profiles`): Rouen's first profile's pairing.
-  The library read, search and background work go as it; none paired, as the server's first, and the household's
+  The library read, search and background work go as it, and a play from a device with no Roon profile of its own
+  (§13.2); none paired, as the server's first, and the household's
   writes (playlists, Dynamic Playlists, Listen later's move) on a server of several wait with `WHY_HOUSEHOLD`. The
   read's own hearts are the profile it was read as (`readAs`): a pairing changed later needs no read again, every
   profile's hearts coming with it (§10.15).

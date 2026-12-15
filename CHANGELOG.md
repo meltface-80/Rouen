@@ -6,6 +6,21 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.10-t35] — 2026-12-15
+
+### Changed
+
+- **A play goes as your Roon profile.** Each Rouen profile paired with a Roon profile (Settings → Profiles) now plays as
+  that Roon profile: Play Now, Add Next, Queue and Shuffle of an album, a track, a playlist or a smart playlist, radio,
+  a TIDAL or Qobuz album, playlist or track, an album's version, a track again from the queue's history, and the
+  shortcuts. Rouen's radio tops a zone up as the profile whose listening that zone counts for (the one that switched it
+  on, else the zone's own). Roon keeps what you play in that profile's history.
+  Before, every play went as the household's profile (Rouen's first profile's), whoever pressed Play: the rest of
+  issue #650. Guest, a profile paired with none, and a pairing your server no longer has still play as the household's,
+  so no play is refused for want of a profile. What a play looks up (a playlist by its place in the list) is still
+  found as the household's, as the list on screen is. Without native mode, Roon's public API names no profile, as
+  before (`dev/design/profiles.md` §13.2).
+
 ## [2.0.10-t34] — 2026-12-15
 
 ### Fixed

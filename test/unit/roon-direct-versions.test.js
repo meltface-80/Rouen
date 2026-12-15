@@ -14,10 +14,13 @@ const { SIG, ALLOWED, playAlbumArgs } = require("../../lib/roon-direct/methods")
 const { createVersions, versionsOf, formatSaid } = require("../../lib/roon-direct/versions");
 const { createVersionsProbe } = require("../../lib/roon-direct/versions-probe");
 const { mountAlbumVersions } = require("../../lib/routes/album-versions");
+const { createServices } = require("../../lib/roon-direct/services");
 
 const A = "Sooloos.Broker.Api.";
 const put = (graph, oid, type, fields) => { graph.objects.set(String(oid), { oid: BigInt(oid), typeName: A + type, loaded: true, fields }); };
 const k = (type, name, t = "x") => `${t} ${A}${type}::${name}`;
+const HOUSE = Buffer.from("00112233445566778899aabbccddeeff", "hex");
+const OTHER = Buffer.from("ffeeddccbbaa99887766554433221100", "hex");
 const lite = (graph, oid, m) => put(graph, oid, "AlbumLite", Object.fromEntries(Object.entries(m).map(([n, v]) => [k("AlbumLite", n), v])));
 /** An AlternateAlbumVersion struct, inline. */
 const ver = (graph, oid, m, listOid) => {
@@ -97,7 +100,14 @@ function rig(o = {}) {
   let zoneShows = { zone_id: "16aa", display_name: "TV Speaker", state: "stopped", now_playing: null };
   put(graph, 50, "Transport", {});
   put(graph, 60, "Zone", { [`System.Sooid ${A}Zone::ZoneId`]: Buffer.from("16aa", "hex"), [k("Zone", "Name")]: "TV Speaker" });
-  const s = { graph, root: { library: { oid: 3n }, profiles: [], profileId: Buffer.from("00112233445566778899aabbccddeeff", "hex") },
+  // Two Roon profiles (o.twoProfiles, 2.0.10-t35): the household's (HOUSE) and another's (OTHER).
+  const profiles = [];
+  if (o.twoProfiles) {
+    put(graph, 70, "Profile", { [k("Profile", "ProfileId", "System.Sooid")]: HOUSE });
+    put(graph, 71, "Profile", { [k("Profile", "ProfileId", "System.Sooid")]: OTHER });
+    profiles.push(graph.get(70n), graph.get(71n));
+  }
+  const s = { graph, root: { library: { oid: 3n }, profiles, profileId: HOUSE },
     g: { uncertain: () => "", defineType: () => 1,
       call: async (oid, sig, args) => {
         calls.push({ oid: String(oid), sig, args });
@@ -111,7 +121,7 @@ function rig(o = {}) {
     keyOf: (t, a) => `${t}||${a}`.toLowerCase(), profile: () => null, zone: (id) => (id === "16aa" ? zoneShows : null),
     trackTimes: { byOid: async (oid) => { asked.push(oid); return { read: true, tracks: [{ disc: 1, number: 1, title: "Speak to Me", seconds: 67 }] }; } },
     answerMs: 50, confirmMs: 200, pollMs: 10 });
-  return { versions, calls, asked, graph, s };
+  return { versions, calls, asked, graph, s, known, zone: (id) => (id === "16aa" ? zoneShows : null) };
 }
 
 test("read: GetAlbum once a connection, the album by its object; none but itself gives none; native mode off says why", async () => {
@@ -161,6 +171,18 @@ test("tracks and play: a version found by its id; played whole on the chosen zon
   assert.deepEqual(await rig({ silent: true }).versions.play("The Dark Side of the Moon", "Pink Floyd", "l2270255", "16aa", false),
     { notShown: "Your server took it, but the zone didn't start playing." }, "taken, but the zone never plays it: not believed");
   assert.match((await rig({ playRefused: true }).versions.play("The Dark Side of the Moon", "Pink Floyd", "l2270255", "16aa", false)).notSent, /refused/);
+});
+
+test("2.0.10-t35 (profiles.md §13.2): a version played, through stage 1's services, as the device's Roon profile", async () => {
+  const r = rig({ twoProfiles: true });
+  const services = (playAs) => createServices({ link: { session: () => r.s }, inTurn: (fn) => fn(), log: () => {},
+    deps: { keyOf: (t, a) => `${t}||${a}`.toLowerCase(), zone: r.zone }, heartsOff: () => null, known: () => r.known, kept: () => null,
+    off: () => null, on: () => true, profile: () => HOUSE.toString("hex"), readAs: () => null, acting: () => null, playAs,
+    inForce: () => null, readOn: () => null, checking: () => false, onFacts: () => {} });
+  assert.deepEqual(await services((z) => (z === "16aa" ? OTHER.toString("hex") : null)).versions.play("The Dark Side of the Moon", "Pink Floyd", "l2270255", "16aa", false), { ok: true });
+  const p = r.calls.find((c) => c.sig === SIG.playAlbum);
+  assert.deepEqual(p.args, playAlbumArgs(/** @type {any} */ ({ defineType: () => 1 }), 60n, OTHER, false, 220281n),
+    "THE one for issue #650: the household's profile named");
 });
 
 test("the probe: each library copy's edit info asked, its DuplicateOf said by which version it names", async () => {

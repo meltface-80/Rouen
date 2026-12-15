@@ -70,7 +70,7 @@ function rig(o = {}) {
     // The library read is no part of a playlist's play: off says so for the album's, and is not asked.
     off: () => "The library in force was read on an earlier connection.", inForce: () => null,
     playlistOff: () => (o.checking ? "Native mode is checking your server after an update." : o.off ? "Native mode is off." : null),
-    profile: () => o.chosen || null, playlists: o.noLists ? undefined : playlists,
+    profile: () => o.chosen || null, playlists: o.noLists ? undefined : playlists, ...(o.playAs ? { playAs: (z) => (z === "16aa" ? o.playAs : null) } : {}),
     zone: (id) => (id === "16aa" ? { zone_id: "16aa", display_name: "TV Speaker" } : null) });
   return { play, calls, lines, reads, session: () => s };
 }
@@ -87,6 +87,16 @@ test("each kind: PlayPlaylist to the Transport with no item, the playlist of tha
       kind + ": no library read asked for; Now's Priority left out, Next and Queue send theirs");
     assert.deepEqual(lines, [`${name}: the playlist "Road trip" on "TV Speaker"`]);
   }
+});
+
+test("2.0.10-t35 (profiles.md §13.2): found among the household's playlists, played as the device's Roon profile", async () => {
+  const r = rig({ twoProfiles: true, chosen: ME.toString("hex"), playAs: YOU.toString("hex") });
+  assert.deepEqual(await r.play.playlist(1, "Road trip", "16aa", "play_now"), { ok: true, invoked: "Play Now" });
+  assert.deepEqual(readArgs(r.calls[0].args).profile, YOU, "THE one for issue #650: the household's profile named");
+  const unpaired = rig({ twoProfiles: true, playAs: YOU.toString("hex") });
+  assert.deepEqual(await unpaired.play.playlist(1, "Road trip", "16aa", "play_now"), { notSent: WHY_HOUSEHOLD },
+    "the list is the household's: on a server of several with none paired, there is none to find it in");
+  assert.equal(unpaired.calls.length, 0);
 });
 
 test("at Now the arguments are the bytes the smart playlists' proven play sent", () => {
