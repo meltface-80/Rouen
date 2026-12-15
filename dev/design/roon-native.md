@@ -582,6 +582,20 @@ This replaces §3's "Optional, and off until proven", §8.5's "it turns off and 
   - "Off: The container was started with ROUEN_NATIVE=off." (the emergency off).
   - A server whose address Rouen doesn't know is a suspension like any other (it used to turn native mode off), said
     with that why and tried again as below.
+- **What Rouen writes by itself, said in plain sight** (2.1.1-t7; a review of what Rouen writes to the server,
+  2026-12-15). Under "Native mode: always on", beside its note, a second note: "What Rouen writes to your library by
+  itself: Rouen's own Listen later, Dynamic Playlists and playlists move onto your server's own each time Rouen
+  connects, and a Dynamic Playlist or playlist again when you save one in Rouen. What has moved leaves Rouen's own list
+  and is shown from your server's (a Dynamic Playlist's is kept as a backup). Anything else Rouen changes in your
+  library, such as a heart, an add or an edit, waits for you to ask." Hidden while native mode is off by
+  `ROUEN_NATIVE=off`, when nothing is written. These three moves are the only writes to the library no tap asks for,
+  each tried on its own: Listen later's (`lib/routes/listen-later.js`, `later.js`) on a read of the server's list (the
+  Listen later screen, its 5-minute read, the status board), once a connection; the Dynamic Playlists'
+  (`lib/routes/smart-playlists.js`, `smart-move.js`) every 5 minutes and on a save, once a connection and again after a
+  save; Rouen's own playlists' (`lib/playlists-native.js`) every 5 minutes, on a read of the server's list and on a
+  save, once the library is read on a connection and again after a save. Until now the page said so only inside its
+  ⓘs. "Library", not "server": a zone's Random Album Radio, once its switch is on, queues albums by itself, which is
+  playback, not the library. Like the rest of the page outside the notice, it doesn't name Roon.
 - The notice says how to turn it off in an emergency (`ROUEN_NATIVE=off`; Rouen Lite's settings file) and that a
   server update can break it, Rouen then using only the official API until the next try.
 - **An install that answered No** sees no Native mode page, as now.
