@@ -211,7 +211,8 @@ test("the review: a move refused part way stops there and says how many moved; a
   const first = await rig({ refuseAt: 1 }).edit.edit({ zoneId: ZONE_ID, action: "end", ids: [idOf("205")] });
   assert.match(first.error, /nothing was moved/);
   const t = await rig({ throwMove: true }).edit.edit({ zoneId: ZONE_ID, action: "next", ids: [idOf("207")] });
-  assert.match(t.error, /^That didn't reach your server: the Core did not answer/);
+  // A move sent and never answered may have been made (roon-native.md §3): said so, never "didn't reach".
+  assert.equal(t.error, "That didn't finish (the Core did not answer call 9 within 10000 ms), so Rouen can't tell whether your server did it. Look in Roon before trying again.");
 });
 
 test("the review: Roon Radio adding at the end, or the connection changing before the read-back", async () => {

@@ -245,6 +245,28 @@ test("the routes: a malformed request is 400; what is answered is passed on", as
   assert.deepEqual((await call("GET /api/roon-playlists", {})).body, { available: true, playlists: [{ id: "aa", name: "Morning", tracks: 3 }] });
 });
 
+test("gap 6: a change that threw may have been made, so it says where to look; a read that threw didn't reach", async () => {
+  const routes = {};
+  const app = { get: (p, h) => { routes["GET " + p] = h; }, post: (p, h) => { routes["POST " + p] = h; } };
+  const late = () => { throw new Error("the Core did not answer call 12 within 10000 ms"); };
+  mountNativePlaylists(app, { limits: () => ({ tracks: 200, albums: 30, name: 60 }), maybeCopy() {}, add: late, rename: late, remove: late,
+    list: late, copyProgress: late }, { timers: false });
+  const call = async (k, req) => {
+    const res = { code: 200, body: null, set() {}, status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; } };
+    await routes[k](req, res);
+    return res;
+  };
+  const MAYBE = { ok: false, error: "That didn't finish (the Core did not answer call 12 within 10000 ms), so Rouen can't tell whether your server did it. Look in Roon before trying again." };
+  for (const [k, body] of [["POST /api/roon-playlists/add", { name: "X", tracks: [T("A")] }], ["POST /api/roon-playlists/rename", { id: "aa", name: "Y" }],
+    ["POST /api/roon-playlists/delete", { id: "aa" }]]) {
+    const r = await call(k, { body });
+    assert.deepEqual([r.code, r.body], [502, MAYBE], k);
+  }
+  for (const k of ["GET /api/roon-playlists", "GET /api/roon-playlists/copy"]) {
+    assert.deepEqual((await call(k, {})).body, { ok: false, error: "That didn't reach your server: the Core did not answer call 12 within 10000 ms" }, k);
+  }
+});
+
 // P2 (2.0.7-t4, profiles.md §5, §10.17): a device's own routes act in Roon for its Rouen profile's Roon profile; the
 // moves onto Roon's are the household's, so they run outside the request that set them going (lib/profiles/context.js).
 const { deviceCtx } = require("../lib/device-context");
