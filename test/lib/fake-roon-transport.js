@@ -65,6 +65,7 @@ function handlePlay(c) {
   if (c.r.pos !== c.r.buf.length) throw new Error("bytes after PlayPlaylist's arguments");
   const play = { zone: z.id, playlist: pl.name, shuffle: params.Shuffle === true };
   c.rec.plays.push(play);
+  c.rec.playedAs.push(profile.toString("hex"));   // whose play it is (profiles.md §13.2, 2.0.10-t35)
   if (c.faults.refusePlay) { c.refuse(c.rid, "Refused"); return true; }
   c.ok(c.rid);
   if (!c.faults.playIgnored && c.onPlay) c.onPlay(play);

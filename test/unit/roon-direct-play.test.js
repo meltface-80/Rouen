@@ -16,6 +16,7 @@ const { createPlay, PRIORITY } = require("../../lib/roon-direct/play");
 const A = "Sooloos.Broker.Api.";
 const put = (graph, oid, type, fields) => { graph.objects.set(String(oid), { oid: BigInt(oid), typeName: A + type, loaded: true, fields }); };
 const PROFILE = Buffer.from("00112233445566778899aabbccddeeff", "hex");
+const OTHER = Buffer.from("ffeeddccbbaa99887766554433221100", "hex");
 
 /** The arguments PlayAlbum was sent, read back. */
 function readArgs(buf) {
@@ -64,7 +65,14 @@ function rig(o = {}) {
   const calls = [];
   const lines = [];
   let uncertain = o.uncertain || "";
-  const s = { graph, root: { profiles: [], profileId: PROFILE },
+  // Two Roon profiles (o.twoProfiles, 2.0.10-t35): the household's (PROFILE) and another's.
+  const profiles = [];
+  if (o.twoProfiles) {
+    put(graph, 70, "Profile", { [`System.Sooid ${A}Profile::ProfileId`]: PROFILE });
+    put(graph, 71, "Profile", { [`System.Sooid ${A}Profile::ProfileId`]: OTHER });
+    profiles.push(graph.get(70n), graph.get(71n));
+  }
+  const s = { graph, root: { profiles, profileId: PROFILE },
     g: { uncertain: () => uncertain, defineType: () => 7,
       call: async (oid, sig, args) => {
         calls.push({ oid: String(oid), sig, args });
@@ -78,7 +86,9 @@ function rig(o = {}) {
   let turns = o.held || Promise.resolve();
   const inTurn = (fn) => { const t = turns.then(fn); turns = t.catch(() => {}); return t; };
   const play = createPlay({ link: { session: () => (o.noSession ? null : s) }, inTurn, log: (l) => lines.push(l),
-    off: () => o.off || null, playlistOff: o.noPlaylistOff ? undefined : () => o.playlistOff || null, inForce: () => (o.notRead ? null : albums), profile: () => null,
+    off: () => o.off || null, playlistOff: o.noPlaylistOff ? undefined : () => o.playlistOff || null, inForce: () => (o.notRead ? null : albums), profile: () => o.household || null,
+    // Whose a play on the zone is (stage1.js playAs): asked with the official zone's id.
+    ...(o.playAs ? { playAs: (z) => (z === "16aa" ? o.playAs : null) } : {}),
     zone: (id) => (id === "16aa" ? { zone_id: "16aa", display_name: o.otherName || "TV Speaker" } : null), waitMs: o.waitMs });
   return { play, calls, albums, lines, graph, s };
 }
@@ -97,6 +107,15 @@ test("each kind: PlayAlbum to the Transport, on the server's zone, as the househ
       kind + ": Now's Priority is left out (its default); Next and Queue send theirs");
     assert.deepEqual(lines, [`${name}: "Animals" on "TV Speaker"`]);
   }
+});
+
+test("2.0.10-t35 (profiles.md §13.2): played as the device's Roon profile, not the household's", async () => {
+  const { play, calls, albums } = rig({ twoProfiles: true, household: PROFILE.toString("hex"), playAs: OTHER.toString("hex") });
+  assert.deepEqual(await play.album(albums[1], "16aa", "play_now"), { ok: true, invoked: "Play Now" });
+  assert.deepEqual(readArgs(calls[0].args).profile, OTHER, "THE one for issue #650: the household's profile named");
+  const before = rig({ twoProfiles: true, household: OTHER.toString("hex") });
+  await before.play.album(before.albums[1], "16aa", "play_now");
+  assert.deepEqual(readArgs(before.calls[0].args).profile, OTHER, "none given who plays: the household's, as before");
 });
 
 test("what can't be sent says why and sends nothing", async () => {

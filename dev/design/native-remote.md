@@ -1038,9 +1038,9 @@ is named from the graph.
 **Playing** (`Transport::PlayPlaylist(Zone, Sooid, PlayParameters, Playlist, PlaylistItem,
 ResultCallback<PlayFeedback>)`, the catalogue's string; first sent by v1.9.51, and **proven on the
 owner's server**, Play and Shuffle both, §12.4): on the `Transport` object the
-graph holds; the **Zone** by its object; the profile's id; a `PlayParameters` of `Shuffle` alone (true
-for Shuffle; the struct declared with upstream's full member list); the Playlist by its object; no
-item to start from (a null reference). **Which zone**: the native `Zone` that is Rouen's chosen zone —
+graph holds; the **Zone** by its object; the profile's id (the player's: `profiles.md` §13.2, 2.0.10-t35); a
+`PlayParameters` of `Shuffle` alone (true for Shuffle; the struct declared with upstream's full member list); the
+Playlist by its object; no item to start from (a null reference). **Which zone**: the native `Zone` that is Rouen's chosen zone —
 the one whose `ZoneId`, written as hex, is the official API's `zone_id`; else the one whose `Name` is
 the zone's display name; else the one every one of the zone's outputs' endpoints (`Endpoint::Name`,
 `Endpoint::Zone`) names. None, or more than one: not played, and said ("Rouen couldn't tell which of
@@ -3160,7 +3160,10 @@ Play something unheard and the shortcuts: `/api/play`, `/api/play-multi` and the
 `openAlbumByOffset`, now through `lib/album-play.js`) goes through the server's own `Transport::PlayAlbum`, already on
 the allowlist and proven (§12.3, `album-versions.md` §4):
 
-`PlayAlbum(Zone, the household's profile id, PlayParameters, AlbumLite, favoritesonly false, includehidden true)`
+`PlayAlbum(Zone, the player's profile id, PlayParameters, AlbumLite, favoritesonly false, includehidden true)`
+
+The player's profile is the playing device's Roon profile, else the household's (`profiles.md` §13.2, 2.0.10-t35;
+the household's alone until then).
 
 - **PlayParameters** as `Roon_Broker_Api_PlayParameters_Adapter` writes it, each member left out at its default:
   `Priority` (an enum, the protocol's integer) **Now 0** for Play Now and Shuffle, left out; **Next 3** for Add Next;
@@ -3229,7 +3232,7 @@ each track. Rouen's page is built from the same `Album`, by the same rules, so i
   history, `/api/queue/play-history-next` and its several-at-once form, which name the track by its title alone): the
   page's track at that place, its title the one the client sent (folded as the official way folds it), else the one
   track of that title; sent by
-  `Transport::PlayTrack(Zone, the household's profile id, PlayParameters, TrackBase)` (method 89, new to the allowlist:
+  `Transport::PlayTrack(Zone, the player's profile id, PlayParameters, TrackBase)` (method 89, new to the allowlist:
   `PlayAlbum`'s arguments without its two flags, the `Track` by its object id). `PlayParameters` as §19.4 writes them
   (Priority Next 3, Queue 4; Shuffle false), no `IsFromHere` (the official browse sends none for a track). The turn,
   the 4 s wait and the outcome rules are §19.4's.
@@ -3460,7 +3463,7 @@ Shuffle, Add Next, Queue and Start Radio, each but the last `_api.Transport.Play
 CreateApiPlayParameters(priority, shuffle, from_playlist_item != null), playlist, from_playlist_item)` with no item.
 Rouen sends the same:
 
-`PlayPlaylist(Zone, the household's profile id, PlayParameters, Playlist, null)`
+`PlayPlaylist(Zone, the player's profile id, PlayParameters, Playlist, null)`
 
 - **PlayParameters** as §19.4 writes them: Priority Now 0 (left out) for Play Now and Shuffle, Next 3 for Add Next,
   Queue 4 for Queue; `Shuffle` true for Shuffle alone; no `IsFromHere` (there is no item to start from). At Now this is

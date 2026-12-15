@@ -10,8 +10,9 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { createProfiles } = require("../../lib/profiles");
 const { createRoonSync } = require("../../lib/profiles/roon-sync");
-const { NOBODY, household, setHousehold } = require("../../lib/roon-direct/session");
+const { NOBODY, household, setHousehold, zonePlayer, setZonePlayer } = require("../../lib/roon-direct/session");
 const { Database, PLAYS, world, routes } = require("../lib/profiles-world");
+const { PLAY_ROUTES } = require("../../lib/profiles/routes");
 
 // §13.2 (2.0.8-t2, the owner, 2026-11-26: "Link each one", "Two way", "Pair once"): each Rouen profile paired with one of
 // the Roon server's profiles, one each; Roon's others show up as Rouen profiles once every Rouen profile is paired.
@@ -117,6 +118,50 @@ test("§13.2: a device acts in Roon as its paired profile in its own routes only
   p.store.setRoon(p.store.first().id, "cafebabe");
   assert.equal(household(), "cafebabe");
   assert.equal(inReq("", "/api/hearts/album"), "cafebabe");
+});
+
+test("§13.2, 2.0.10-t35: a play acts as the device's paired Roon profile (the owner: \"plays should go as the linked Roon profile\"); only the play itself", { skip: !Database }, (t) => {
+  const db = new Database(":memory:");
+  db.exec(PLAYS);
+  const p = createProfiles({ db: () => db, accountName: () => "Alex", zone: () => null, changed() {} });
+  t.after(() => setHousehold(() => null));
+  p.migrate(db);
+  const sam = p.store.add("Sam").id;
+  p.store.setRoon(sam, "deadbeef");
+  const inReq = (cookie, path, method) => { let out; p.middleware({ headers: { cookie }, path, method }, {}, () => { out = p.roonOfRequest(); }); return out; };
+  assert.ok(PLAY_ROUTES.size >= 14);
+  for (const path of PLAY_ROUTES.keys()) {
+    assert.equal(inReq("rouen_profile=" + sam, path, "POST"), "deadbeef", "THE one for issue #650: " + path + " played as the household's");
+    assert.equal(inReq("rouen_profile=guest", path, "POST"), NOBODY, "Guest: as no one's own (stage 1 plays it as the household's)");
+    assert.equal(inReq("rouen_profile=" + sam, path, "GET"), null, "a read of " + path + ", not a play");
+  }
+  assert.equal(inReq("rouen_profile=" + sam, "/api/play/x", "POST"), null, "a path that is not a play's");
+  assert.equal(inReq("rouen_profile=" + sam, "/api/album", "GET"), "deadbeef", "the device's own routes as before");
+  // The review's: plays that only queue, so not PLAY_ROUTES' (which say whose a zone's plays are from then), are the device's too.
+  for (const [method, path] of [["POST", "/api/queue/play-history-next"], ["POST", "/api/queue/history-multi"],
+    ["GET", "/api/shortcut/play-random"], ["GET", "/api/shortcut/play-unheard"]]) {
+    assert.equal(inReq("rouen_profile=" + sam, path, method), "deadbeef", "THE one: " + method + " " + path + " played as the household's");
+  }
+  assert.equal(inReq("rouen_profile=" + sam, "/api/queue/play-history-next", "GET"), null);
+});
+
+test("§13.2, 2.0.10-t35, the review: a play no device asks for (Rouen's radio topping a zone up) is the zone's player's", { skip: !Database }, (t) => {
+  const db = new Database(":memory:");
+  db.exec(PLAYS);
+  const p = createProfiles({ db: () => db, accountName: () => "Alex", zone: () => null, changed() {} });
+  t.after(() => { setHousehold(() => null); setZonePlayer(() => null); });
+  p.migrate(db);
+  const sam = p.store.add("Sam").id;
+  p.store.setRoon(sam, "deadbeef");
+  p.attribution.start("z-radio", sam);
+  assert.equal(zonePlayer("z-radio"), "deadbeef", "THE one: radio switched on from Sam's device tops up as the household's");
+  p.attribution.start("z-guest", "guest");
+  assert.equal(zonePlayer("z-guest"), NOBODY, "Guest's zone: no one's own (stage 1 plays it as the household's)");
+  assert.equal(zonePlayer("z-other"), NOBODY, "a zone no one started: its own, the first profile's, paired with none");
+  p.store.setRoon(p.store.first().id, "cafebabe");
+  assert.equal(zonePlayer("z-other"), "cafebabe");
+  p.store.setZoneProfile("z-sams", "Kitchen", sam);
+  assert.equal(zonePlayer("z-sams"), "deadbeef", "a zone whose listening counts for Sam");
 });
 
 test("§13.2, the review: a Roon profile with a name Rouen can't take is added under another, and nothing it does stops the page; a removal refused hides nothing", { skip: !Database }, () => {
