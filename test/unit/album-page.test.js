@@ -149,3 +149,21 @@ test("/api/album answers what the page gave, with its artists, Listen later and 
     splitCredit: () => [], onListenLater: () => false });
   assert.equal((await call({ offset: "1" })).status, 503);
 });
+
+test("2.0.10-t26 (§19.25): nativeAlbum: the server's tracks alone, nothing filed, a hidden copy said; null for the official way", async () => {
+  const { page, official, remembered } = rig();
+  const r = await page.nativeAlbum(0, null, { title: "Animals", subtitle: "Pink Floyd" });
+  assert.deepEqual(r, { offset: 0, album: { title: "Animals", subtitle: "Pink Floyd" }, hidden: false, tracks: [
+    { title: "Pigs on the Wing 1", subtitle: "Pink Floyd, Roger Waters", disc: 1 }, { title: "Dogs", subtitle: "Roger Waters, David Gilmour", disc: 1 },
+    { title: "Pigs", subtitle: "Various Artists", disc: 2 }] });
+  await tick();
+  assert.deepEqual(remembered, [], "the caller files what it reads");
+  assert.equal(official.length, 0, "never the official way: the caller's to take");
+  const hidden = rig();
+  hidden.albums[0].roon.hidden = true;
+  assert.equal((await hidden.page.nativeAlbum(0, null, null)).hidden, true);
+  const none = rig({ why: "its page wasn't read" });
+  assert.equal(await none.page.nativeAlbum(0, null, null), null);
+  assert.equal(none.official.length, 0);
+  assert.equal(await rig().page.nativeAlbum(2, null, null), null, "a record without the server's own album");
+});
