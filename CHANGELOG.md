@@ -6,6 +6,21 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.11-t1] — 2026-12-15
+
+### Fixed
+
+- **A Smart Pick whose title carries its edition couldn't be added to the library, or to Listen later:** "Satyricon
+  (Deluxe)" was refused as "Your server's search didn't find this album on TIDAL or Qobuz" while its album view opened
+  and played it. Your server's search finds nothing for a title with its edition ("Pink Flag (2006 Remastered
+  Version) Wire") and finds the album for the title without it, so the add now searches again without the edition
+  when the whole title finds nothing. The album added is still the one of the whole title: the Deluxe, never the
+  plain edition found beside it (`dev/design/native-remote.md` §9.2). An add with nothing to add now logs what the
+  search gave, so a title your server writes otherwise shows in the log. Class of error: one rule (2.0.8-t11's search
+  without the edition) put into some of the places that search your server by title and not the others. The gate:
+  the fake server now searches as yours does (`editionBlind`), in `test/unit/roon-direct-add.test.js` and
+  `test/unit/roon-direct-later.test.js`.
+
 ## [2.0.10] — 2026-12-15
 
 Rouen talks to your Roon server itself, with or without the extension enabled, and the apps keep what they have

@@ -17,7 +17,10 @@
 // faults.emptyLeftOut: an empty list is left out of the result, as a sparse
 // struct leaves out a default — a search that finds nothing has no members;
 // faults.shortQuery: the album list a Query whose count says one more item
-// than it carries, the last to follow (and never sent).
+// than it carries, the last to follow (and never sent);
+// faults.editionBlind: as the owner's server searches (2.0.8-t11, lib/album-edition.js): terms that carry an edition
+// in brackets find nothing ("Pink Flag (2006 Remastered Version) Wire"), and an album is found by its title without
+// one ("Wire Pink Flag" finds "Pink Flag (2006 Remastered Version)"). Its own rule here, not album-edition.js's.
 // ---------------------------------------------------------------------------
 
 const { BinaryReader, BinaryWriter } = require("../../lib/roon-direct/wire");
@@ -78,8 +81,11 @@ function handleSearch(c) {
   c.rec.searches.push({ terms: got.terms, profile: got.profile.toString("hex"), max: got.MaxCount, top: got.MaxTopResultCount });
 
   const terms = got.terms.toLowerCase();
+  const blind = !!c.faults.editionBlind, bracketed = /\s*[([][^()[\]]*[)\]]\s*$/;
+  const titled = (/** @type {string} */ t) => (blind ? t.replace(bracketed, "") : t).toLowerCase();
   // Or, searched for by an artist's name alone (Smart Picks, smart-picks.md §11), that artist's albums.
-  const inTerms = (/** @type {any} */ a) => (!!a.title && terms.includes(a.title.toLowerCase())) || (!!a.artist && terms === a.artist.toLowerCase());
+  const inTerms = (/** @type {any} */ a) => !(blind && /[([]/.test(terms))
+    && ((!!a.title && terms.includes(titled(a.title))) || (!!a.artist && terms === a.artist.toLowerCase()));
   const library = c.albums.map((a, i) => i).filter((i) => inTerms(c.albums[i]));
   const streaming = (c.catalog || []).map((a, j) => j).filter((j) => inTerms(c.catalog[j]));
   library.forEach(c.pushAlbum);   // sent once a connection: a no-op for an album the library read sent

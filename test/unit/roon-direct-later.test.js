@@ -30,6 +30,7 @@ const CATALOG = [
   { title: "Homogenic", artist: "Björk", source: "qobuz" },
   { title: "Kid A", artist: "Radiohead", source: "tidal", noAlbumId: true },
   { title: "+", artist: "Ed Sheeran", source: "tidal" },   // v1.9.49: a title Rouen's key can't name
+  { title: "Satyricon (Deluxe)", artist: "Satyricon", source: "qobuz" },   // 2.0.11-t1: a title that carries its edition
 ];
 const LIB_ID = (i) => String(7000000000000n + BigInt(i));
 const CAT_ID = (j) => String(8000000000000n + BigInt(j));
@@ -210,6 +211,14 @@ test("an album whose title Rouen's key can't name: searched for, put on Roon's l
   assert.equal(w.s1.listenLater.has({ title: "×", artist: "Ed Sheeran" }), false, "another title Rouen's key can't name taken for it");
   assert.deepEqual(await w.s1.listenLater.set({ title: "+", artist: "Ed Sheeran" }, false), { ok: true, on: false, albumId: CAT_ID(3) });
   assert.deepEqual(w.core.rec.laterSets.map((x) => [x.albums, x.state]), [[[CAT_ID(3)], 1], [[CAT_ID(3)], 0]]);
+});
+
+test("2.0.11-t1: an album whose title carries its edition is searched for again without it, as Roon's search finds it, and put on Roon's list", async (t) => {
+  // The owner's server finds nothing for a title with its edition (find.js searchOne; the add's test has the rest).
+  const w = await rig(t, { editionBlind: true }, { later: [] });
+  assert.deepEqual(await w.s1.listenLater.set({ title: "Satyricon (Deluxe)", artist: "Satyricon", service: "qobuz" }, true), { ok: true, on: true, albumId: CAT_ID(4) });
+  assert.deepEqual(w.core.rec.searches.map((x) => x.terms), ["Satyricon (Deluxe) Satyricon", "Satyricon Satyricon"]);
+  assert.deepEqual(w.core.rec.laterSets.map((x) => [x.albums, x.state]), [[[CAT_ID(4)], 1]]);
 });
 
 // 2.0.7-t4 (profiles.md §5): a device linked to another Roon profile reads that profile's Listen later, and each

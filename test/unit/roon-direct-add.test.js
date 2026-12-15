@@ -27,20 +27,22 @@ const CATALOG = [
   { title: "Selected Ambient Works 85-92", artist: "Aphex Twin", source: "qobuz" },   // on both services: the one asked for is added
   { title: "Kid A", artist: "Radiohead", source: "qobuz" },        // on Qobuz with an id, on TIDAL without one: not passed over (the review)
   { title: "Nameless", artist: "Nobody", source: "tidal", noSource: true },   // its source not given
+  { title: "Satyricon", artist: "Satyricon", source: "qobuz" },              // 2.0.11-t1: the album of the bare title…
+  { title: "Satyricon (Deluxe)", artist: "Satyricon", source: "qobuz" },     // …and its edition, the one a Smart Pick names
 ];
 
 async function rig(t, faults, o = {}) {
   const albums = LIBRARY.map((a) => Object.assign({}, a));
   const core = await startFakeCore({ brokerId: dotnetGuidBytes(CORE_ID), albums, catalog: CATALOG, faults: Object.assign({ sentOnce: true }, faults) });
   let s1 = null;
-  const reads = [];
+  const reads = [], logs = [];
   let clock = 1000;
   const link = createLink({ core: () => ({ host: "127.0.0.1", coreId: CORE_ID }), port: core.port, timeoutMs: 1500,
     settleMs: 800, retryFirstMs: 100, onUp: () => s1.linkUp() });
   s1 = createStage1({
     settings: { load: () => null, save() {} }, cache: { read: () => null, write() {}, remove() {} },
     core: () => ({ host: "127.0.0.1", coreId: CORE_ID, coreVersion: "2.0" }), rouenVersion: "1.9.41",
-    records: () => [], keyOf, link, minGapMs: 0, now: () => clock,
+    records: () => [], keyOf, link, minGapMs: 0, now: () => clock, log: (l) => logs.push(l),
     // The library Rouen plays from, as the official API would come to list it: here, the fake's own.
     inLibrary: (title, artist) => { const i = albums.findIndex((a) => keyOf(a.title, a.artist) === keyOf(title, artist)); return i < 0 ? null : i; },
     read: async (s, ro) => { const r = await readAlbumsOn(s, Object.assign({ timeoutMs: 1000 }, ro)); reads.push(r.ok); return r; },
@@ -50,7 +52,7 @@ async function rig(t, faults, o = {}) {
   if (o.off) { s1.turnOff(); return { core, s1, albums }; }
   s1.turnOn();
   assert.ok(await until(() => reads.length === 1 && s1.albums()), "the library was never read");
-  return { core, s1, albums, tick: (ms) => { clock += ms; } };
+  return { core, s1, albums, link, logs, tick: (ms) => { clock += ms; } };
 }
 
 test("THE one for N2b-2: an album on TIDAL, not in the library, is searched for and added by its AlbumId — believed once it is in the library", async (t) => {
@@ -66,6 +68,46 @@ test("THE one for N2b-2: an album on TIDAL, not in the library, is searched for 
   assert.deepEqual(w.core.rec.hearts, [], "a heart was written");
   // In the library now (the fake adds it): believed, and said where.
   assert.ok(await until(() => w.s1.adder.state("Selected Ambient Works 85-92", "Aphex Twin").state === "in-library"));
+});
+
+test("2.0.11-t1: a title that carries its edition is searched for again without it, as Roon's search finds it, and the album of the whole title added", async (t) => {
+  // The owner's server finds nothing for "Satyricon (Deluxe) Satyricon" (as for "Pink Flag (2006 Remastered Version) Wire", 2.0.8-t11).
+  const w = await rig(t, { editionBlind: true });
+  assert.deepEqual(await w.s1.adder.add({ title: "Satyricon (Deluxe)", artist: "Satyricon", service: "qobuz" }), { state: "waiting", via: "roon", from: "qobuz" });
+  assert.deepEqual(w.core.rec.searches.map((x) => x.terms), ["Satyricon (Deluxe) Satyricon", "Satyricon Satyricon"]);
+  assert.ok(await until(() => w.core.rec.adds.length === 1), "the add never reached the server");
+  // The Deluxe, not the album of the bare title the second search found beside it.
+  assert.deepEqual(w.core.rec.adds, [{ profile: "2", albums: ["8000000000007"] }]);
+  // Found by neither: said as before, after both searches; a title with no edition is searched once.
+  assert.equal((await w.s1.adder.add({ title: "Nothing Like It (Deluxe)", artist: "Nobody", service: "qobuz" })).notSent,
+    "Your server's search didn't find this album on TIDAL or Qobuz.");
+  assert.deepEqual(w.core.rec.searches.slice(2).map((x) => x.terms), ["Nothing Like It (Deluxe) Nobody", "Nothing Like It Nobody"]);
+  await w.s1.adder.add({ title: "Homogenic", artist: "Björk", service: "qobuz" });
+  await w.s1.adder.add({ title: "Nothing Like It", artist: "Nobody", service: "qobuz" });   // found by neither, and no edition to drop
+  assert.deepEqual(w.core.rec.searches.slice(4).map((x) => x.terms), ["Homogenic Björk", "Nothing Like It Nobody"]);
+  // A title Roon writes otherwise: not added, and the log names what the search gave (the review), for the next report.
+  assert.ok((await w.s1.adder.add({ title: "Satyricon (Live)", artist: "Satyricon", service: "qobuz" })).notSent);
+  assert.deepEqual(w.logs.filter((l) => l.startsWith("not added")), [
+    `not added "Nothing Like It (Deluxe)" (qobuz): Your server's search didn't find this album on TIDAL or Qobuz. Its search gave nothing.`,
+    `not added "Nothing Like It" (qobuz): Your server's search didn't find this album on TIDAL or Qobuz. Its search gave nothing.`,
+    `not added "Satyricon (Live)" (qobuz): Your server's search didn't find this album on TIDAL or Qobuz. Its search gave "Satyricon (Deluxe)" (Satyricon), "Satyricon" (Satyricon).`]);
+});
+
+test("2.0.11-t1: the second search is asked only while the graph has room for it (§9.1) — else why not, not \"not found\"", async (t) => {
+  const w = await rig(t, { editionBlind: true });
+  const s = w.link.session();
+  const call = s.g.call.bind(s.g);
+  // The first search leaves the graph short of room: nothing more may be asked on this connection.
+  s.g.call = async (oid, sig, args) => { const r = await call(oid, sig, args); if (sig === SIG.unifiedSearch) s.graph.maxObjects = s.graph.objects.size + 10; return r; };
+  assert.match((await w.s1.adder.add({ title: "Satyricon (Deluxe)", artist: "Satyricon", service: "qobuz" })).notSent, /objects of room left/);
+  assert.deepEqual(w.core.rec.searches.map((x) => x.terms), ["Satyricon (Deluxe) Satyricon"]);
+  assert.deepEqual(w.core.rec.adds, []);
+});
+
+test("2.0.11-t1: a title with its edition that the search finds whole is searched for once", async (t) => {
+  const w = await rig(t);
+  assert.deepEqual(await w.s1.adder.add({ title: "Satyricon (Deluxe)", artist: "Satyricon", service: "qobuz" }), { state: "waiting", via: "roon", from: "qobuz" });
+  assert.deepEqual(w.core.rec.searches.map((x) => x.terms), ["Satyricon (Deluxe) Satyricon"]);
 });
 
 test("an album on both services: the copy on the service asked for is the one added", async (t) => {
