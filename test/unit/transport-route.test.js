@@ -107,6 +107,18 @@ test("the moved routes: what they take and refuse as before, each answer saying 
   assert.deepEqual(w.asked.slice(-2), [["volume", "o1", "relative", -1], ["volume", "o2", "relative", -1]]);
   await call("/api/volume", { zone_or_output_id: "z1", mute: true });
   assert.deepEqual(w.asked.slice(-2), [["mute", "o1", true], ["mute", "o2", true]]);
+  // §2: nothing past an output's top or its volume limit, and nothing that isn't a number.
+  state.zones.z1.outputs[0].volume.soft_limit = 50;
+  await call("/api/volume", { zone_or_output_id: "z1", value: 90 });
+  assert.deepEqual(w.asked.slice(-2), [["volume", "o1", "absolute", 50], ["volume", "o2", "absolute", -16]]);
+  await call("/api/volume", { zone_or_output_id: "z1", relative: 45 });
+  assert.deepEqual(w.asked.slice(-2), [["volume", "o1", "absolute", 50], ["volume", "o2", "absolute", 0]]);
+  delete state.zones.z1.outputs[0].volume.soft_limit;
+  const sent = w.asked.length;
+  for (const body of [{ value: "loud" }, { value: null }, { relative: "up" }, { relative: Infinity }]) {
+    assert.equal((await call("/api/volume", Object.assign({ zone_or_output_id: "z1" }, body))).code, 400, JSON.stringify(body));
+  }
+  assert.equal(w.asked.length, sent, "a value that isn't a number was sent");
   // A zone with no volume to set: refused, nothing sent.
   const before = w.asked.length;
   assert.equal((await call("/api/volume", { zone_or_output_id: "z2", value: 30 })).code, 400);
@@ -114,9 +126,11 @@ test("the moved routes: what they take and refuse as before, each answer saying 
   // An output named alone takes the value as it is, as before, whatever it shows.
   await call("/api/volume", { zone_or_output_id: "o3", value: 30 });
   assert.deepEqual(w.asked.at(-1), ["volume", "o3", "absolute", 30]);
-  state.outputs.o3.volume = { type: "db", min: -80, max: 0, step: 1, value: -50 };
+  state.outputs.o3.volume = { type: "db", min: -80, max: 0, step: 1, value: -50, soft_limit: -30 };
+  await call("/api/volume", { zone_or_output_id: "o3", value: -40 });
+  assert.deepEqual(w.asked.at(-1), ["volume", "o3", "absolute", -40]);
   await call("/api/volume", { zone_or_output_id: "o3", value: -20 });
-  assert.deepEqual(w.asked.at(-1), ["volume", "o3", "absolute", -20]);
+  assert.deepEqual(w.asked.at(-1), ["volume", "o3", "absolute", -30], "past its volume limit");
   assert.equal((await call("/api/volume", { zone_or_output_id: "nope", value: 1 })).code, 404);
   assert.equal((await call("/api/volume", { zone_or_output_id: "o3" })).code, 400);
   state.core = null;

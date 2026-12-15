@@ -6,6 +6,20 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.1.1-t4] — 2026-12-15
+
+### Fixed
+
+- **A volume could be sent past an output's top, or past the volume limit set for it in Roon.** The server passed on
+  whatever number it was given: a slider sent from an older page, a step up near the top, or a grouped zone's other
+  outputs could all ask for more than the output's own top or Roon's volume limit, and a value that wasn't a number
+  was sent on as it came. Now no output is sent past its top or its volume limit, a step up that would cross the
+  limit stops at it (and one already there sends nothing), and a value or step that isn't a number is refused with
+  nothing sent (`dev/design/volume.md` §2). The pages already kept to the limit; this is the server keeping to it
+  too. Class of error: a volume sent past an output's top or Roon's volume limit, and non-numbers sent on. The gates
+  are the ceiling cases in `test/unit/volume-group.test.js` and the volume limit and non-number cases in
+  `test/unit/transport-route.test.js`.
+
 ## [2.1.1-t3] — 2026-12-15
 
 ### Fixed
