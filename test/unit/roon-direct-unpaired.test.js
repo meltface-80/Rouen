@@ -69,16 +69,16 @@ test("index.js: unpaired, the server's own zones read again at once; Radio's own
 test("index.js: the routes that work natively ask connected; the ones that still need the extension keep the pairing", () => {
   for (const m of ["mountPlay", "mountTransport", "mountRandomPicks", "mountLabelsList", "mountAlbum", "mountShortcuts", "mountBrowseFilters",
     "mountZoneDump", "mountZoneReads", "mountZoneSettings", "mountTimeMachine", "mountOutputStandby", "mountHomeHistory",
-    "mountGroupOutputs", "mountAllZones", "mountTransferZone", "mountHistoryMulti"]) {
+    "mountGroupOutputs", "mountAllZones", "mountTransferZone", "mountHistoryMulti", "mountHomeUnplayed"]) {
     assert.match(SRC, new RegExp("\\n" + m + "\\(app, \\{ connected: \\(\\) => connection\\.connected\\(\\),"), m);
   }
-  for (const r of ['"/api/home/unplayed"', '"/api/smart-picks"', '"/api/discover"', '"/api/display/content"',
-    '"/api/queue/play-history-next"', '"/api/play-unheard"', '"/api/labels/rescan"']) {
+  for (const r of ['"/api/smart-picks"', '"/api/discover"', '"/api/display/content"',
+    '"/api/queue/play-history-next"', '"/api/play-unheard"', '"/api/labels/rescan"', '"/api/smart-playlist"', '"/api/user-playlists/add-albums"']) {
     const at = SRC.indexOf("app.get(" + r) >= 0 ? SRC.indexOf("app.get(" + r) : SRC.indexOf("app.post(" + r);
     assert.ok(at > 0, r);
     assert.match(SRC.slice(at, at + 300), /if \(!connection\.connected\(\)\) return res\.status\(503\)/, r);
   }
-  for (const r of ['"/api/smart-playlist"', '"/api/reindex"', '"/api/library/rescan"', '"/api/user-playlists/add-albums"']) {
+  for (const r of ['"/api/reindex"', '"/api/library/rescan"']) {
     const at = SRC.indexOf("app.get(" + r) >= 0 ? SRC.indexOf("app.get(" + r) : SRC.indexOf("app.post(" + r);
     assert.ok(at > 0, r);
     assert.match(SRC.slice(at, at + 300), /if \(!core\) return res\.status\(503\)/, r + ": still the extension's (§19.24)");
@@ -125,4 +125,23 @@ test("ensureAlbumIndex alone publishes the server's list once, never walks; a pa
     requestLibraryLook: () => did.push("look"), _watchTimer: 1, armLibraryWatch() {}, libraryWatchCadence: () => 0 }));
   M.startIndexMaintenance();
   assert.deepEqual(did, ["walk"], "alone's list is no official list: the pairing walks at once");
+});
+
+test("2.0.10-t26 (§19.25): album track lists read the server's own album first, wherever they are read", () => {
+  for (const r of ['"/api/smart-playlist"', '"/api/user-playlists/add-albums"']) {
+    const at = SRC.indexOf("app.get(" + r) >= 0 ? SRC.indexOf("app.get(" + r) : SRC.indexOf("app.post(" + r);
+    const body = SRC.slice(at, SRC.indexOf("\n});", at));
+    assert.ok(body.includes("await albumTracks.read(") && body.includes("for (const t of got.rows)"), r);
+    assert.ok(!body.includes("loadAlbumSession"), r + ": no official read of its own");
+  }
+  const deep = SRC.slice(SRC.indexOf("async function deepResolveSharedEntries("), SRC.indexOf("async function deepResolveSharedEntries(") + 3000);
+  assert.match(deep, /if \(!connection\.connected\(\) \|\| !pending\.length\) return;/, "the deep pass runs alone, as deep_available offers it");
+  assert.match(deep, /const n = await nativeAlbum\(c\.al\.offset, null, expect\);\n\s+if \(n && !n\.hidden\) rememberAlbumTracks\(n\.album\.title, n\.album\.subtitle, n\.tracks\);\n\s+else if \(!n\) await openAlbumByOffset\(c\.al\.offset, null, null, null, expect\);/);
+  assert.match(SRC, /const albumTracks = createAlbumTracks\(\{ native: \(offset, expect\) => nativeAlbum\(offset, null, expect\), official: officialAlbumTracks \}\);/);
+  const off = SRC.slice(SRC.indexOf("async function officialAlbumTracks("), SRC.indexOf("async function officialAlbumTracks(") + 600);
+  assert.ok(off.includes("loadAlbumSession(sk, offset, null, expect, zone)") && off.includes("track_no: trackNumberOf(t.title)"), "the official read as it was");
+  assert.match(SRC, /deep_available: connection\.connected\(\) && !!missing\.length/);
+  assert.match(SRC, /openAlbum: \(al\) => openNativeAlbum\(al\.offset, null, \{ title: al\.title, subtitle: al\.subtitle \}\),/);
+  assert.match(SRC, /function openNativeAlbum\(offset, filter, expect\) \{ return openAlbum\(offset, filter, expect\); \}/);
+  assert.match(SRC, /keyOf: playlistKeyOf, core: \(\) => core, isTrack: isTrackItem, page: playlistPageOf, keyFor: \(k\) => covers\.officialKeyFor\(k\) \|\| k,/);
 });

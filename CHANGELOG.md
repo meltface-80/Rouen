@@ -6,6 +6,16 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.10-t26] — 2026-12-14
+
+### Changed
+
+- **Albums' and playlists' contents come from your server without the extension** (native mode,
+  `dev/design/native-remote.md` §19.25): a smart playlist's track list, albums added to a Rouen playlist, the shared
+  playlist import's deep pass and the scrobbler's track lists read each album from your server first (as the album page
+  does), and a playlist's cover mosaic is built from your server's own playlist page. Each falls back to the official
+  way, as before. The streaming services list, Rescan and Reindex still need the extension.
+
 ## [2.0.10-t25] — 2026-12-14
 
 ### Changed

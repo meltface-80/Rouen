@@ -71,6 +71,7 @@ const { createDiscovery } = require("./lib/roon-direct/discovery");
 const { createConnected, aloneStart } = require("./lib/roon-direct/unpaired");
 const { mountStatus } = require("./lib/routes/status");
 const { mountHomeHistory } = require("./lib/routes/home-history");
+const { mountHomeUnplayed } = require("./lib/routes/home-unplayed");
 const { coreAddress } = require("./lib/core-address");
 const { createCovers } = require("./lib/covers");
 const { createImages } = require("./lib/roon-direct/images");
@@ -137,6 +138,7 @@ const { mountShareSettings, enabledServices, enabledReviews } = require("./lib/r
 // numberOf IS trackNumberOf: one rule for Roon's "N. " prefix, shared with
 // the disc reader so the two can never read a title differently.
 const { discsOf, numberOf: trackNumberOf } = require("./lib/discs");
+const { createAlbumTracks } = require("./lib/album-tracks");
 const { createWikiLookup } = require("./lib/wiki-lookup");
 const { createAlbumBios } = require("./lib/album-bios");
 const { lookupOnce, mayPass } = require("./lib/lookup-once");
@@ -2008,8 +2010,8 @@ function roonOfRequest() { return profiles.roonOfRequest(); }
 const listening = createListening({
   db: () => labelsDb, albums: libraryAlbumsNow, version: libraryVersionNow,
   albumKey, canonText, canonArtist, splitCredit: splitCreditIntoArtists, plainCredit, trackKeys: trackTitleKeys,
-  // Opening the album as the album view does (loadAlbumSession) reads its track list.
-  openAlbum: (al) => openAlbumByOffset(al.offset, null, null, null, { title: al.title, subtitle: al.subtitle }),
+  // Opening the album as the album view does reads its track list: the server's own first (§19.25).
+  openAlbum: (al) => openNativeAlbum(al.offset, null, { title: al.title, subtitle: al.subtitle }),
   state: scrobbleState, history: zoneHistory, historyEntry, pushHistory,
   zoneName: (zid) => (zones[zid] && zones[zid].display_name) || zid,
   changed: () => playsChanged(), albumPlayed: (title, p) => listenLaterNoticePlay(title, p), whose: profiles.whose, playing: profiles.playing,
@@ -5003,9 +5005,20 @@ const libraryGenres = createLibraryGenres({ albums: () => albumIndex.albums, par
 const { playAlbumByOffset, oneByOne, recordAt } = createAlbumPlay({ official: openAlbumByOffset, play: () => roonDirect.play,
   albums: () => albumIndex.albums, matches: albumIdentityMatches, log: (line) => console.log(line) });
 // A library album's page and its tracks played, from the server's own album first (lib/album-page.js, 2.0.10-t5).
-const { openAlbum, invokeTrackAction } = createNativeAlbumPage({ official: openAlbumByOffset, officialTrack: officialTrackAction,
+const { openAlbum, invokeTrackAction, nativeAlbum } = createNativeAlbumPage({ official: openAlbumByOffset, officialTrack: officialTrackAction,
   page: () => roonDirect.albumPage, play: () => roonDirect.play, recordAt, normalize, remember: rememberAlbumTracks,
   log: (line) => console.log(line) });
+// The same, for what is wired before it (the scrobbler's track lists): a declaration, so it may be named above.
+function openNativeAlbum(offset, filter, expect) { return openAlbum(offset, filter, expect); }
+// An album's tracks as rows, the server's own first (lib/album-tracks.js, §19.25); the official read as it always was.
+const albumTracks = createAlbumTracks({ native: (offset, expect) => nativeAlbum(offset, null, expect), official: officialAlbumTracks });
+async function officialAlbumTracks(offset, expect, zone) {
+  const got = await withBrowseSession(sk => loadAlbumSession(sk, offset, null, expect, zone));
+  const items = (got.items || []).filter(t => isTrackItem(t, got.playMenu));
+  // Roon's own numbering, recovered from the "N. " title prefix: only it survives being shared.
+  return { offset: got.offset, rows: items.map((t, i) => ({ track_index: i, title: stripTrackNumber(t.title), subtitle: t.subtitle || "",
+    track_no: trackNumberOf(t.title) })) };
+}
 
 // The albums whose tags gave no catalogue number and that Discogs has not been asked about
 // (v1.9.67-t2, the label scan's pass 4). Declared here, after albumIndex, as the lint rule asks.
@@ -7225,57 +7238,10 @@ mountShelf(app, {
   formatFocus: () => (roonDirect.formatSets ? roonDirect.formatSets.focus() : null), formatInfo: () => (roonDirect.formatSets ? roonDirect.formatSets.info() : null),   // shelf-focus.md §4.2
 });
 
-// Home section: random albums NOT played in the last N months (default 6).
-// Uses the in-memory album index (no Roon browse) filtered against the plays
-// table, so it's fast. Returns the same album shape as /api/random-albums, so
-// the tiles open via the existing modal/play path. Matching is by album title
-// (the plays table only records the title — same imprecision as play-unheard).
-app.get("/api/home/unplayed", async (req, res) => {
-  if (!connection.connected()) return res.status(503).json({ error: "Not paired with Roon Core yet" });
-  let months = parseInt(req.query.months, 10);
-  // At most 12: plays are kept for playsRetentionDays() (400), so a window
-  // longer than that could never have enough history to fill — the gate
-  // below would answer no_history for ever.
-  if (!Number.isFinite(months) || months <= 0 || months > 12) months = 6;
-  let count = parseInt(req.query.count, 10);
-  if (!Number.isFinite(count) || count <= 0 || count > 96) count = 12;
-  try {
-    await ensureAlbumIndex();   // build the album index if it isn't ready yet
-    const cutoff = Date.now() - months * 30 * 24 * 60 * 60 * 1000;
-    // "Not played in 6 months" only means something once the extension has
-    // six months of listening behind it. Before that, every album it has not
-    // seen played reads as "not played in 6 months" — including the ones
-    // played every week before it was installed — so the row offers nothing
-    // until the first recorded play is at least that old. (Mandarin's rule.)
-    const first = firstPlayTs();
-    if (!first || first > cutoff) {
-      return res.json({ albums: [], total: 0, months, no_history: true,
-                        ready_at: first ? first + months * 30 * 24 * 60 * 60 * 1000 : null });
-    }
-    const heard = playedAlbumKeysSince(cutoff, profiles.viewer());
-    const pool = [];
-    for (const al of albumIndex.albums) {
-      if (heard.has(listenKey(al))) continue;   // played within the window — skip
-      pool.push(al);
-    }
-    if (!pool.length) return res.json({ albums: [], total: 0, months });
-    const want = Math.min(count, pool.length);
-    const seed = requestSeed(req.query.seed);
-    let chosen;
-    if (seed !== null) {
-      chosen = seededPick(pool, want, seed);   // re-readable: see seededPick
-    } else {
-      const picked = new Set();
-      while (picked.size < want) picked.add(Math.floor(Math.random() * pool.length));
-      chosen = [...picked].map(i => pool[i]);
-    }
-    const albums = chosen.map(al =>
-      withSource({ offset: al.offset, title: al.title || "", subtitle: al.subtitle || "", image_key: al.image_key || null }, al));
-    res.json({ albums, total: pool.length, months });
-  } catch (e) {
-    res.status(500).json({ error: e.message });
-  }
-});
+// GET /api/home/unplayed, Home's "Not played in N months": lib/routes/home-unplayed.js (moved out in 2.0.10-t26).
+mountHomeUnplayed(app, { connected: () => connection.connected(), ensureIndex: ensureAlbumIndex, albums: () => albumIndex.albums,
+  firstPlay: firstPlayTs, heardSince: (cutoff) => playedAlbumKeysSince(cutoff, profiles.viewer()), listenKey, seed: requestSeed,
+  seededPick, withSource });
 
 // Home section: "album of the day" — one completely random album, chosen
 // deterministically from today's date so it's stable all day and changes each
@@ -7724,7 +7690,7 @@ function smartPlaylistUnavailable(sp) {
 }
 
 app.get("/api/smart-playlist", async (req, res) => {
-  if (!core) return res.status(503).json({ error: "Not paired with Roon Core yet" });
+  if (!connection.connected()) return res.status(503).json({ error: "Not paired with Roon Core yet" });
   const id = String(req.query.id || "").trim();
   if (!id) return res.status(400).json({ error: "id required" });
   const sp = loadSmartPlaylists().find(p => p.id === id);
@@ -7764,24 +7730,14 @@ app.get("/api/smart-playlist", async (req, res) => {
       // open half a dozen browse sessions per album against the Core at once.
       // Same reasoning as /api/play-multi's batching.
       try {
-        const got = await withBrowseSession(sk => loadAlbumSession(
-          sk, al.offset, null, { title: al.title, subtitle: al.subtitle }, zone));
-        const items = (got.items || []).filter(t => isTrackItem(t, got.playMenu));
-        items.forEach((t, i) => {
-          tracks.push({
-            album_offset: got.offset,
-            album_title:  al.title,
-            album_artist: al.subtitle,
-            image_key:    al.image_key || null,   // the album's art, for the row
-            track_index:  i,
-            title:        stripTrackNumber(t.title),
-            subtitle:     t.subtitle || al.subtitle || "",
-            // Roon's own numbering, recovered from the "N. " title prefix. The
-            // row index above is a position within this page, not a track
-            // number — only this survives being shared.
-            track_no:     trackNumberOf(t.title)
-          });
-        });
+        // The server's own album first, else the official read (lib/album-tracks.js, native-remote.md §19.25).
+        const got = await albumTracks.read(al.offset, { title: al.title, subtitle: al.subtitle }, zone);
+        for (const t of got.rows) {
+          // track_no, Roon's own numbering, survives being shared; track_index is the row's place in the album.
+          tracks.push({ album_offset: got.offset, album_title: al.title, album_artist: al.subtitle,
+            image_key: al.image_key || null, track_index: t.track_index, title: t.title,
+            subtitle: t.subtitle || al.subtitle || "", track_no: t.track_no });
+        }
       } catch (e) {
         // One unreadable album must not empty the whole playlist — skip it and
         // say so in the log. A stale offset is the usual cause.
@@ -8685,12 +8641,12 @@ function indexedAlbumKeys() {
 //
 // The candidates are not a search: they are the albums in THIS library credited
 // to the artist the share names, which is a handful even for a prolific one.
-// Opening each records its contents (openAlbumByOffset writes through), so the
+// Opening each records its contents (the server's own album filed here, the official open writes through), so the
 // ordinary track rung answers immediately afterwards — and the work is done
 // once, for good, for every future import and every other entry by that artist
 // in this one.
 async function deepResolveSharedEntries(pending) {
-  if (!core || !pending.length) return;
+  if (!connection.connected() || !pending.length) return;
   const indexed = indexedAlbumKeys();
   const tried = new Set();
   const deadline = Date.now() + shareDeepBudgetMs();
@@ -8730,8 +8686,12 @@ async function deepResolveSharedEntries(pending) {
       tried.add(c.k);
       budget--;
       try {
-        await openAlbumByOffset(c.al.offset, null, null, null,
-                                { title: c.al.title, subtitle: c.al.subtitle });
+        // The server's own album first (§19.25), filed now for the lookup below, never a hidden copy's (§19.6); else
+        // the official open, which writes through.
+        const expect = { title: c.al.title, subtitle: c.al.subtitle };
+        const n = await nativeAlbum(c.al.offset, null, expect);
+        if (n && !n.hidden) rememberAlbumTracks(n.album.title, n.album.subtitle, n.tracks);
+        else if (!n) await openAlbumByOffset(c.al.offset, null, null, null, expect);
         indexed.add(c.k);
       } catch (e) {
         // A single unreadable album (moved offset mid-import, Core blip) must
@@ -8899,7 +8859,7 @@ app.post("/api/user-playlists/add", (req, res) => {
 // calls each). Bounded accordingly, and reported per album.
 // body: { id? | name?, albums: [{offset, title, subtitle, image_key}] }
 app.post("/api/user-playlists/add-albums", async (req, res) => {
-  if (!core) return res.status(503).json({ error: "Not paired with Roon Core yet" });
+  if (!connection.connected()) return res.status(503).json({ error: "Not paired with Roon Core yet" });
   const body = req.body || {};
   const albums = Array.isArray(body.albums) ? body.albums : [];
   if (!albums.length) return res.status(400).json({ error: "albums required" });
@@ -8923,21 +8883,12 @@ app.post("/api/user-playlists/add-albums", async (req, res) => {
       // One album at a time, deliberately — the same reasoning as
       // /api/smart-playlist: a Promise.all here would open a browse session per
       // album against the Core simultaneously.
-      const got = await withBrowseSession(sk => loadAlbumSession(
-        sk, offset, null, { title, subtitle }, null));
-      const items = (got.items || []).filter(t => isTrackItem(t, got.playMenu));
-      items.forEach((t, i) => {
-        tracks.push({
-          album_offset: got.offset,
-          album_title: title,
-          album_subtitle: subtitle,
-          track_index: i,
-          title: stripTrackNumber(t.title),
-          subtitle: t.subtitle || subtitle,
-          image_key: shareText(al.image_key, 200) || null,
-          track_no: trackNumberOf(t.title),
-        });
-      });
+      // The server's own album first, else the official read (lib/album-tracks.js, native-remote.md §19.25).
+      const got = await albumTracks.read(offset, { title, subtitle }, null);
+      for (const t of got.rows) {
+        tracks.push({ album_offset: got.offset, album_title: title, album_subtitle: subtitle, track_index: t.track_index,
+          title: t.title, subtitle: t.subtitle || subtitle, image_key: shareText(al.image_key, 200) || null, track_no: t.track_no });
+      }
     } catch (e) {
       // One unreadable album must not lose the rest of the selection. Named in
       // the response so the user knows which one didn't make it.
@@ -9043,7 +8994,7 @@ app.post("/api/share/import", async (req, res) => {
       // misses. The client uses it to decide whether to run one — never
       // guessing from missing.length, because a deep pass that has already run
       // must not be run again.
-      deep_available: !!core && !!missing.length && !(req.body && req.body.deep),
+      deep_available: connection.connected() && !!missing.length && !(req.body && req.body.deep),
     });
   } catch (e) {
     console.warn("[share] import failed:", e.message);
@@ -9053,7 +9004,7 @@ app.post("/api/share/import", async (req, res) => {
 
 // Cover mosaics for Roon playlists (lib/routes/playlist-art.js, moved out in v1.9.62).
 const playlistArt = mountPlaylistArt(app, { settings: { load: loadPersistedSettings, save: savePersistedSettings },
-  keyOf: playlistKeyOf, core: () => core, isTrack: isTrackItem,
+  keyOf: playlistKeyOf, core: () => core, isTrack: isTrackItem, page: playlistPageOf, keyFor: (k) => covers.officialKeyFor(k) || k,
   walk: (offset, title) => withBrowseSession(sk => loadPlaylistSession(sk, offset, title, null)) });
 
 // The playlist list (moved in 2.0.10-t12), one Roon playlist's tracks and its play actions (lib/routes/roon-playlist.js,
@@ -9062,6 +9013,8 @@ const playlistArt = mountPlaylistArt(app, { settings: { load: loadPersistedSetti
 const playlistPlay = createPlaylistPlay({ official: invokePlaylistAction, play: () => roonDirect.play, log: (l) => console.log(l) });
 const playlistPages = createPlaylistPages({ native: () => roonDirect.playlistPage, play: () => roonDirect.play,
   fold: (t) => normalize(stripTrackNumber(t)), shown: stripTrackNumber, log: (l) => console.log(l) });
+// The mosaics above read it first (§19.25): a declaration, so it may be named there.
+function playlistPageOf(offset, title) { return playlistPages.page(offset, title); }
 mountRoonPlaylist(app, { core: () => core, connected: () => connection.connected(), withBrowseSession, loadPlaylistSession, isTrackItem, stripTrackNumber, trackNumberOf,
   listPlaylists, artCache: () => playlistArt.cache(), keyOf: playlistKeyOf, pages: playlistPages,
   PLAYLIST_ITEMS, invokePlaylistAction: playlistPlay.invoke, invokePlaylistTrackAction, playlistArtists: { read: (t) => roonDirect.playlistArtists.read(t) },

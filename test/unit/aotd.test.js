@@ -166,21 +166,12 @@ test("the live revision reads the day while on and off while off", () => {
 });
 
 // ---------------------------------------------------------------------------
-// The 6-month gate, read from the route's own source: the route needs Express
-// and a Core, so what is checked is that it asks firstPlayTs and returns
-// no_history before it reads a single play.
+// The 6-month gate: the route itself (lib/routes/home-unplayed.js since 2.0.10-t26) is driven in
+// home-unplayed-route.test.js, no_history before it reads a single play; here, index.js hands it firstPlayTs.
 // ---------------------------------------------------------------------------
 test("Not played in 6 months waits for six months of history", () => {
   const src = require("../lib/extract").indexSource();
-  const start = src.indexOf('app.get("/api/home/unplayed"');
-  assert.ok(start > -1);
-  const body = src.slice(start, src.indexOf("\n});", start));
-  const gate = body.indexOf("firstPlayTs()");
-  const heard = body.indexOf("playedAlbumKeysSince(");
-  assert.ok(gate > -1, "the route does not ask when the first play was");
-  assert.ok(gate < heard, "the route reads plays before checking there are six months of them");
-  assert.match(body, /if \(!first \|\| first > cutoff\)/);
-  assert.match(body, /no_history: true/);
+  assert.match(src, /mountHomeUnplayed\(app, \{[^\n]*\n  firstPlay: firstPlayTs, heardSince:/, "the route does not ask when the first play was");
 
   // The device's profile's first play (2.0.7-t2): the store's, asked for whose plays the request reads. An empty plays
   // table, and no database, read as no history (profiles.test.js, the store's own test).

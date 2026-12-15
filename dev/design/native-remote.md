@@ -3986,3 +3986,41 @@ each answers as it did.
 **Believed when** the owner's fresh install, with Rouen never enabled in Roon's Extensions, opens on Home with the
 library, its covers and its zones, plays an album, and the log says `[roon-direct] alone: the server's own list,
 N albums`.
+
+### 19.25 Albums' and playlists' contents read alone (§19.24's list, 2.0.10-t26)
+
+**Why.** After §19.24, an album's track list read without showing its page still went through the official browse alone,
+and a playlist's cover mosaic on a cache miss walked the official playlist: each answered "Not paired" without the
+extension, though the server's own album (§19.5) and playlist page (§19.11) already read both.
+
+**Albums.** Each read takes the server's own album first (§19.5), else the official way exactly as before. Their gates
+ask connected (§19.24).
+- A smart playlist's track list (`/api/smart-playlist`) and the albums added to a Rouen playlist
+  (`/api/user-playlists/add-albums`) read rows through `lib/album-tracks.js`: `nativeAlbum` (lib/album-page.js: the
+  server's tracks, nothing filed), else index.js's `officialAlbumTracks`, the official browse into the album as the
+  routes read it until t26 (no action drill, the zone passed on, Roon's "N. " numbering).
+  - `track_index` is the row's place in the album, as a track play takes it.
+  - `track_no` is Roon's number. From the server's album it is the row's place on its disc counted from 1, the order
+    of its Tracks.
+- The shared-playlist import's deep pass (and its `deep_available`): `nativeAlbum`, its tracks filed at once (the
+  lookup follows straight after) and never a hidden copy's under the visible album's name (§19.6); else the official
+  open, which writes through.
+- The scrobbler's track lists (lib/listening/): `openAlbum`, as `/api/album` reads it.
+
+**Playlists.** A cover mosaic on a cache miss reads the server's own playlist page first (`lib/playlist-pages.js`
+page()): its rows' image keys are the server's own, each kept as its official twin where the library paired one
+(lib/covers.js `officialKeyFor`), so a cached mosaic still shows with native mode off. Else the official walk; without
+either, "Not paired" as before.
+
+**Still the extension's after t26:**
+- the list of streaming services: nothing proven reads the browse root or the signed-in services;
+- Rescan and Reindex, and the watch that notices Roon's library changed (`libraryIsImporting`, `libraryLook`):
+  - nothing proven tells Rouen that the server's library changed or is importing;
+  - alone, the server's list is read again at each connection (the start, after a drop, the nightly reconnect at 04:00);
+  - a Rescan alone needs its own answer in the app, which is `public/app.js`'s to give (dev/quality.md: moved out first);
+- the now-playing album page;
+- a play from a filtered list (§19.24);
+- the debug routes.
+
+**Believed when** alone, a smart playlist lists its tracks, albums added to a Rouen playlist land with their tracks, and
+a playlist tile with no cached mosaic gets one.
