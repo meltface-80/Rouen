@@ -6,6 +6,25 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.10-t42] — 2026-12-15
+
+### Changed
+
+- **The Library wall shows its albums the moment it opens** (`dev/design/device-cache.md` §3.2). Every client keeps
+  the wall's first page (60 albums) as last read, for the sort, order and Focus it was read in, and draws it straight
+  away while Roon is asked again. Before, every opening showed empty placeholders until the first page came.
+  - The live page is then painted over it tile by tile: tiles that are the same stay, so nothing flickers, and a
+    changed album is drawn anew. The count is the kept page's until the live one comes.
+  - A tile tapped before the live page comes opens its album by title and artist, as the server already finds one
+    that moved.
+  - A 503 while Roon's library is read, an error or an empty page take the kept page off the wall and say why, as
+    before, and are never kept. Nor is a page read under a "Starts with…" filter, so clearing one brings the wall's
+    page back at once.
+  - Switching this device's profile, or removing its profile, drops the kept page with Home's kept rows: the wall's
+    order can read the profile's plays.
+- The wall's page reads moved out of `public/app.js` into `public/lib-wall-pages.js`, unchanged but for keeping and
+  drawing the first page.
+
 ## [2.0.10-t41] — 2026-12-15
 
 ### Changed

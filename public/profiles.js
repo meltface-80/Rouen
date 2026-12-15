@@ -15,12 +15,20 @@
 (function profilesUi() {
   /** @param {unknown} s */
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] || c);
-  const HOME_CACHE_KEY = "rra-home-cache-v1";   // app.js's Home rows kept on the device
+  // A profile's screens kept on the device: app.js's Home rows, and lib-wall-pages.js's KEPT, the Library wall's first
+  // page (device-cache.md §3.2). Dropped before the page is read again for another profile, so the last one's never show.
+  const KEPT_KEYS = ["rra-home-cache-v1", "rra-libwall-v1"];
   const GUEST_COLOUR = "#8a8f99";
   /** @type {any} */
   let state = null;
   /** What other scripts reach; `reload` is how a switch reads the page again (a test replaces it, to stay on the page). */
   const api = { openPicker: () => openPicker(), reload: () => location.reload() };
+
+  function dropKept() {
+    for (const k of KEPT_KEYS) {
+      try { localStorage.removeItem(k); } catch (e) { /* no storage (private mode): nothing was kept to drop */ }
+    }
+  }
 
   /** @param {string} url @param {any} [body] */
   async function call(url, body) {
@@ -118,7 +126,7 @@
     note.textContent = "Switching…";
     try { await call("/api/profiles/current", { id }); }
     catch (e) { note.textContent = "Couldn't switch: " + /** @type {Error} */ (e).message; return; }
-    try { localStorage.removeItem(HOME_CACHE_KEY); } catch (e) { /* no storage (private mode): there are no kept rows to drop */ }
+    dropKept();
     api.reload();
   }
 
@@ -267,7 +275,7 @@
       const to = state.profiles.find((/** @type {any} */ p) => p.id === moveTo);
       send("/api/profiles/" + encodeURIComponent(id) + "/remove", { moveTo }, "Removed. Its plays are now " + (to ? to.name : "the other profile") + "'s.").then((ok) => {
         // This device was on it: it is on the first profile now, so the page is read again for that one, as a switch is.
-        if (ok && mine) { try { localStorage.removeItem(HOME_CACHE_KEY); } catch (e) { /* no storage: no kept rows to drop */ } api.reload(); }
+        if (ok && mine) { dropKept(); api.reload(); }
       });
     }
   });
