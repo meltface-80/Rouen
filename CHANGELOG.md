@@ -6,6 +6,19 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.1.1-t6] — 2026-12-15
+
+### Changed
+
+- **The walk that reads catalogue numbers, kinds and labels from your server now goes at your server's pace.** It
+  asked about forty albums every 1.5 s however fast or busy your server was. Now each request is followed by a rest
+  four times as long as your server took to answer it, and each next connection of the walk's own by four times its
+  library read, never under 1.5 s nor over a minute, so a slow or busy server is asked less often. A rest ends at once
+  when native mode stops, and none is taken when no request follows. The log now says how fast your server answered
+  (typical and slowest) and how long each library read took (`dev/design/catalogue.md` §4). Class of error: load sent
+  at a fixed rate, blind to how the server is coping. The gates are the pacing tests in
+  `test/unit/roon-direct-edit-facts.test.js` and `test/unit/roon-direct-walk-conn.test.js`.
+
 ## [2.1.1-t5] — 2026-12-15
 
 ### Fixed

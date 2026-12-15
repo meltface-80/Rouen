@@ -125,7 +125,7 @@ source that contributed a fact. A tie within a source keeps the first writer; a 
 
 - **t4, as built (v1.9.67-t4, `lib/roon-direct/edit-facts.js`)**. With native mode on, after each whole library read
   on a connection (stage1), a walk of every album the connection was sent, forty a call
-  (`Library::GetMultiAlbumEditInfo`, no languages), 1.5 s between calls, each call in turn with the connection's
+  (`Library::GetMultiAlbumEditInfo`, no languages), 1.5 s between calls (paced by the Core since 2.1.1-t6, below), each call in turn with the connection's
   other traffic, once a connection and again after twelve hours. Per album, the value Roon shows: `CatalogNumber`
   (tidied as a tag is), the kinds from `Type` and the flags (`kindsFromRoon`: Main → album, Single, Show → live,
   Compilation, Other, ExtendedPlay → ep, Soundtrack; `IsLive` adds live, `IsCompilation` adds compilation; Unknown
@@ -232,6 +232,20 @@ source that contributed a fact. A tie within a source keeps the first writer; a 
   after a call that threw, and when a connection was full before its first answer, the walk goes on on its own
   ten-minute timer (not at the next library read, hours on), never after native mode is turned off; an answer past the
   room left (objects dropped at the cap) is not read, its batch asked again first on the next connection.
+- **2.1.1-t6: paced by how fast the Core answers** (a review of Rouen's load on Roon Server, 2026-12-15; the owner's
+  log: a pass of 21,880 albums over three connections of its own, some 260 calls and eight minutes each, the Core
+  answering a call in about 0.3 s). A fixed 1.5 s between calls asks a slow or busy Core as often as a fast idle one.
+  Now each call is followed by a rest four times as long as the Core took to answer it (`SPACE`), and each next
+  connection of the walk's own waits four times as long as the last one's library read took (`walk-conn.js` times the
+  read alone, not a broker-id candidate's timeout nor the root's settle); never less than 1.5 s, never more than a
+  minute (`SPACE_MAX_MS`). So the walk is waiting on the Core at most a fifth of the
+  time (unless one answer takes over 15 s), and a Core that slows down is asked less often. On the owner's server
+  nothing changes between calls (4 × 0.3 s is under 1.5 s); each next connection waits up to a minute rather than
+  1.5 s. The log line of
+  each connection says how fast the Core answered (typical and slowest) and how long its library read took, so the
+  owner's logs measure it. The review: a rest ends at once when the walk is stopped (native mode off), and none is
+  taken after the call that leaves a connection without room, since no call follows it there. The times are the wall
+  clock's; a clock step during a call gives one rest of at most a minute, or of 1.5 s, and nothing else.
 
 ## 5. Roon's smart playlists (`dev/design/native-remote.md` §12.19)
 
