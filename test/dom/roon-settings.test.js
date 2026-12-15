@@ -63,6 +63,10 @@ const DRIVER = `
   T("order", Array.prototype.map.call(pane.querySelectorAll(".settings-block"), function (b) {
     return b === notice ? "notice" : b === always ? "always on" : b.id || "?";
   }));
+  // Gap 7 (2.1.1-t7, roon-native.md §11.1): what Rouen writes by itself, in plain sight, not only in an ⓘ.
+  var writes = document.getElementById("roon-writes-note");
+  T("writes", { text: writes ? writes.textContent.replace(/\\s+/g, " ").trim() : "", inAlways: !!writes && always.contains(writes),
+                seen: !!writes && writes.getBoundingClientRect().height > 0 });
   T("opened", { shown: !pane.classList.contains("hidden"), switches: pane.querySelectorAll('input[type="checkbox"]').length,
                 line: line.textContent, info: info && info.getAttribute("aria-label"), label: always.querySelector(".settings-label").textContent,
                 which: (document.querySelector("#roon-direct-status a") || {}).href || null, posts: window.__posts });
@@ -109,6 +113,15 @@ test("Settings → Native mode: no switch; not in use, says why and when it trie
     assert.equal(r.notice.after_status, true);
   });
 
+  await t.test("gap 7 (2.1.1-t7): what Rouen writes to the library by itself, said under native mode, not only in an ⓘ", () => {
+    assert.equal(r.writes.text, "What Rouen writes to your library by itself: Rouen's own Listen later, Dynamic Playlists and playlists move " +
+      "onto your server's own each time Rouen connects, and a Dynamic Playlist or playlist again when you save one in Rouen. " +
+      "What has moved leaves Rouen's own list and is shown from your server's (a Dynamic Playlist's is kept as a backup). " +
+      "Anything else Rouen changes in your library, such as a heart, an add or an edit, waits for you to ask.");
+    assert.equal(r.writes.inAlways, true, "not under Native mode: always on");
+    assert.equal(r.writes.seen, true, "drawn with no height: hidden");
+  });
+
   await t.test("THE one (2.0.6-t21): no switch; not in use, why, and when it tries again", () => {
     assert.equal(r.opened.shown, true);
     assert.equal(r.opened.switches, 0, "a switch to turn native mode off");
@@ -122,6 +135,10 @@ test("Settings → Native mode: no switch; not in use, says why and when it trie
 test("Settings → Native mode: in use, says what it matched", async (t) => {
   const r = render("roon-settings-on", ON);
   harness.assertNoPageError(assert, r);
+  await t.test("gap 7 (2.1.1-t7): in use, what Rouen writes to the library by itself is said", () => {
+    assert.equal(r.writes.seen, true);
+    assert.match(r.writes.text, /^What Rouen writes to your library by itself: /);
+  });
   await t.test("the match shown", () => {
     assert.match(r.opened.line, /^Matched 12,961 of 12,968 albums — Local 19 · Qobuz 12,937 · TIDAL 5\./);
     assert.match(r.opened.line, /TIDAL 5\.\n/);
@@ -137,6 +154,8 @@ test("Settings → Native mode: off by the container's ROUEN_NATIVE=off, said so
   const r = render("roon-settings-emergency", EMERGENCY);
   harness.assertNoPageError(assert, r);
   assert.equal(r.opened.line, "Off: The container was started with ROUEN_NATIVE=off.");
+  assert.equal(r.writes.seen, false, "gap 7's note on what is written by itself, shown while nothing is (the review)");
+  assert.equal(r.writes.inAlways, true);
 });
 
 // v1.9.21 (dev/design/native-remote.md §3.3, §4): Native status — the one

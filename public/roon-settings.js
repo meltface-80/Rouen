@@ -60,6 +60,12 @@
             <span class="settings-label">Native mode: always on <button class="settings-info-btn" data-info="Rouen talks to your server the way its own apps do, through its private protocol, over one connection it keeps open (and opens afresh every night at 04:00, and after any drop or error). Your library is then your server&#x27;s own album list, each album with the source your server gives it. A heart is your server&#x27;s own favourite, and Listen later, Dynamic Playlists (its smart playlists) and playlists are its own, shared with its own apps: what Rouen kept of its own moves onto them by itself. Album pages and playing still go through the official extension API for now. If a read fails, Rouen goes back to the official API&#x27;s list and says why here, and tries again on the next connection or library change. After every Rouen or server update it checks itself first. If your server refuses it, keeps failing to open it for half an hour, or the check or three reads in a row fail, native mode stops and Rouen uses the official extension API for everything, saying why here, until it tries again at 04:00, when Rouen restarts, or when Rouen or your server updates. Unofficial: a server update may break it." aria-label="About native mode">&#9432;</button></span>
           </div>
           <div class="settings-note">Your library is your server's own album list, each album with the source your server gives it: the Source counts in Focus and the source icon on album tiles, straight from your server.</div>
+          <!-- Gap 7 (2.1.1-t7, roon-native.md §11.1): the writes no tap asks for, in plain sight, not only in the ⓘs. -->
+          <div class="settings-note" id="roon-writes-note"><strong>What Rouen writes to your library by itself:</strong> Rouen's own Listen later,
+            Dynamic Playlists and playlists move onto your server's own each time Rouen connects, and a Dynamic Playlist or playlist
+            again when you save one in Rouen. What has moved leaves Rouen's own list and is shown from your server's (a Dynamic
+            Playlist's is kept as a backup). Anything else Rouen changes in your library, such as a heart, an add or an edit,
+            waits for you to ask.</div>
           <div id="roon-direct-status" class="settings-token-status" role="status" aria-live="polite"></div>
         </div>
         <!-- No "Whose favourites" (profiles.md §13.2, 2.0.8-t2): native mode is not tied to a profile; hearts are each
@@ -88,6 +94,7 @@
 
   const pane = /** @type {HTMLElement} */ (document.querySelector('.settings-pane[data-pane="roon"]'));
   const line = /** @type {HTMLElement} */ (document.getElementById("roon-direct-status"));
+  const writes = /** @type {HTMLElement} */ (document.getElementById("roon-writes-note"));
   /** @type {ReturnType<typeof setTimeout> | null} */
   let again = null;
 
@@ -193,6 +200,8 @@
     }
     // The board while native mode is on, asked again at most every 30 s (each pane open asks at once, below).
     bBlock.classList.toggle("hidden", !s.on);
+    // Off by the container (ROUEN_NATIVE=off): nothing is written, so the note on what is written by itself isn't shown (the review).
+    writes.classList.toggle("hidden", !s.on);
     if (s.on && Date.now() - boardAt >= BOARD_EVERY_MS) loadBoard();
     line.textContent = describe(s).join("\n");
     line.style.whiteSpace = "pre-line";

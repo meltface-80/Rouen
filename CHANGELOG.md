@@ -6,6 +6,16 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.1.1-t7] — 2026-12-15
+
+### Changed
+
+- **Settings → Native mode says what Rouen writes to your library by itself.** Rouen's own Listen later, Dynamic
+  Playlists and playlists move onto your server's own without a tap, and the page said so only inside its ⓘ buttons.
+  A note under "Native mode: always on" now says it, and that anything else waits for you to ask; it is hidden while
+  native mode is off by `ROUEN_NATIVE=off` (`dev/design/roon-native.md` §11.1). Class of error: an automatic write to
+  the user's library not said where it can be seen. The gate is the note's test in `test/dom/roon-settings.test.js`.
+
 ## [2.1.1-t6] — 2026-12-15
 
 ### Changed
