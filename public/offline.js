@@ -3,10 +3,13 @@
  * offline.js — Rouen's page in the Android app with Rouen out of reach (dev/design/android-app.md §4.19,
  * v1.9.72-t29). The owner, 2026-10-30: "Offline use requires the app to have the same Rouen UI".
  *
- * Never loaded by Rouen's own page. The app carries a copy of public/ and, when Rouen can't be reached, serves that
- * copy from the page's own address (OfflineSite.kt), with this script put first in <head>. So it runs before any of
- * the page's scripts, and answers the page's /api from what is on the phone, through the app's bridge
- * (window.RouenPhone: albums(), album(title, artist), and the local* calls below):
+ * Never loaded by Rouen's own page. The app puts it first in <head> of every page it serves itself: its own copy of
+ * public/ when Rouen can't be reached as the page loads (OfflineSite.kt), and, from 2.0.10-t44, the phone's copy of
+ * Rouen's page (PageFiles.kt; dev/design/phone-page.md §3.2, S2). Always the app's own copy of this file, made with
+ * the bridge it talks to. So it runs before any of the page's scripts, and answers the page's /api from what is on
+ * the phone, through the app's bridge (window.RouenPhone: albums(), album(title, artist), and the local* calls below),
+ * only while the app says Rouen can't be reached (RouenPhone.pageOffline(), asked at each request; an app that can't
+ * say: always, as before):
  *
  *   - the downloaded albums are the Library, and Home's "Downloaded" (home-downloads.js, a Home row from v1.9.72-t32);
  *   - an album's page is its download, its tracks as they were downloaded, with their lengths (v1.9.72-t32);
@@ -18,12 +21,34 @@
  *   - covers are not asked here: <img> goes to the app, which serves /api/image/dl:<key> from the album's cover.jpg.
  *
  * Home says the phone is offline, over its rows.
+ *
+ * Rouen lost, or back, under a page on show (S2): the app tells the page (window.__rouenPhoneChanged, heard as
+ * "rouen:phone") and the next request finds it too. The screen stays where it was. Going offline, the page says Rouen
+ * can't be reached, Home's rows are Downloaded alone, and the zone is the phone's (phone-local.js, "rouen:reach");
+ * what is on screen stays. Coming back, Home's rows and the zones are Rouen's again, the live poll asks at once (it was
+ * told Rouen was out of reach: every screen checks itself), and a screen read from the phone meanwhile is read again
+ * from Rouen (AGAIN).
  */
 (function rouenOffline() {
   "use strict";
-  const bridge = /** @type {any} */ (window).RouenPhone;
+  const W = /** @type {any} */ (window);
+  const bridge = W.RouenPhone;
   if (!bridge || typeof bridge.albums !== "function") return;
-  document.documentElement.classList.add("rouen-offline");
+
+  /** As the app said last. @type {boolean} */
+  let off = true;
+  /** What the page shows: offline or not, null before the first paint. @type {boolean | null} */
+  let shown = null;
+  /** The routes answered from the phone since Rouen was lost. @type {Set<string>} */
+  const asked = new Set();
+  /** Rouen can't be reached, as the app says now; the page follows once this request is answered. */
+  function offlineNow() {
+    if (typeof bridge.pageOffline === "function") {
+      try { off = !!bridge.pageOffline(); } catch (e) { /* the app could not be asked: what it said last stands */ }
+    }
+    if (off !== shown) setTimeout(paint, 0);
+    return off;
+  }
 
   /** The bridge's answer. @param {() => string} f @param {any} none @returns {any} */
   const ask = (f, none) => { try { return JSON.parse(f()); } catch (e) { return none; } };
@@ -61,6 +86,9 @@
   /** @param {URL} u @param {string} method @param {any} body @returns {[number, any]} */
   function answer(u, method, body) {
     const p = u.pathname;
+    asked.add(p);
+    // The live poll told Rouen is out of reach, so the first answer after it asks every screen to check itself.
+    if (p === "/api/live") return [503, { error: "Rouen can't be reached." }];
     const local = /** @type {any} */ (window).RouenLocal;
     const own = local ? local.answer(u, method, body) : null;
     if (own) return own;
@@ -94,7 +122,9 @@
   /** @param {RequestInfo | URL} input @param {RequestInit} [init] */
   window.fetch = function (input, init) {
     const u = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, location.href);
-    if (u.origin !== location.origin || !u.pathname.startsWith("/api/") || u.pathname.startsWith("/api/image/")) return realFetch(input, init);
+    if (u.origin !== location.origin || !u.pathname.startsWith("/api/") || u.pathname.startsWith("/api/image/") || !offlineNow()) {
+      return realFetch(input, init);
+    }
     const method = String((init && init.method) || (typeof input === "object" && "method" in input ? input.method : "GET")).toUpperCase();
     let sent = {};
     try { sent = init && typeof init.body === "string" ? JSON.parse(init.body) : {}; } catch (e) { sent = {}; /* not JSON: the route answers as for no body */ }
@@ -102,10 +132,12 @@
     return Promise.resolve(new Response(JSON.stringify(out), { status, headers: { "Content-Type": "application/json" } }));
   };
 
-  // Home: it says it is offline, over its rows (Downloaded is home-downloads.js's).
+  // Home: offline, it says so, over its rows (Downloaded is home-downloads.js's).
   function paintHome() {
     const home = document.getElementById("home-view");
-    if (!home || document.getElementById("offline-home")) return;
+    const was = document.getElementById("offline-home");
+    if (!shown) { if (was) was.remove(); return; }
+    if (!home || was) return;
     const note = document.createElement("div");
     note.id = "offline-home";
     note.className = "offline-note";
@@ -113,8 +145,56 @@
       : "Offline: Rouen can't be reached, and there are no albums on this phone. Download one from its ⋯ when Rouen can be reached.";
     home.insertBefore(note, home.firstChild);
   }
+
+  /** Home's rows as they are now: Downloaded alone offline (above), Rouen's own back again. */
+  async function relayout() {
+    if (typeof W.__applyHomeLayout !== "function") return;
+    try {
+      const j = await (await window.fetch("/api/settings/home-rows")).json();
+      if (W.RouenHomeTop) W.RouenHomeTop.apply(j);
+      W.__applyHomeLayout(j && j.rows);
+    } catch (e) { /* Rouen not answering after all: Home keeps the rows it shows, and the app says when it changes */ }
+  }
+
+  /** A screen read from the phone while Rouen was lost, by its route: read again from Rouen, in place, when Rouen is back. */
+  const AGAIN = /** @type {Record<string, () => void>} */ ({
+    "/api/album": () => {
+      const modal = document.getElementById("album-modal");
+      const open = modal && !modal.classList.contains("hidden") && !modal.classList.contains("np-mode");
+      if (open && W.__currentAlbum && typeof W.__openAlbum === "function") W.__openAlbum(W.__currentAlbum);
+    },
+    "/api/smart-picks": () => { if (typeof W.__showSmartPicks === "function") W.__showSmartPicks({ live: true }); },
+    "/api/listen-later": () => { if (typeof W.__showListenLater === "function") W.__showListenLater({ live: true }); },
+    "/api/discover": () => { if (typeof W.__showDiscover === "function") W.__showDiscover({ live: true }); },
+  });
+
+  /** Rouen lost, or back: the page follows, on the screen it is on. */
+  function paint() {
+    const now = off;
+    if (now === shown) return;
+    const first = shown === null;
+    shown = now;
+    document.documentElement.classList.toggle("rouen-offline", now);
+    if (document.readyState !== "loading") paintHome();
+    if (first) return;
+    document.dispatchEvent(new CustomEvent("rouen:reach", { detail: { offline: now } }));
+    if (typeof W.__showToast === "function") {
+      W.__showToast(now ? "Offline: Rouen can't be reached. What's on this phone is on Home." : "Rouen can be reached again.");
+    }
+    void relayout();
+    if (now) { asked.clear(); return; }
+    window.dispatchEvent(new Event("online"));   // the live poll asks now
+    // The Library wall and the Queue read again where they stand, if on show (each checks); the rest if read meanwhile.
+    if (W.RouenLibWallPages && typeof W.RouenLibWallPages.refresh === "function") void W.RouenLibWallPages.refresh();
+    if (typeof W.__queueMoved === "function") W.__queueMoved();
+    for (const p of asked) { const again = AGAIN[p]; if (again) again(); }
+    asked.clear();
+  }
+  offlineNow();
+  paint();
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", paintHome);
-  else paintHome();
+  // The app says something changed: Rouen lost or back is among what it says.
+  document.addEventListener("rouen:phone", () => { offlineNow(); });
 
   const style = document.createElement("style");
   style.textContent = `

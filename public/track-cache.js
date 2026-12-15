@@ -12,7 +12,8 @@
  * kept. When the page's storage is full all the same (other data in it), entries no index names go first, then the
  * oldest, one at a time until the new list fits; with every other one gone and still no room, it is not kept.
  * A short (partial), empty, or mid-change (library_moved) answer is never kept: the album view already says it is
- * not whole.
+ * not whole. Nor is one the Android app answered from the phone while Rouen can't be reached (offline.js, "rouen-offline"
+ * on <html>; 2.0.10-t44): a download's list, not Rouen's.
  *
  * Only titles and second lines are kept: the rows the album view draws. A track list is the album's, the same for
  * every profile; hearts are read live (album-actions.js).
@@ -35,6 +36,9 @@
     // Reading localStorage itself throws where the page's storage is blocked: then nothing is kept, as before.
     try { return W.localStorage || null; } catch (e) { return null; }
   }
+
+  /** The page answered from the phone (offline.js): nothing it says is Rouen's to keep. */
+  const offline = () => document.documentElement.classList.contains("rouen-offline");
 
   /** The kept albums, the one opened last first. @param {Storage} s @returns {Named[]} */
   function index(s) {
@@ -84,7 +88,7 @@
    */
   function keep(id, answer) {
     const key = keyOf(id), s = store();
-    if (!key || !s || !answer || answer.partial || answer.library_moved) return false;
+    if (!key || !s || !answer || answer.partial || answer.library_moved || offline()) return false;
     const tracks = Array.isArray(answer.tracks) ? answer.tracks : [];
     if (!tracks.length) return false;
     const value = JSON.stringify({ tracks: tracks.map((t) => [String((t && t.title) || ""), String((t && t.subtitle) || "")]) });
