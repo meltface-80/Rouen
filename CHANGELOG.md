@@ -6,6 +6,20 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.1.1-t2] — 2026-12-15
+
+### Fixed
+
+- **Setting a grouped zone's volume put every output at one number, whatever its own scale.** Rouen shows a zone's
+  volume as its first output's, and sent the number you chose to every output of the zone. Outputs at different
+  levels all jumped to one level, and an output on a dB scale given a 0–100 number went to its top, or to its volume
+  limit. Now the first output takes the number you chose and each other output moves by the same share of its own
+  range, so the group keeps its balance; an output that only steps up and down is left alone, and a zone with no
+  volume to set says so instead of sending anything. Steps and mute still go to every output. Both the native path
+  and the official API did this; it predates native mode (`dev/design/volume.md`). Class of error: one absolute
+  value on the lead output's scale sent to every output of a grouped zone. The gates are
+  `test/unit/volume-group.test.js` and the grouped zone in `test/unit/transport-route.test.js`.
+
 ## [2.1.1-t1] — 2026-12-15
 
 ### Fixed
