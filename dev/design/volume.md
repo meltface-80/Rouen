@@ -1,6 +1,6 @@
 # Volume
 
-Status: §1 built in 2.1.1-t2.
+Status: §1 built in 2.1.1-t2, §2 in 2.1.1-t4.
 
 `POST /api/volume { zone_or_output_id, value? | relative? | mute? }` (`lib/routes/transport.js`) sets a zone's or an
 output's volume, native first and through the official API otherwise (`native-remote.md` §14.3). This design covers
@@ -55,3 +55,28 @@ What is unchanged:
 - Each output's write is still sent, watched and, when not seen, sent again through the official API by §14.3.
 
 Rouen keeps its one slider for a zone and moves the group with it; a slider per output is not part of this design.
+
+## 2. A ceiling on the server
+
+Rouen's apps keep a volume slider and its −/+ under the output's **ceiling**: Roon's volume limit for it (the soft
+limit, where the output has one), else the top of its range (`volCeiling()` in `public/app.js`, `ceiling()` in
+`public/shelf-volume.js`). Until 2.1.1-t4 the server kept to nothing: an old app, a second tab, or anything else that
+could reach the route sent whatever it asked, and whether Roon clamps a value past the limit when it comes through
+native mode, as it does through the official API, is not proven. The second gap of the risk analysis (the owner,
+2026-12-15: "each other item").
+
+The server now keeps every value it sends to the same rule (`lib/volume-group.js`, `ceilingOf()`):
+
+- **The ceiling** is the output's soft limit when it has one inside its range, else its top. A limit outside the
+  range (absent, not a number, below the bottom, at or past the top) is not one.
+- **An absolute value** is kept between the output's bottom and its ceiling: the lead's before §1 shares it out, each
+  other output's after, and an output named alone's. An output with no scale to read the value on takes it as it is,
+  as before.
+- **A step up** that would take an output with an absolute volume past its ceiling sets the ceiling instead (an
+  absolute write); one already at or past it is sent nothing. A step down, and a step to an output that only steps
+  (it has no value to check, and Roon keeps it to its own limit), go as asked.
+- **A value or step that is not a number** is refused (400) and nothing is sent. Before, it went to native mode,
+  which refused it, and then to the official API as `NaN`.
+
+A step up with every output already at its ceiling answers `{ ok: true }` with nothing sent.
+
