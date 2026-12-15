@@ -6,6 +6,27 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.10-t30] — 2026-12-15
+
+### Fixed
+
+- **Every Rouen said to enable the extension while albums were being imported into Roon.** Importing from an SSD
+  (13,822 albums, then 16,346 a quarter of an hour later), the check native mode makes after an update read your
+  library as the import moved it, and stopped: "The album list came short: 11700 of 13822 albums arrived". Native mode
+  was then set aside until 04:00, and without the extension nothing else spoke to your server. The album list is a
+  live list: albums added ahead of the place a read has reached move every later album on, so a page repeats the last
+  albums of the one before and never brings as many new ones as it holds. A page is now done once all its albums have
+  arrived, new or not; a read that doesn't add up counts your library again, and when it has changed the list read is
+  used and read again two minutes later, until your library holds still. A read that came short as the library
+  changed is not taken for the path failing: nothing is set aside, and it is read again a minute later
+  (`dev/design/roon-native.md` §10.2, which no longer says a read during a change is never used). Class of error: a
+  live list read as if it were a snapshot, and its movement taken for the connection failing. The gates added: an
+  import in the fake server (`test/lib/fake-roon-criteria.js`), `test/unit/roon-direct-read-importing.test.js` (albums
+  added ahead of and behind the read, renamed, an import that goes on, a page short or refused as it changed, a second
+  count that doesn't come, nothing a moved page sent left on the connection) and
+  `test/unit/roon-direct-stage1-changing.test.js` (the check after an update, a list in use, the re-read until it holds
+  still, the wait gone when native mode is turned off).
+
 ## [2.0.10-t29] — 2026-12-15
 
 ### Fixed

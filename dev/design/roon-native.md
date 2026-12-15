@@ -414,7 +414,33 @@ as Roon's answer. Off, Rouen behaves exactly as without stage 1.
   title its ContentSource, has. Each page's albums and rows are dropped from Rouen's copy of the
   graph once read; covers, which albums may share, are kept.
 - A read is whole only when every album of the Count arrived with its fields. Anything less is a
-  failure (§10.4); a partial read is never used.
+  failure (§10.4); a partial read is never used. *Departed from in 2.0.10-t30 for a library that
+  changes while it is read (below).*
+- **A library that changes while it is read (2.0.10-t30; the owner, 2026-12-15, importing 2,524
+  albums from an SSD: "It should not matter that I am importing music … Roon remote app is full
+  working. Rouen is meant to be using the same protocols").** The list is a live query: albums
+  added, removed or renamed ahead of the read's place move every later row, so a page repeats the
+  last albums of the one before and never brings as many new ones as it holds — the check after
+  the update to t28 came short ("11700 of 13822"), native mode was suspended until 04:00, and
+  without the extension (t25) no screen had Roon at all. The rule held only while the official API
+  was a cheap fallback; alone, a read that fails is no Rouen.
+  - A page is done once every row it holds has arrived with its album's fields, whether or not
+    each album is new to the read (`paging.js` `rows`); a row an earlier page pushed, pushed again
+    (an update), is not one of them. A new row for an album already read is counted (`repeats`);
+    the album is kept once, and the row, and the album if pushed again, are let go as the first.
+  - A read that doesn't add up (short, a page refused, more or fewer albums than the Count) or
+    whose rows came twice counts the library again, on a query of its own opened, disposed and
+    let go at once. A count that
+    differs, or rows sent twice, say the library changed; a count that does not come says nothing.
+  - Read whole as it changed: the list read goes into use, said to have changed (`changed`:
+    the count when it began and after, the albums read, the rows sent twice), and the library is
+    read again two minutes later, and so on until a read finds it still (`read-timing.js`).
+  - Short as it changed (`changing`), or a page refused past the end of a list that shrank: not
+    the path failing. Nothing is suspended, set aside or counted as a failure; a list in use stays
+    in use, a check after an update stays due, and the library is read again a minute later, for
+    as long as it keeps changing (an import of a large library takes hours; the owner: "it should
+    not matter").
+  - Short, or not adding up, with nothing to say the library changed: the failure it always was.
 
 ### 10.3 Matching an album
 
@@ -473,7 +499,8 @@ as Roon's answer. Off, Rouen behaves exactly as without stage 1.
   retry; turning it on again tries once more. *Since v1.9.21 (`native-remote.md` §3.3) a failed
   read falls back instead — the official API's list and Rouen's own answers, the saved sources
   deleted, why shown — and the next session or library change reads again; only the check after an
-  update still turns it off.*
+  update still turns it off.* *Since 2.0.10-t30 a read that came short as the library changed under
+  it (an import) is neither (§10.2): it is read again a minute later.*
 - Stored with the other settings (`savePersistedSettings`): `roonDirect: { on, rouenVersion,
   coreVersion, coreId, offReason, offAt, lastRead, checked }`.
 - Turning it on is refused, with why, when Rouen is not paired or does not know the Core's

@@ -35,6 +35,7 @@ const { handleLater, handleSetLater, LATER_TYPES } = require("./fake-roon-later"
 const { handleEditInfo, handleTrackEditInfo, EDIT_TYPES } = require("./fake-roon-edit-info");
 const { handleAdd } = require("./fake-roon-add");
 const { createFacts, typesFor, nullDate } = require("./fake-roon-facts");
+const { readCriteria, importAhead } = require("./fake-roon-criteria");
 const { handlePlaylists, handlePlaylistItems, pushItemsPage, pushPlaylists, PLAYLIST_TYPES, LIBRARY_MEMBER, SERVICE_OID } = require("./fake-roon-playlists");
 
 const ROOT = "bcd36e8478a3e111b2725b4a6188709b";
@@ -85,7 +86,7 @@ const TYPES = [
  *            refuseAlbumQuery?: string, noAlbumQueryObject?: boolean | string, noLocations?: boolean,
  *            slowAlbumQueryMs?: number, lateCountMs?: number, rowsOnly?: boolean, noContentSource?: boolean,
  *            wrongContentSource?: string, shortAlbumPages?: boolean | string, tidalLibrary?: "all" | "split",
- *            emptyLocation?: string, lateAlbumFieldsMs?: number, noRows?: boolean, refuseAlbumPages?: boolean,
+ *            emptyLocation?: string, lateAlbumFieldsMs?: number, noRows?: boolean, refuseAlbumPages?: boolean | "past",
  *            silentTrackPages?: boolean, extraRow?: boolean, sparseCount?: boolean, sentOnce?: boolean,
  *            wholeUpdates?: boolean, albumHeartPushed?: boolean | "first", sharedFormats?: boolean, sharedGenres?: boolean,
  *            inlineGenres?: boolean, ownLists?: boolean }} [o.faults]  sharedFormats, sharedGenres, inlineGenres, ownLists: fake-roon-facts.js
@@ -100,7 +101,7 @@ const TYPES = [
  *   client's answers to the server's own pings.
  *   lateLocationMs: the "Music" Location is pushed this long after the rest of the graph;
  *   ignoreLocations: an album query counts every album, whatever RequireLocations says;
- *   refuseAlbumQuery: "all" refuses every album query, "filtered" only those with RequireLocations;
+ *   refuseAlbumQuery: "all" refuses every album query, "filtered" only those with RequireLocations, "again" every one after the first;
  *   noAlbumQueryObject: an album query is answered but its query object never pushed
  *     ("filtered": only those with RequireLocations);
  *   noLocations: no Location is pushed;
@@ -117,7 +118,7 @@ const TYPES = [
  *     TIDAL album and "TIDAL" none; "split" shares them, TIDAL the even ones;
  *   emptyLocation: that Location holds none of its source's albums;
  *   lateAlbumFieldsMs: an album page pushes its rows, and the albums' fields this much later;
- *   noRows: an album page pushes the albums and no rows; refuseAlbumPages: refused;
+ *   noRows: an album page pushes the albums and no rows; refuseAlbumPages: refused ("past": those past the end of the list as it is now);
  *   silentTrackPages: a track page is answered but pushes nothing (album pages work);
  *   sparseCount: an album query's object is pushed with no Count member, whatever its count;
  *   extraRow: an album query's last page carries one more album than its Count, as a
@@ -126,6 +127,7 @@ const TYPES = [
  *   prePushSource: that source's tracks are already in the initial graph, and
  *     pushed AGAIN when their page is retained (same object ids);
  *   pingOnClose: when the client half-closes, a ping asking for a reply is sent.
+ *   importing: { page, insert, times?, behind?, remove? }: an import moving the list as it is read (fake-roon-criteria.js importAhead).
  *   wholeUpdates: a favourite changed is pushed as the whole album again (a sparse struct, so an
  *     IsFavorite of no one's is left out), not as its IsFavorite alone;
  *   albumHeartPushed: an album heart is followed by the album's update to each connection holding it
@@ -365,9 +367,9 @@ function startFakeCore(o) {
         const names = locations ? locations.map((l) => (locs.find((x) => x.oid === l) || { name: `?${l}` }).name) : null;
         rec.albumQueries.push(names || "all");
         const refuse = o.faults && o.faults.refuseAlbumQuery;
-        if (refuse === "all" || (refuse === "filtered" && locations)) { sock.write(encodeResponse(f.rid, new BinaryWriter().string("Refused").toBuffer())); return; }
+        if (refuse === "all" || (refuse === "filtered" && locations) || (refuse === "again" && rec.albumQueries.length > 1)) { sock.write(encodeResponse(f.rid, new BinaryWriter().string("Refused").toBuffer())); return; }
         const members = (!locations || (o.faults && o.faults.ignoreLocations) ? o.albums.map((a, i) => i)
-          : [...new Set(locs.filter((l) => locations.includes(l.oid)).flatMap(holds))].sort((a, b) => a - b)).filter((i) => hidden || !o.albums[i].hidden);
+          : [...new Set(locs.filter((l) => locations.includes(l.oid)).flatMap(holds))].sort((a, b) => a - b)).filter((i) => (hidden || !o.albums[i].hidden) && !o.albums[i].removed);
         const count = members.length;
         const answer = () => {
           if (sock.destroyed) return;
@@ -410,7 +412,7 @@ function startFakeCore(o) {
         const page = r.integer();
         // Recorded as held only when granted: a refused page is not the client's to release.
         const q = queries.get(oid.toString());
-        if (q && q.albums && f0.refuseAlbumPages) { sock.write(encodeResponse(f.rid, new BinaryWriter().string("Refused").toBuffer())); return; }
+        if (q && q.albums && (f0.refuseAlbumPages === true || (f0.refuseAlbumPages === "past" && page * 100 >= q.albums.length))) { sock.write(encodeResponse(f.rid, new BinaryWriter().string("Refused").toBuffer())); return; }
         rec.retained.push(`${oid}:${page}`);
         const answer = () => {
           if (sock.destroyed) return;
@@ -418,6 +420,7 @@ function startFakeCore(o) {
           if (f0.silentPages || (f0.silentTrackPages && !(q && q.albums))) return;
           if (q && q.items) { pushItemsPage(q.items, page, pushTrack, push); return; }   // a playlist's items (v1.9.50)
           if (q && q.albums) {
+            if (f0.importing) importAhead(q, page, o.albums, f0.importing);   // the library growing under the read (2.0.10-t30)
             const rows = q.albums.slice(page * 100, page * 100 + 100);
             const short = f0.shortAlbumPages === true || (typeof f0.shortAlbumPages === "string" && q.names.includes(f0.shortAlbumPages));
             const page_ = short ? rows.slice(0, -1) : rows;
@@ -463,38 +466,6 @@ function startFakeCore(o) {
     // Every client connection dropped, as a Core restarting would; the server keeps listening.
     drop: () => { for (const s of sockets) s.destroy(); },
   })); });
-}
-
-// What the client asked for: read its declared criteria type and the inline
-// struct it sent — the source criterion a track query set, and the Location
-// ids an album query's RequireLocations listed (null when not sent).
-function readCriteria(r, clientTypes) {
-  /** @type {{ source: string, locations: bigint[] | null, albumTitle: string | null, albumArtist: string | null, hidden: boolean }} */
-  const out = { source: "none", locations: null, albumTitle: null, albumArtist: null, hidden: false };
-  if (r.long() !== 1n) return out;
-  const t = clientTypes.get(r.integer());
-  const sub = new BinaryReader(r.bytes(r.integer()));
-  for (;;) {
-    const idx = sub.flexInt();
-    if (idx === 0) break;
-    const [name, prop] = t.members[idx - 1];
-    if (prop === 2) { const v = sub.boolean(); const m = /RequireIs(Local|Tidal|Qobuz)$/.exec(name); if (v && m) out.source = m[1].toLowerCase(); if (v && /::IncludeHidden$/.test(name)) out.hidden = true; }
-    else if (prop === 20) {
-      const v = sub.string();
-      if (name.endsWith("::AlbumTitleTextFilter")) out.albumTitle = v;
-      else if (name.endsWith("::AlbumPerformedByTextFilter")) out.albumArtist = v;
-    }
-    else if (prop === 0) sub.integer();
-    else if (prop === 24 && name.endsWith("::RequireLocations")) {
-      const list = new BinaryReader(sub.bytes(sub.integer()));
-      out.locations = [];
-      for (let n = list.flexInt(); n > 0; n--) out.locations.push(list.long());
-      if (list.pos !== list.buf.length) throw new Error("RequireLocations carried bytes after its elements");
-    }
-    else throw new Error("the fake reads only bool, string, int and a LengthPrefixed RequireLocations: " + name + " as " + prop);
-  }
-  // the parameters struct follows; read and ignored
-  return out;
 }
 
 module.exports = { startFakeCore };
