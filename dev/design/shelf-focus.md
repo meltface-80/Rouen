@@ -144,3 +144,101 @@ Since 2.0.9 they read the Shelf's facts (`lib/album-format-facets.js`):
 - **Channels**: as Roon names layouts, as the Shelf's DSD tiles do: 2.0, 5.0, 5.1; any other count by number
   ("1 channel", "4 channels"). Roon's Focus can't hold it yet (`focus-map.js` FACET_NOT): the criteria member is not
   known.
+
+## 4. Format, Quality and Channels counted as Roon counts them (2.0.10-t3)
+
+The owner, 2026-12-13, with a DSD user's screenshots beside Rouen's: his Roon's Focus shows DSD64 3,184, DSD128 71,
+DSD256 55; bit depth DSD 3,310; channel layouts 2.0 3,310, 5.0 1,714, 5.1 738. His Shelf showed DSD 2.0 1,084,
+DSD 5.0 1,677, DSD 5.1 713. "Perhaps simplify things. Format - flac, DSD, AAC, MP3 etc. Quality - 16/44.1 etc.
+Channel count - mono, 2ch, 4ch, 5ch, 5.1ch etc. So Shelf's format button would get this approach with pills like
+[the Genres tab's] to move between the format/quality/channel layout." Then, 2026-12-14: "this isn't just focus on
+the shelf it's Focus within the library as well." Asked, the owner chose Roon's way for each: streaming albums under
+their service's own tile (Qobuz, TIDAL), and a quality as Roon's Focus has one when a bit depth and a sample rate are
+both chosen (§4.3). `native-remote.md` §19 is the wider plan this is the first build of.
+
+**Why the counts differed.** Roon's Focus counts an album under **every distinct value its tracks hold**
+(`AlbumQueryInfo.cs`: each histogram is built from each album's tracks' distinct values): an SACD rip with a stereo
+and a multichannel layer is under 2.0 and 5.0 both, so 2.0 + 5.0 + 5.1 is more than the DSD albums. Rouen had one
+value an album, its `AlbumFormat` (§2), which carries one `Channels`. Neither the library read nor any album object
+carries the per-track values; Roon's own Focus does, so Rouen asks it.
+
+### 4.1 The read (`lib/roon-direct/format-sets.js`)
+
+In the background after a library read on native mode's connection, as the edit-facts walk (`edit-facts.js`) is:
+
+1. `Library::GetAlbumQueryInfo(the household's profile, criteria holding only UiLanguage)` → an `AlbumQueryInfo`
+   by reference. Its `FileFormat`, `SampleRate`, `BitsPerSample` and `ChannelLayout` members are `DataList`s of
+   `HistogramItem` {`Value`, `Count`} by reference, pushed with it (`Roon_Broker_Api_AlbumQueryInfo_Adapter.cs`);
+   read once all four have come, with its `FilteredTotalCount`. The call is made in a turn and the wait for its lists
+   is between turns, so playing and hearts are not held while the server pushes them. Then, in a turn,
+   `AlbumQueryInfo::Dispose()`, sent once without waiting, whatever happened, and the object and its lists forgotten on this side (released, `roon-native.md` §12,
+   for the lists; never the albums). Its other lists are capped by the server (performers, composers, labels: twenty
+   each), so the read costs a few hundred objects.
+2. For each value of the four histograms, a `VirtualAlbumQuery` with `UiLanguage` and one `Require…` member holding
+   that value alone: `RequireFileFormats`, `RequireSampleRates`, `RequireBitsPerSample`, `RequireChannelLayout`
+   (Roon's matcher, `LibraryAlbumMatcher.cs`: an album passes when any of its tracks has the value). Its rows are
+   paged as the library read's are, **each page in a turn of its own**, so playing, hearts and the album pages go
+   between pages; each row's `Data` names an album the library read was sent, mapped to its `AlbumId` by that read's
+   list (an album pushed whole, added since, by its own `AlbumId`). Rows and pages are let go as the library read lets
+   them go; the query is disposed. About 25 queries on a large library; their rows add up to about four times the
+   library (each album is under one value of each of the four, or more).
+3. **A facet is believed only when every value's query gave exactly its histogram's count, and every row came.** The
+   query's count is Roon's own answer to the criteria Rouen sent, the histogram's what Roon counts unasked: equal, the
+   criteria were read as meant (this is the read-back `native-remote.md` §12.15 asks of anything sent for the first
+   time; `RequireChannelLayout` has never been sent before). A facet not believed keeps each album's one value from
+   its `AlbumFormat` (§3), and `/api/debug/roon-format-sets` says which value differed and by how much.
+4. What it keeps: for each album, by its `AlbumId`, the values it is under in each believed facet. Kept in memory for
+   the process, beside the library read's albums, and read again after a library read whose list changed, or one 12
+   hours after the last whole read; a read cut short (the connection gone, a refusal, a page that never came) goes on
+   at the next library read, keeping what the last whole read said meanwhile. Until the first read is whole (a minute
+   or two after Rouen starts) every album is under its `AlbumFormat`'s one value, as before.
+5. **Hidden albums are not asked for** (`IncludeHidden` is not sent), as the library read does not; both change
+   together at step 4 of `native-remote.md` §19.3.
+
+`RequireChannelLayout` is declared LengthPrefixed (24) as every list Roon's server declares (`native-remote.md`
+§12.6); the schema's 23 had never been sent. `GetAlbumQueryInfo` and `AlbumQueryInfo::Dispose` join the general
+allowlist for this read (`roon-native.md` §4); `GetLabels` stays the labels probe's alone.
+
+### 4.2 What each album is sent
+
+`/api/shelf/albums` sends each album `fs`: {`f`: file formats, `r`: sample rates (Hz), `b`: bit depths, `c`: channel
+layouts as Roon names them ("2.0", "5.1")}, each a list, from §4.1 where its facet is believed, else the one value of
+the album's AlbumFormat (what §3's `fx` carried), else empty. `facts.formats` says which: {`from`: "roon-focus" or "album-format", `at`, `total`:
+the histogram's `FilteredTotalCount`, `facets`: the facets believed}. `fx` is no longer sent (2.0.10-t3): `fs`
+carries its one value where Roon's Focus has not been read, and nothing on the page read the rest of it.
+
+### 4.3 The Shelf's Formats tab: three pills
+
+Above the tiles, as the Genres tab's sort buttons are (§1): **Format · Quality · Channels**. The pill chosen is
+remembered on that device (`localStorage` "shelf-format-pill"), Format at first. Mandarin's one-tile-an-album rules
+(§3) give way to these:
+
+- **Format**: Roon's file formats by name: FLAC, ALAC, WAV, AIFF, MP3, AAC, OGG, WMA; DSF and DFF together as one
+  **DSD** tile; Qobuz, TIDAL and KKBox each their own tile (Roon's Focus puts a streamed album under its service).
+  A format number Rouen has no name for is under no tile. Most albums first.
+- **Quality**: PCM as "bits/rate" ("16/44.1", "24/96", "32/384"): an album is under it when it has that bit depth
+  and that rate, as Roon's Focus keeps an album when both are chosen; so an album of 16/44.1 and 24/96 tracks is also
+  under 16/96 and 24/44.1, as in Roon. DSD by its rate: **DSD64, DSD128, DSD256, DSD512** (64 × 44.1 kHz and up; of
+  48 kHz too, as §3.1 names them). An album with no bit depth (a lossy file) is under no Quality tile. PCM by bits
+  then rate, then DSD by rate.
+- **Channels**: Roon's channel layouts, named as the owner asked: "1.0" **Mono**, "2.0" **2ch**, "4.0" **4ch**,
+  "5.0" **5ch**, "5.1" **5.1ch** (a layout "N.0" is "Nch", any other "N.Mch"); a name not of that form as Roon sends
+  it. By the layout's number.
+
+Each tile's count is the albums it would leave given every other choice: other tabs' and the other pills'. Within a
+pill tiles are any-of; across pills and tabs, all-of. A choice is kept as its pill and value ("f:FLAC", "q:24/96",
+"c:5.1"), shown among the chosen chips, cleared by Clear; one saved before (§3's tiles) matches nothing and is
+dropped when the tab loads, as a format no longer offered always was.
+
+### 4.4 The Library's Focus
+
+The Library Focus's **Format**, **Sample rate**, **Bit depth** and **Channels** (§3.1) read the same values, each now
+a list (an album under each of its values); where a facet is not believed, its one value as before, and where
+neither Roon's Focus nor the AlbumFormat gives the album a value of a facet, the file scan's, as before (an album
+Roon's Focus was believed for and has under none keeps none, as Roon shows it). Their value names
+do not change, so a saved selection still matches: Format by the file scan's container names (FLAC, MPEG, WAVE,
+DSDIFF …), Sample rate in Hz, Bit depth (1 for DSD), Channels by count (Roon's "5.1" is 6, "5.0" 5, "N.M" N + M; a layout Roon names otherwise is
+its own value, by its name, as on the Shelf).
+Its **Genre** reads Roon's genres for the album where native mode read any (§2), as the Shelf, Audio Time Machine and
+the share card do, else the harvested ones. Decade, Album type, Record label, Source and Added in the last already read
+Roon's facts first (`recently-added.md` §4–5, `catalogue.md` §4, `labels.md` §4, `roon-native.md` §10).

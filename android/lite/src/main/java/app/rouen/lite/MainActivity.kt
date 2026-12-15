@@ -12,6 +12,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
+import android.view.View
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import androidx.activity.ComponentActivity
@@ -46,6 +47,8 @@ class MainActivity : ComponentActivity() {
         web = WebView(this).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
+            // No bounce and no stretch at a screen's top or bottom (the owner, 2026-12-14; android-app.md §4.26).
+            overScrollMode = View.OVER_SCROLL_NEVER
             setBackgroundColor(Color.parseColor("#0E1012"))
             webViewClient = object : WebViewClient() {
                 /**

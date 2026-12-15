@@ -62,7 +62,7 @@ function build(opts) {
   }));
 
   return loadIndexFunctions(
-    ["libraryView", "artistSortName", "libraryPrefix", "libraryPrefixMax", "albumMatchesPrefix", "normalize", "libFacetDefs", "facetMatch", "albumGenresOf", "albumFileFactsOf",
+    ["libraryView", "artistSortName", "libraryPrefix", "libraryPrefixMax", "albumMatchesPrefix", "normalize", "libFacetDefs", "facetMatch", "albumGenresOf", "albumGenresBest", "albumFileFactsOf",
      "albumYearOf", "albumYearKey", "albumDateOf", "albumAddedOf", "seededRank",
      "libAddedWindows", "countWithAny", "smartPlaylistAlbums", "smartOrderDefault",
      "smartOrders", "albumFileFacts",
@@ -70,7 +70,7 @@ function build(opts) {
      "setAlbumFileFacts", "formatSourceRank", "qobuzQualityOf", "tidalQualityOf",
      "addHarvestedQuality"],
     { ...require("../../lib/album-quality"), formatFacetDefs: require("../../lib/album-format-facets").formatFacetDefs,   // moved out of index.js in v1.9.68
-      albumIndex, albumYearCache, albumGenreCache, albumFileCache, albumReleaseOf: () => null, TYPE_NAMES: require("../../lib/release-facts").TYPE_NAMES,   // v1.9.67: the Album type facet, covered in libraryview.test.js
+      roonDirect: { formatSets: null }, libraryGenres: { topOf: () => null }, albumIndex, albumYearCache, albumGenreCache, albumFileCache, albumReleaseOf: () => null, TYPE_NAMES: require("../../lib/release-facts").TYPE_NAMES,   // v1.9.67: the Album type facet, covered in libraryview.test.js
       // libraryView's Release date sort reads this (v1.8.60); empty means every
       // dated album is known to its year only.
       albumDateCache: new Map(),

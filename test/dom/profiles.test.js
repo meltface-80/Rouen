@@ -43,6 +43,7 @@ const DRIVER = `
   await window.__sleep(500);
   window.RouenProfiles.reload = function () { window.__reloaded = (window.__reloaded || 0) + 1; };
   localStorage.setItem("rra-home-cache-v1", JSON.stringify({ unplayed: ["Alex's"] }));
+  localStorage.setItem(window.RouenLibWallPages.KEPT, JSON.stringify({ view: "sort=plays", albums: [{ title: "Alex's" }], total: 1 }));
   document.getElementById("menu-toggle").click();
   await window.__sleep(300);
   var row = document.getElementById("menu-profile");
@@ -66,7 +67,8 @@ const DRIVER = `
     guest: document.querySelector('#profile-picker [data-profile="guest"]').textContent.replace(/\\s+/g, " ").trim() });
   document.querySelector('#profile-picker [data-profile="2"]').click();
   await window.__sleep(300);
-  T("switched", { post: window.__posts[0], reloaded: window.__reloaded || 0, cache: localStorage.getItem("rra-home-cache-v1") });
+  T("switched", { post: window.__posts[0], reloaded: window.__reloaded || 0, cache: localStorage.getItem("rra-home-cache-v1"),
+    wall: localStorage.getItem(window.RouenLibWallPages.KEPT) });
   // Settings → Profiles
   document.getElementById("profile-picker-close").click();
   document.querySelector("#menu-overlay [data-menu-close]").click();
@@ -95,10 +97,13 @@ const DRIVER = `
   T("removed", { post: window.__posts[window.__posts.length - 1], left: document.querySelectorAll("#profiles-body .profile-row").length,
     reloads: window.__reloaded || 0 });
   // Removing the profile this device is on (Sam, chosen above): the page read again for the one it's on now.
+  localStorage.setItem("rra-home-cache-v1", JSON.stringify({ unplayed: ["Sam's"] }));
+  localStorage.setItem(window.RouenLibWallPages.KEPT, JSON.stringify({ view: "sort=plays", albums: [{ title: "Sam's" }], total: 1 }));
   document.querySelector('#profiles-body .profile-row[data-id="2"] .profile-remove').click();
   document.querySelector('#profiles-body .profile-row[data-id="2"] .profile-remove-yes').click();
   await window.__sleep(300);
-  T("removedMine", window.__reloaded || 0);
+  T("removedMine", { reloads: window.__reloaded || 0, cache: localStorage.getItem("rra-home-cache-v1"),
+    wall: localStorage.getItem(window.RouenLibWallPages.KEPT) });
   // A zone's page
   window.__openSettingsPane("playback");
   await window.__sleep(600);
@@ -135,6 +140,7 @@ test("profiles: the side menu's row and picker; Settings → Profiles; a zone's 
   assert.deepEqual(r.switched.post, { url: "/api/profiles/current", body: { id: "2" } });
   assert.equal(r.switched.reloaded, 1, "the page not read again for the profile");
   assert.equal(r.switched.cache, null, "the last profile's Home rows kept, to flash on the next open");
+  assert.equal(r.switched.wall, null, "the last profile's Library wall kept, to flash on the next open (device-cache.md §3.2)");
   assert.deepEqual(r.pane.names, ["Alex", "Bartholomew-Maximilian Featherstonehaugh the Third", "Sam"]);
   assert.equal(r.pane.guest, true);
   assert.equal(r.pane.afterDevices, true, "Profiles not just after Audio Devices");
@@ -146,7 +152,8 @@ test("profiles: the side menu's row and picker; Settings → Profiles; a zone's 
   assert.deepEqual(r.removed.post, { url: "/api/profiles/3/remove", body: { moveTo: "2" } });
   assert.equal(r.removed.left, 3);
   assert.equal(r.removed.reloads, 1, "another profile's removal reloaded this device");
-  assert.equal(r.removedMine, 2, "THE one (the review): this device's own profile removed, its Home left showing it");
+  assert.deepEqual(r.removedMine, { reloads: 2, cache: null, wall: null },
+    "THE one (the review): this device's own profile removed, its Home or its Library wall left showing it");
   assert.equal(r.zone.shown, true, "no \"Listening here counts for\" on the zone's page");
   assert.equal(r.zone.value, "1");
   assert.deepEqual(r.zone.opts, ["Alex", "Bartholomew-Maximilian Featherstonehaugh the Third", "Guest (no one)"]);

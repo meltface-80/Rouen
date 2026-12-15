@@ -187,14 +187,12 @@ class MainActivity : ComponentActivity() {
         Away.listen(onWay)
         askForNotifications()
         // The app's own update (§4.12): looked for each time the app starts; the page hears what came of it.
-        AppUpdate.changed = {
-            if (!isDestroyed && ::web.isInitialized) web.evaluateJavascript("window.__rouenPhoneChanged && window.__rouenPhoneChanged()", null)
-        }
+        AppUpdate.changed = onAppChanged
         if (savedInstanceState == null) AppUpdate.lookup()
         // A log saved (or not): the page's Logging hears (§4.13).
         AppLog.changed = AppUpdate.changed
         // This phone on the tailnet (Rouen's Away from home page, This phone): the page hears when it moved.
-        PhoneTailscale.listen(onTailscale)
+        PhoneTailscale.listen(onAppChanged)
         // Albums downloading to the phone (§4.19): the page hears each move, and what was left part way goes on.
         Downloader.changed = {
             if (!isDestroyed && ::web.isInitialized) web.evaluateJavascript("window.__rouenDownloadsChanged && window.__rouenDownloadsChanged()", null)
@@ -204,9 +202,10 @@ class MainActivity : ComponentActivity() {
         FolderPicks(this) { if (!isDestroyed && ::web.isInitialized) tellPage() }
     }
 
-    private val onTailscale: () -> Unit = {
-        if (!isDestroyed && ::web.isInitialized) web.evaluateJavascript("window.__rouenPhoneChanged && window.__rouenPhoneChanged()", null)
-    }
+    /** The page told that something of the app's changed (the app's update, its log, this phone on the tailnet). */
+    private val onAppChanged: () -> Unit = { if (!isDestroyed && ::web.isInitialized) phoneChanged() }
+
+    private fun phoneChanged() = web.evaluateJavascript("window.__rouenPhoneChanged && window.__rouenPhoneChanged()", null)
 
     /** The way to Rouen chosen (again), or the built-in Tailscale come up: the page follows. */
     private val onWay: (Away.Active) -> Unit = { a ->
@@ -221,28 +220,29 @@ class MainActivity : ComponentActivity() {
         // Through the page's own address a way being connected covers nothing: the page's requests wait for it.
         val through = PageRelay.running()
         when {
-            // Offline (§4.19, v1.9.72-t29): through the page's own address the app's copy of the page answers, with
-            // what is on the phone, rather than "Can't reach Rouen" over it.
+            // Offline (§4.19): through the page's own address the page answers from the phone, not "Can't reach Rouen" over it.
             a.reach == Way.Reach.NO && through -> goOffline(a.why)
             a.reach == Way.Reach.NO -> { covered = true; showFailure(null, a.why) }
-            // Offline, and Rouen not yet answering (Tailscale coming up): the copy stays until Rouen does.
+            // Offline, and Rouen not yet answering (Tailscale coming up): the page stays offline until Rouen does.
             PageRelay.offline && a.reach != Way.Reach.YES -> Unit
             a.reach == Way.Reach.CONNECTING && !through -> { covered = true; showWaiting("Connecting to Rouen through Tailscale on this phone…") }
             else -> {
                 val base = pageBase(a)
                 val wasCovered = covered
                 covered = false
-                val wasOffline = PageRelay.offline
-                if (wasOffline) { PageRelay.offline = false; AppLog.line("PAGE", "Rouen reached again: its own page, not the app's copy") }
+                // Back from offline (phone-page.md §3.2, S2): the phone's copy of Rouen's page goes on, told; the APK's is replaced.
+                val back = PageRelay.offline
+                val reload = back && !PageFiles.ownPage()
+                if (back) { PageRelay.offline = false; AppLog.line("PAGE", "Rouen reached again: " + if (reload) "its own page, not the app's copy" else "the page on show goes on") }
                 when {
-                    base != loadedBase || wasOffline -> load(base, fresh = wasOffline)
+                    base != loadedBase || reload -> load(base, fresh = reload)
                     // Failed, or left loading while Rouen could not be reached: loaded afresh.
                     failed || (!pageShown && wasCovered) -> load(base)
                     // Loading now: its own time limit stands.
                     !pageShown -> Unit
                     else -> {
                         if (wasCovered) uncover()
-                        tellPage()
+                        if (back) phoneChanged() else tellPage()
                     }
                 }
             }
@@ -251,9 +251,7 @@ class MainActivity : ComponentActivity() {
 
     /** The page told that what RouenPhone.settings() says has changed, when it has (not by the page itself). */
     private fun tellPage() {
-        if (::phone.isInitialized && phone.changedForPage()) {
-            web.evaluateJavascript("window.__rouenPhoneChanged && window.__rouenPhoneChanged()", null)
-        }
+        if (::phone.isInitialized && phone.changedForPage()) phoneChanged()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -297,7 +295,7 @@ class MainActivity : ComponentActivity() {
         Away.unlisten(onWay)
         AppUpdate.changed = null
         AppLog.changed = null
-        PhoneTailscale.unlisten(onTailscale)
+        PhoneTailscale.unlisten(onAppChanged)
         splash?.done()
         if (::web.isInitialized) { web.removeCallbacks(stuck); web.destroy() }
         super.onDestroy()
@@ -307,15 +305,16 @@ class MainActivity : ComponentActivity() {
     private fun pageBase(a: Away.Active): String = if (PageRelay.running()) PageRelay.BASE else a.base
 
     /**
-     * Rouen can't be reached (§4.19): the app's own copy of the page, at the page's own address, answering from what
-     * is on the phone. Loaded once; the way coming back loads Rouen's page again ([follow]).
+     * Rouen can't be reached (§4.19): the page answers from what is on the phone. The phone's copy of Rouen's page stays on
+     * its screen and is told (phone-page.md §3.2, S2); any other is replaced by the app's own copy, on Home, as before.
      */
     private fun goOffline(why: String?) {
         covered = false
         if (PageRelay.offline) return
         PageRelay.offline = true
-        AppLog.line("PAGE", "Rouen can't be reached (${why ?: "no reason given"}): the app's copy of the page, offline")
-        load(PageRelay.BASE, fresh = true)
+        val stay = PageFiles.ownPage()
+        AppLog.line("PAGE", "Rouen can't be reached (${why ?: "no reason given"}): " + if (stay) "the page on show answers from the phone" else "the app's copy of the page, offline")
+        if (!stay) load(PageRelay.BASE, fresh = true) else { if (pageShown) uncover(); phoneChanged() }
     }
 
     /** The page from [base], on the path it is on now when that is Rouen's (a switch keeps the screen); [fresh]: Home. */

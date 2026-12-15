@@ -1,6 +1,6 @@
 # Audio Time Machine — design
 
-Status: **designed 2026-12-11; T1 (the tiles on Home) in 2.0.9-t1; T2 (Settings → Audio Time Machine) in 2.0.9-t2; T3 (the presets) in 2.0.9-t3.** The specification for the work it describes: code
+Status: **designed 2026-12-11; T1 (the tiles on Home) in 2.0.9-t1; T2 (Settings → Audio Time Machine) in 2.0.9-t2; T3 (the presets) in 2.0.9-t3; the page on Settings' first page in 2.0.10-t1.** The specification for the work it describes: code
 matches it, or this document changes first, in the same commit (`CLAUDE.md`, "Spec authority").
 
 ## 1. The request (the owner, 2026-12-11)
@@ -150,7 +150,10 @@ As Mandarin's page, its words included:
 Every control saves as it changes, but the genres, which save on Save. The checks: years 1900–2100 or none, from not
 after to; at most 500 genres; Time Drift's start a year 1900–2100; its step 1m, 3m or 1y; 1 to 12 birthdays, each 1–100.
 
-**As built (2.0.9-t2):** the page is `public/time-machine-settings.js`, an entry under Setup just after Home Screen;
+**As built (2.0.9-t2):** the page is `public/time-machine-settings.js`, an entry on Settings' first page just under
+Wall Display & Shelf (Shelf in Rouen Lite), its Back going there (2.0.10-t1; the owner, 2026-12-13: "Move the audio
+time machine settings to the first settings page and place under wall display & shelf"; it was under Setup, after
+Home Screen, until then);
 it is read each time it is opened, and each change redraws Home's tiles. The genres' button says "All genres", "None"
 or "All but N", N counting every genre left out, those the library lacks among them, as Mandarin's does. A refusal is
 said in a toast and the page is read again. Laid out (the owner, 2026-12-11: "better spacing and layout; the selection

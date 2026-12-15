@@ -78,8 +78,9 @@ test("THE one: every track's length, in disc and track order, from the one read 
   assert.deepEqual(got.tracks, [
     { disc: 1, number: 1, title: "Morph the Cat", seconds: 409 }, { disc: 1, number: 2, title: "H Gang", seconds: 315 },
     { disc: 2, number: 1, title: "What I Do", seconds: 361 }, { disc: 2, number: 9, title: "Morph the Cat (Reprise)", seconds: 171 }]);
-  // One call, to the library, with the album by its object id; on the allowlist.
-  assert.deepEqual(calls.map((c) => [c.oid, c.sig]), [["3", SIG.albumTrackLites]]);
+  // One call, to the library, with the album by its object id; on the allowlist. Hidden tracks included since 2.0.10-t6
+  // (native-remote.md §19.6), as the page shows them.
+  assert.deepEqual(calls.map((c) => [c.oid, c.sig]), [["3", SIG.albumTrackLitesIncludingHidden]]);
   assert.deepEqual(calls[0].args, ref(406162n));
   assert.ok(ALLOWED.has(SIG.albumTrackLites));
 });
@@ -95,7 +96,8 @@ test("nothing asked, and why said, when it can't be: off, not connected, not rea
     [{ off: "Native mode is off." }, { read: false, why: "Native mode is off." }, 0],
     [{ noSession: true }, { wait: true }, 0], [{ notRead: true }, { wait: true }, 0], [{ uncertain: "a call unanswered" }, { wait: true }, 0],
     [{ off: "Native mode is checking your server after an update.", on: true }, { wait: true }, 0],
-    [{ refuse: true }, { read: false }, 1], [{ answer: () => Buffer.from([0xff]) }, { read: false }, 1],
+    [{ refuse: true }, { read: false }, 2],   // the IncludingHidden read refused, then the plain one
+    [{ answer: () => Buffer.from([0xff]) }, { read: false }, 1],
     [{ answer: () => Buffer.from([0]) }, { read: false }, 1],
     // a TrackLite named but never pushed: not a list cut short, but asked again
     [{ extraRefs: [999n] }, { wait: true }, 1],
@@ -204,10 +206,14 @@ test("2.0.3-t21, THE bug (the owner's screenshot, 2026-11-10 11:16): a copy hidd
   assert.deepEqual(calls.map((c) => [c.oid, c.sig]), [["3", SIG.albumTrackLitesIncludingHidden]]);
   assert.deepEqual(calls[0].args, ref(220281n));
   assert.ok(ALLOWED.has(SIG.albumTrackLitesIncludingHidden));
-  // The album page's own tracks stay the plain read: a visible album's hidden tracks stay out of its page.
+  // Since 2.0.10-t6 (native-remote.md §19.6) the album page's tracks are read the same way: its page shows hidden ones.
   const page = rig();
   await page.times.album("Morph the Cat", "Donald Fagen");
-  assert.deepEqual(page.calls.map((c) => c.sig), [SIG.albumTrackLites]);
+  assert.deepEqual(page.calls.map((c) => c.sig), [SIG.albumTrackLitesIncludingHidden]);
+  const old = rig({ refuseHidden: true });
+  assert.equal((await old.times.album("Morph the Cat", "Donald Fagen")).read, true, "a server refusing it: the plain read");
+  assert.deepEqual(old.calls.map((c) => c.sig), [SIG.albumTrackLitesIncludingHidden, SIG.albumTrackLites]);
+  assert.match(old.logged.join("\n"), /^an album's tracks: GetAlbumTrackLitesIncludingHidden refused/m, "the log names an album's page, not a version");
 });
 
 test("2.0.3-t21, the review: a server that refuses the IncludingHidden read is asked the plain one, and the log says so", async () => {

@@ -131,7 +131,7 @@ function buildHarness(live, current, chainOpts, native) {
   const publicIndex = Object.assign({ albums: [], count: 0, declared: 0 }, current);
   const albumIndex = { albums: publicIndex.albums, count: publicIndex.count, builtAt: 1000, progress: 0, building: null };
   const F = loadIndexFunctions(["buildAlbumIndex", "sameAlbumList", "publishLibrary"], {
-    albumIndex, publicIndex, libraryViewCounts: null, showLibrary, SEARCH_PAGE: 2, DEBUG: false, console: { log() {}, error() {} },
+    albumIndex, publicIndex, libraryViewCounts: null, showLibrary, connection: { alone: () => false }, SEARCH_PAGE: 2, DEBUG: false, console: { log() {}, error() {} },
     noteLibraryRead: (whole) => reads.push(whole),
     withBrowseSession: async (fn) => fn("k"),
     browse: async () => ({}),
@@ -179,7 +179,7 @@ test("Roon's list read anew dates nothing: only the official list's walk does (t
   const publicIndex = { albums: [{ offset: 0, title: "A", subtitle: "x", nTitle: "a", nArtist: "x" }], count: 1, declared: 1 };
   const albumIndex = { albums: [], count: 0, builtAt: 0 };
   const F = loadIndexFunctions(["publishLibrary"], {
-    albumIndex, publicIndex, libraryViewCounts: null, showLibrary, Date: { now: () => 7 },
+    albumIndex, publicIndex, libraryViewCounts: null, showLibrary, connection: { alone: () => false }, Date: { now: () => 7 },
     roonDirect: { albums: () => [{ oid: "1", title: "A (Deluxe)", artist: "x", contentSource: 1, imageKey: null }] },
     indexRecord: (it, off) => ({ offset: off, title: it.title, subtitle: it.subtitle, nTitle: it.title.toLowerCase(), nArtist: it.subtitle }),
     rebuildAmbiguousAlbumKeys() {}, rebuildCreditIdentities() {}, recordFirstSeenAlbums: (list) => seen.push(list),
@@ -275,7 +275,7 @@ function dependantsHarness(opts) {
   const F = loadIndexFunctions(
     ["scheduleLibraryDependants", "armLibraryDependants", "cancelLibraryDependants",
      "libraryDependantsQuietMs", "libraryDependantsMaxWaitMs"], {
-      _dependantsTimer: null, _dependantsFirstAt: 0, core: opts.unpaired ? null : {},
+      _dependantsTimer: null, _dependantsFirstAt: 0, connection: { connected: () => !opts.unpaired },
       Date: { now: () => state.clock },
       setTimeout: (fn, ms) => { const t = { fn, ms, at: state.clock + ms, unref() {} }; state.timers.push(t); return t; },
       clearTimeout: (t) => { const i = state.timers.indexOf(t); if (i >= 0) state.timers.splice(i, 1); },

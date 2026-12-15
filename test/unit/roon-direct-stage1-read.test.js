@@ -37,9 +37,9 @@ test("the whole list, every page: each album's title, artist, ContentSource and 
   assert.equal(out.albums.length, 250, "THE one: every album of the Count, not a page of them");
   const a = out.albums.find((x) => x.title === "Album 4");
   assert.deepEqual(a, { oid: "50004", title: "Album 4", artist: "Artist 4", contentSource: 128, imageKey: "img4",
-    albumId: "7000000000004", favorite: true, favBy: { cafebabe: true, deadbeef: false }, format: null, genres: null,
-    importDate: null, added: null, released: null, originalRelease: null, releaseDate: null },
-    "no format, genres or dates sent: null, not guessed (v1.9.70-t5, 2.0.6-t7, 2.0.6-t15)");
+    albumId: "7000000000004", favorite: true, favBy: { cafebabe: true, deadbeef: false }, format: null, genres: null, tags: null,
+    importDate: null, added: null, released: null, originalRelease: null, releaseDate: null, hidden: false },
+    "no format, genres, tags or dates sent: null, not guessed (v1.9.70-t5, 2.0.6-t7, 2.0.6-t15, 2.0.10-t10)");
   assert.equal(out.albums.find((x) => x.title === "Album 5").favorite, false, "THE one for v1.9.27: another profile's heart was taken as Rouen's");
   // Every profile's from the same read (profiles.md §5, 2.0.7-t4): the other profile's heart, as its own.
   assert.equal(out.albums.find((x) => x.title === "Album 5").favBy.deadbeef, true, "another Roon profile's heart not read");
@@ -171,6 +171,8 @@ test("THE one (2.0.9): every album's own lists let go with it — a whole librar
   const { out } = await read(t, many(450), { ownLists: true }, { maxObjects: 900 });
   assert.equal(out.ok, true, "THE one: the albums' own lists were kept, three an album — " + out.why);
   assert.equal(out.albums.length, 450);
+  // 2.0.10-t10 (native-remote.md §19.9): its tag list read with it before it goes, here empty: read, and no tags.
+  assert.deepEqual([out.albums[0].tags, out.albums[449].tags], [[], []], "an album's tags not read with it");
 });
 
 test("v1.9.70-t7 (the review): genres sent as a list in the album itself, the form v1.9.70-t5 read, are read still", async (t) => {
@@ -243,7 +245,7 @@ test("an album's ImportDate and release dates are kept, and read as dates, on a 
 // other as known on this connection, never as the album's only date — a remaster's ReleaseDate pushed alone must not
 // become the album's date over its known original.
 test("an update carrying one release date alone is read with the other as known", () => {
-  const { datesOf } = require("../../lib/roon-direct/albums");
+  const { datesOf } = require("../../lib/roon-direct/album-record");
   const { BinaryWriter } = require("../../lib/roon-direct/wire");
   const nd = (y, m, d) => new BinaryWriter().integer((y << 16) | (m << 8) | d).toBuffer();
   const known = { originalRelease: "1973-03-28", releaseDate: "1973-03-28", released: "1973-03-28" };

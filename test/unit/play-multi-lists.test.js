@@ -11,28 +11,27 @@
 // item names its own list now; one that names none takes the request's, which
 // is what every page before v1.9.2 sends.
 //
-// The handler is the SHIPPING source, sliced out of index.js (as in
-// play-multi-next.test.js), with the real parseFilter.
+// The handler is the SHIPPING source, mounted from lib/routes/play.js (moved out
+// of index.js in 2.0.10-t4), with the real parseFilter.
 // ---------------------------------------------------------------------------
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { indexSource } = require("../lib/extract");
+const { mountPlay } = require("../../lib/routes/play");
 const { sendOrderFor } = require("../../lib/queue-history");
 
 // parseFilter: lib/filter-params.js since v1.9.72-t11 (moved out of index.js unchanged).
 const { parseFilter } = require("../../lib/filter-params");
 
+/** The shipping /api/play-multi handler (lib/routes/play.js), given its stand-ins. */
 function loadHandler() {
-  const src = indexSource();
-  const at = src.indexOf('app.post("/api/play-multi", ');
-  assert.ok(at > 0, "the play-multi route moved");
-  const start = src.indexOf("async (req, res) =>", at);
-  const end = src.indexOf("\n});", start);
-  const body = src.slice(start, end + 2);
-  // eslint-disable-next-line no-new-func
-  return new Function("core", "parseFilter", "openAlbumByOffset", "sendOrderFor", "playMultiZones",
-                      "return (" + body + ");");
+  return (core, parseFilter, playAlbumByOffset, sendOrderForFn) => {
+    let handler = null;
+    mountPlay({ post: (p, h) => { if (p === "/api/play-multi") handler = h; } },
+      { connected: () => core, parseFilter, playAlbumByOffset, invokeTrackAction: async () => ({}), sendOrderFor: sendOrderForFn });
+    assert.ok(handler, "the play-multi route moved");
+    return handler;
+  };
 }
 
 const listName = (f) => (f ? f.type + ":" + f.value + (f.parent ? "<" + f.parent : "") : "library");
@@ -44,7 +43,6 @@ function run(body) {
     parseFilter,
     async (offset, zone, kind, filter) => { opened.push({ offset, kind, list: listName(filter) }); },
     sendOrderFor,
-    new Set(),
   );
   let status = 200, out = null;
   const res = { status(c) { status = c; return this; }, json(b) { out = b; return this; } };

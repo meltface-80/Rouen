@@ -120,7 +120,7 @@ function viewAt(playsVersion, cache, stats, viewer = "*") {
   return loadIndexFunctions(
     ["libraryView", "artistSortName", "libraryPrefix", "libraryPrefixMax", "albumMatchesPrefix", "normalize",
      "albumYearOf", "albumYearKey", "albumDateOf", "albumAddedOf", "seededRank",
-     "libFacetDefs", "facetMatch", "albumReleaseOf", "albumGenresOf", "albumFileFactsOf", "albumFileFacts",
+     "libFacetDefs", "facetMatch", "albumReleaseOf", "albumGenresOf", "albumGenresBest", "albumFileFactsOf", "albumFileFacts",
      "libAddedWindows"],
     {
       labelsEnabled: true,
@@ -351,7 +351,7 @@ test("every writer moves the revision the screens follow", async (t) => {
 
   await t.test("a finished Discover build moves `discover`", async () => {
     const F = withRevisions(["kickDiscover"], {
-      discoverEnabled: true, core: {}, albumIndex: { builtAt: 1, count: 10 },
+      discoverEnabled: true, connection: { connected: () => true }, albumIndex: { builtAt: 1, count: 10 },
       discoverStampCurrent: () => false, readNewReleases: () => [], discoverAttemptedToday: () => false,
       discoverDue: () => true, buildNewReleases: () => Promise.resolve(),
       bgRun: (name, fn) => Promise.resolve().then(fn), _discoverBuilding: null,

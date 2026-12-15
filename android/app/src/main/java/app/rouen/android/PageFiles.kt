@@ -13,14 +13,18 @@ import java.util.concurrent.atomic.AtomicBoolean
 /**
  * Rouen's page served from the phone (dev/design/phone-page.md §3.1, 2.0.9-t24): the WebView's requests to the page's
  * own address ([PageRelay.BASE]) for anything not under /api/ are answered from the [PageStore] folder chosen when the
- * page began to load, with no trip to Rouen; everything under /api/, and any file not in that folder, goes on to Rouen
- * through the relay as before.
+ * page began to load, with no trip to Rouen; under /api/, its images from the [PageImages] cache (§3.3, 2.0.10-t43);
+ * everything else under /api/, and any file not in that folder, goes on to Rouen through the relay as before.
  *
  * Rouen's list (`GET /api/page/files`) is asked as the app starts, whenever the way to Rouen changes, when the app comes
  * back on screen, and when the page is loaded; a new version is fetched behind ([PageStore.sync]) and used from the
  * next load. A load uses the phone's copy only when Rouen's answer for that load says it is Rouen's version: not
- * reached, slow (over [ASK_MS] to connect or answer) or not logged in, the page comes from Rouen, as before. Offline
- * (§4.19) the APK's own copy answers ([OfflineSite]), as before, so its offline.js is always the app's own.
+ * reached, slow (over [ASK_MS] to connect or answer) or not logged in, the page comes from Rouen, as before. A page
+ * loaded offline is the APK's own copy ([OfflineSite], §4.19), as before.
+ *
+ * The phone's copy carries the app's own offline.js first in its <head> (§3.2, S2, 2.0.10-t44), the APK's, never Rouen's
+ * (an older Rouen's answers every request from the phone): it answers the page from the phone only while Rouen can't be
+ * reached, so a drop and Rouen back again need no load ([ownPage]). Its files keep coming from that copy while offline.
  */
 object PageFiles {
     private const val ASK_MS = 1_500   // to connect, and again to answer: 3 s at most
@@ -32,6 +36,7 @@ object PageFiles {
     private class Heard(val etag: String?, val listing: PageStore.Listing)
     @Volatile private var heard: Heard? = null
     @Volatile private var lastWay: String? = null
+    @Volatile private var own = false
     private val worker = Executors.newSingleThreadExecutor { r -> Thread(r, "page-files").apply { isDaemon = true } }
     private val queued = AtomicBoolean(false)
 
@@ -41,6 +46,7 @@ object PageFiles {
         val a = c.applicationContext
         app = a
         store = PageStore(File(a.filesDir, "page"))
+        PageImages.start(a)
         Away.listen { w ->
             val way = "${w.server} ${w.base} ${w.reach}"
             if (way != lastWay) { lastWay = way; ask(a) }
@@ -65,6 +71,9 @@ object PageFiles {
         return !PageRelay.offline && PageRelay.running() && s.choose(v)?.let { it != s.pinned } == true
     }
 
+    /** The page on show is the phone's copy of Rouen's page, with the app's offline.js in it (§3.2, S2). */
+    fun ownPage(): Boolean = own
+
     /** The WebView's request answered from the phone, or null to let it go on (shouldInterceptRequest, any thread). */
     fun answer(request: WebResourceRequest): WebResourceResponse? {
         val a = app ?: return null
@@ -72,9 +81,11 @@ object PageFiles {
         val url = request.url
         if (request.method != "GET" || url.scheme != "http" || "${url.host}:${url.port}" != PageRelay.ADDRESS) return null
         val path = url.path?.ifEmpty { "/" } ?: "/"
-        if (path.equals("/api", ignoreCase = true) || path.startsWith("/api/", ignoreCase = true)) return null
+        if (path.equals("/api", ignoreCase = true)) return null
+        if (path.startsWith("/api/", ignoreCase = true)) return PageImages.answer(a, request, path)   // its images: S3, §3.3
         val offline = PageRelay.offline
         if (request.isForMainFrame) {
+            own = false
             // Rouen's version for this load: one short answer with the ETag (offline: the APK's copy, as before).
             val now = if (offline) null else hear(a)
             val v = s.pin(now?.version)
@@ -88,13 +99,21 @@ object PageFiles {
             if (now != null && v == null) ask(a)
         }
         val v = s.pinned ?: return null
-        if (offline) return null
+        if (path == OfflineSite.SCRIPT_PATH) return ownScript(a)
         val name = s.listing(v)?.fileFor(path) ?: return null
         val f = s.file(v, path) ?: return null
-        val body = try { f.readBytes() } catch (e: IOException) { return null }   // gone under it: Rouen answers instead
+        val read = try { f.readBytes() } catch (e: IOException) { return null }   // gone under it: Rouen answers instead
+        val body = if (name != "index.html") read else OfflineSite.inject(read).also { if (request.isForMainFrame) own = true }
         val type = OfflineSite.typeOf(name)
         return WebResourceResponse(type.substringBefore(';'), if (type.contains("charset")) "utf-8" else null, 200, "OK",
             mapOf("Cache-Control" to "no-cache"), ByteArrayInputStream(body))
+    }
+
+    /** The APK's offline.js; a 404 should it be missing, never Rouen's (above). */
+    private fun ownScript(a: Context): WebResourceResponse {
+        val body = try { a.assets.open("page/offline.js").use { it.readBytes() } } catch (e: IOException) { null }
+        return if (body != null) WebResourceResponse("text/javascript", "utf-8", 200, "OK", mapOf("Cache-Control" to "no-cache"), ByteArrayInputStream(body))
+        else WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), ByteArrayInputStream(ByteArray(0)))
     }
 
     /** Rouen's list, asked now with the ETag of the last; null when Rouen can't be asked or did not say. */

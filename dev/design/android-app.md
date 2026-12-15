@@ -916,12 +916,16 @@ which is docked to the bottom bar and not translucent".
   - With a zone that has nothing playing, it shows the zone's name over "Nothing playing" and "Pick an album to play
     here".
 - **Docked in the app**, as Mandarin's app has it (its bug list item 102). The app's User-Agent ends
-  `RouenAndroid/<version>` (§4.8), and `mini-bar.js` marks `<html>` with `rouen-app`. `touchnav.css` then puts the bar:
+  `RouenAndroid/<version>` (§4.8), and `mini-bar.js` marks `<html>` with `rouen-app` and `rouen-dock`. `touchnav.css`
+  then puts the bar, wherever `rouen-dock` is:
   - edge to edge, straight on top of the row along the foot;
   - solid in the row's colour, with a hairline along its top;
   - square, with no shadow, and the track's progress along its top.
 
-  A browser keeps the floating pill. `test/dom/mini-bar-always.test.js`.
+  Rouen Lite docks it the same way, told apart by its bridge (`rouen-lite.md` §3), and so does a tablet's browser
+  (2.0.10-t2; the owner, 2026-12-13: "Webpage on tablet has a floating mini transport bar. Must be the docked style"):
+  a touch screen 720px wide and 500px tall or more, kept as it turns. A phone's browser, upright or on its side, keeps
+  the floating pill. `test/dom/mini-bar-always.test.js`.
 ### 4.19 Downloads, the phone's own music, and offline (decided 2026-10-30)
 
 > **Changed by `phone-page.md` (2026-12-12).** The page is the app's own copy online too, kept as Rouen's version, and a
@@ -954,7 +958,10 @@ Mandarin's.
   the app's own version.
 - With Rouen in reach the page is Rouen's own, through the page's address (§4.16), as now.
 - With no way to Rouen (§4.15), the page's address serves the copy instead, and the app answers the page's `/api`
-  itself (below). When Rouen is back, the page is loaded from Rouen again, on the same screen.
+  itself (below). When Rouen is back, the page is loaded from Rouen again, on the same screen. From 2.0.10-t44 the
+  phone's copy of Rouen's page (`phone-page.md` §3.1) is neither loaded to go offline nor to come back: it follows in
+  place (`phone-page.md` §3.2, S2); the copy here is still what a page loaded offline is, and is replaced when Rouen is
+  back.
 - The page knows it is offline from `RouenPhone.settings().network` (`"offline"`). It then says so once ("Offline —
   playing what's on this phone"), and hides what needs Rouen: Roon's zones, the Shelf's lists from Roon, search of
   services, Settings other than the phone's own.
@@ -1682,3 +1689,30 @@ one press; and a static test that every id, class and attribute the steps name i
      and how much, is to be found out when the browser player is built.
    - The browser's format is to be settled then, by what each browser plays. iOS Safari plays FLAC, but Ogg Opus only
      in recent versions.
+
+### 4.26 No bounce or stretch at a screen's edge (owner, 2026-12-14)
+
+The owner: "Stop the app bounce/stretch effect when reaching top or bottom of screens with Android app and webpages if
+possible". Two things drew it, and each is turned off where it is drawn:
+
+- **The page's scrollers.** The page itself already said `overscroll-behavior: none` (`html`, `body`, `main`), but the
+  sheets, lists and panels said `contain`. That stops the scroll passing on to the page behind, but keeps each one's
+  own rubber band (iOS) and stretch (Android). `public/no-overscroll.css`, loaded last by every page (`index.html`,
+  `shelf.html`, `display.html`), names each of those panels, with its own selector and media query, and sets
+  `none !important` on it. `!important` because two of their stylesheets (`signal-path.css`, `album-versions.css`) are
+  added by their scripts after it. A new panel that says `contain` is named there too; a static test fails until it is.
+- **Never on every element** (2.0.10-t29). t27 first set `none` on `*`. The owner, 2026-12-15: "Scrolling in the Rouen
+  apps (both) is awful since the bounce/stretch fix". Chrome stops a scroll at any scroll container whose
+  overscroll-behavior on that axis is not `auto`, whether or not it can scroll that way. A Home row scrolls sideways
+  and a cover or card clips with `overflow: hidden`, and both are scroll containers, so a finger that started on one
+  moved nothing: Home scrolled only from the gaps. Whatever no finger scrolls up or down keeps `auto`
+  (`test/dom/scroll-chain.test.js`).
+- **The WebView's own edge effect.** Android draws it outside the page, where CSS cannot reach. Both apps set
+  `overScrollMode = View.OVER_SCROLL_NEVER`: Rouen's in `PageView.configure`, Rouen Lite's where its WebView is made.
+
+A browser honours the CSS: iOS Safari 16 and later, and Chrome. An older browser keeps its own bounce. Pinned by
+`test/static/no-overscroll.test.js` and `test/dom/scroll-chain.test.js`; how a device draws an edge is not testable here.
+
+**Believed when** the owner scrolls past the top and bottom of Home, an album and a sheet in both apps and in a browser,
+and nothing bounces or stretches; and a scroll that starts on a Home row, a cover or a card moves the screen as before
+t27.

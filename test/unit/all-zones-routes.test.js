@@ -8,6 +8,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { mountAllZones } = require("../../lib/routes/all-zones");
+const { createDevicesFirst } = require("../../lib/routes/devices-first");
 
 function rig(o = {}) {
   const asked = [];
@@ -18,7 +19,9 @@ function rig(o = {}) {
   };
   const routes = {};
   mountAllZones({ post: (p, fn) => { routes[p] = fn; } },
-    { core: () => (o.unpaired ? null : { services: { RoonApiTransport: transport } }), outputs: () => ({ o1: { display_name: "Kitchen" } }) });
+    { connected: () => !o.unpaired, outputs: () => ({ o1: { display_name: "Kitchen" } }),
+      // Native mode off: the official API's (devices-first.js, native-remote.md §19.8).
+      transport: createDevicesFirst({ official: () => (o.unpaired ? null : transport), native: () => null, log: () => {} }) });
   const call = (p, body) => {
     const res = { code: 200, body: null, status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; } };
     routes[p]({ body }, res);

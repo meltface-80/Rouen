@@ -1,0 +1,24 @@
+/*
+ * no-overscroll.css — no bounce and no stretch at the top or bottom of any screen (the owner, 2026-12-14;
+ * dev/design/android-app.md §4.26). Loaded last by every page (index.html, shelf.html, display.html).
+ *
+ * The page's own scrollers (html, body, main) already say `none` in their stylesheets. The panels below are the ones
+ * that scroll up and down on their own and said `contain`: it stopped the scroll passing on to the page behind, but
+ * kept their own rubber band on iOS and their own stretch on Android. Each is named here with its own selector (and
+ * its stylesheet's media query). `!important` because two of those stylesheets (signal-path.css, album-versions.css)
+ * are added to the page by their scripts after this one, and would otherwise win with their own `contain`.
+ *
+ * Only those, never every element (2.0.10-t29): Chrome stops a scroll at any box whose overscroll-behavior on that axis
+ * is not `auto`, whether or not it can scroll that way. On every element (t27's rule) a finger that started on a Home
+ * row, which scrolls sideways, or on a cover or card that clips moved nothing. A new panel that says `contain` is
+ * named here too (test/static/no-overscroll.test.js).
+ * The Android apps also turn off the WebView's own edge effect (overScrollMode NEVER), which CSS cannot reach.
+ */
+.vs-card, .sp-card, .random-pick-box, .tm-genres-list, .q-list, .ov-body, html.shelf-rows .rows { overscroll-behavior: none !important; }
+@media (orientation: landscape) and (min-width: 1000px) and (min-height: 600px) {
+  .modal:not(.np-mode) #album-bio-section, .modal:not(.np-mode) .track-list-wrap,
+  .ov-review, .ov-reading, .ov-tracks { overscroll-behavior: none !important; }
+}
+@media (max-height: 520px) {
+  .pick { overscroll-behavior: none !important; }
+}

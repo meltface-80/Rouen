@@ -48,18 +48,23 @@ const DRIVER = `
   await window.__sleep(500);
   var pane = document.querySelector('.settings-pane[data-pane="roon"]');
   var line = document.getElementById("roon-direct-status");
-  var info = pane.querySelector(".settings-info-btn");
+  var always = line.parentElement;
+  var info = always.querySelector(".settings-info-btn");
   var notice = pane.querySelector(".roon-direct-notice");
   // Everything the page shows but its notice (v1.9.23: Roon is named once, there).
   var rest = pane.cloneNode(true); var rn = rest.querySelector(".roon-direct-notice"); if (rn) rn.remove();
-  var infoBtn = rest.querySelector(".settings-info-btn");
-  T("names", { rest: rest.textContent + " " + (infoBtn ? infoBtn.getAttribute("data-info") + infoBtn.getAttribute("aria-label") : ""),
+  var infos = Array.prototype.map.call(rest.querySelectorAll(".settings-info-btn"), function (b) { return b.getAttribute("data-info") + b.getAttribute("aria-label"); });
+  T("names", { rest: rest.textContent + " " + infos.join(" "), infos: infos.length,
                notice: notice ? (notice.textContent.match(/Roon/g) || []).length : -1 });
   T("notice", { text: notice ? notice.textContent.replace(/\\s+/g, " ").trim() : "",
                 links: notice ? Array.prototype.map.call(notice.querySelectorAll("a"), function (a) { return a.href; }) : [],
-                before_status: !!notice && !!(notice.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING) });
+                after_status: !!notice && !!(line.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING) });
+  // The page's blocks, top to bottom (the owner, 2026-12-15; roon-native.md §11.1).
+  T("order", Array.prototype.map.call(pane.querySelectorAll(".settings-block"), function (b) {
+    return b === notice ? "notice" : b === always ? "always on" : b.id || "?";
+  }));
   T("opened", { shown: !pane.classList.contains("hidden"), switches: pane.querySelectorAll('input[type="checkbox"]').length,
-                line: line.textContent, info: info && info.getAttribute("aria-label"), label: pane.querySelector(".settings-label").textContent,
+                line: line.textContent, info: info && info.getAttribute("aria-label"), label: always.querySelector(".settings-label").textContent,
                 which: (document.querySelector("#roon-direct-status a") || {}).href || null, posts: window.__posts });
 `;
 
@@ -81,9 +86,15 @@ test("Settings → Native mode: no switch; not in use, says why and when it trie
   await t.test("Roon is named in the notice only, and once", () => {
     assert.doesNotMatch(r.names.rest, /Roon/, "THE one: the page names Roon outside its notice");
     assert.equal(r.names.notice, 1);
+    assert.equal(r.names.infos, 2, "the ⓘ of the status board and of native mode, each read for its name");
   });
 
-  await t.test("Read this first: above the status, with its links (v1.9.20), and what happens when it fails (§11)", () => {
+  // The owner, 2026-12-15 (2.0.10-t36): the status board first, then native mode, always on, then the notice, last.
+  await t.test("THE one for 2.0.10-t36: the status board at the top, native mode always on under it, Read this first last", () => {
+    assert.deepEqual(r.order, ["roon-board-block", "always on", "notice"]);
+  });
+
+  await t.test("Read this first: below the status, with its links (v1.9.20), and what happens when it fails (§11)", () => {
     assert.match(r.notice.text, /^Read this first\. Native mode is an unofficial development\. Rouen is not affiliated with Roon Labs, and native mode is not made, endorsed or supported by them — this is the only place Rouen names them\./);
     assert.match(r.notice.text, /“not hardened for 3rd party use”/);
     assert.match(r.notice.text, /turn native mode off with ROUEN_NATIVE=off on Rouen's container \(Rouen Lite: "native": "off" in its settings file\) and restart your server\./);
@@ -95,7 +106,7 @@ test("Settings → Native mode: no switch; not in use, says why and when it trie
       "https://github.com/meltface-80/Rouen/blob/main/LICENSE",
       "https://github.com/meltface-80/Rouen/issues",
     ]);
-    assert.equal(r.notice.before_status, true);
+    assert.equal(r.notice.after_status, true);
   });
 
   await t.test("THE one (2.0.6-t21): no switch; not in use, why, and when it tries again", () => {
@@ -133,7 +144,7 @@ test("Settings → Native mode: off by the container's ROUEN_NATIVE=off, said so
 const NATIVE = Object.assign({}, ON, { report: null,
   link: { running: true, up: true, session: 3, since: DAY, objects: 486, reconnects: 2, lastDown: { at: DAY, why: "the nightly reconnect" },
     keepalive: { sent: 6, answered: 5, missed: 1 } },
-  library: { albums: 12968, paired: 12965, unpaired: 3, bySource: { local: 19, qobuz: 12944, tidal: 5, none: 0 } } });
+  library: { albums: 12968, paired: 12963, unpaired: 3, hidden: 2, bySource: { local: 19, qobuz: 12944, tidal: 5, none: 0 } } });
 const KA_SILENT = Object.assign({}, NATIVE, { link: Object.assign({}, NATIVE.link, { keepalive: { sent: 9, answered: 5, missed: 4 } }) });
 // v1.9.27: hearts — album hearts fallen back, tracks working.
 const HEARTS = Object.assign({}, NATIVE, { hearts: { album: { on: false, why: "Your server refused an album heart (\"Refused\")." },
@@ -150,6 +161,9 @@ test("Settings → Roon: Native status — the connection, Roon's list, and a fa
     assert.match(r.opened.line, /\nLast reconnect .+: the nightly reconnect\.\n/);
     assert.match(r.opened.line, /\nYour library is your server's own list: 12,968 albums — Local 19 · Qobuz 12,944 · TIDAL 5\.\n/);
     assert.match(r.opened.line, /\n3 of them the official API lists under another name: those open through your server's search\.\n/);
+    assert.match(r.opened.line, /\n2 of them hidden on your server \(duplicates, or hidden by hand\), shown as its "Show hidden" shows them\.\n/, "2.0.10-t6, §19.6");
+    assert.doesNotMatch(render("roon-settings-native-nohidden", Object.assign({}, NATIVE, { library: Object.assign({}, NATIVE.library, { hidden: 0 }) })).opened.line,
+      /hidden on your server/, "none hidden: nothing said");
     assert.doesNotMatch(r.opened.line, /Matched/, "the old match shown beside Roon's own list");
     assert.doesNotMatch(r.opened.line, /Roon/, "the status names Roon (v1.9.23: only the notice does)");
   });
@@ -235,6 +249,9 @@ const BOARD_DRIVER = `
   await window.__sleep(700);
   var block = document.getElementById("roon-board-block");
   T("shown", !block.classList.contains("hidden"));
+  // Where each block is drawn, from one source (getBoundingClientRect): the board, native mode, the notice.
+  T("tops", [block, document.getElementById("roon-direct-status").parentElement, document.querySelector(".roon-direct-notice")]
+    .map(function (b) { return Math.round(b.getBoundingClientRect().top); }));
   T("rows", Array.prototype.map.call(document.querySelectorAll("#roon-board li"), function (li) {
     var dot = li.firstElementChild;
     return { id: li.dataset.row, light: li.dataset.light, colour: getComputedStyle(dot).backgroundColor, said: dot.getAttribute("aria-label"),
@@ -249,6 +266,7 @@ test("THE one for v1.9.63: Settings → Native mode — the status board, each r
   const r = harness.renderPage({ name: "roon-settings-board", windowSize: "390x844", budgetMs: 15000, driver: BOARD_DRIVER, stub: BOARD_STUB(NATIVE) });
   harness.assertNoPageError(assert, r);
   assert.equal(r.shown, true, "no board with native mode on");
+  assert.ok(r.tops[0] < r.tops[1] && r.tops[1] < r.tops[2], `the board, native mode and the notice drawn at ${r.tops}: not in that order (2.0.10-t36)`);
   assert.deepEqual(r.rows.map((x) => [x.id, x.light]), ROWS.map((x) => [x.id, x.light]));
   const colours = { green: "rgb(46, 204, 113)", red: "rgb(229, 72, 77)", grey: "rgb(138, 138, 138)" };
   for (const x of r.rows) {

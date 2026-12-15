@@ -10,7 +10,7 @@ const ZONES = { z1: { zone_id: "z1", display_name: "TV Speaker", state: "playing
 function world({ core = {}, random = [{ offset: 7, title: "Rumours", subtitle: "Fleetwood Mac" }], unheard = { offset: 9, title: "Tusk", subtitle: "Fleetwood Mac" }, fail = null } = {}) {
   const routes = {}, opened = [];
   mountShortcuts({ get: (p, h) => { routes[p] = h; } }, {
-    core: () => core, zones: () => ZONES,
+    connected: () => core, zones: () => ZONES,
     pickRandomAlbums: async () => ({ albums: random }),
     pickUnheardAlbum: async () => unheard,
     openAlbumByOffset: async (...a) => { if (fail) throw new Error(fail); opened.push(a); },

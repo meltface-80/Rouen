@@ -329,3 +329,16 @@ test("the review: chosen, paired, but the server's address unknown — suspended
   assert.equal(w.saved.on, true);
   assert.match(w.saved.suspended.why, /address/);
 });
+
+test("a playlist's play (§19.10, 2.0.10-t11) waits for no library read, but for the check after an update", async () => {
+  const w = rig({ saved: { on: true, rouenVersion: "1.9.20", coreVersion: "2.0", coreId: "core-1" } });
+  w.s.paired();
+  assert.match(w.s.status().checking, /^Rouen updated/);
+  assert.deepEqual(await w.s.play.playlist(0, "Sunday", "16aa", "queue"), { notSent: "Native mode is checking your server after an update." });
+  const fine = rig({ saved: { on: true, rouenVersion: "1.9.21", coreVersion: "2.0", coreId: "core-1" } });
+  const r = await fine.s.play.playlist(0, "Sunday", "16aa", "queue");
+  assert.ok("notSent" in r && /isn't connected/.test(r.notSent), "no check pending and no library read: on to the connection (" + JSON.stringify(r) + ")");
+  const off = rig({ saved: { on: true, rouenVersion: "1.9.21", coreVersion: "2.0", coreId: "core-1" } });
+  off.s.turnOff();
+  assert.deepEqual(await off.s.play.playlist(0, "Sunday", "16aa", "queue"), { notSent: "Native mode is off." });
+});

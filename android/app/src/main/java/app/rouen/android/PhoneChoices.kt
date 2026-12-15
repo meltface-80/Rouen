@@ -15,8 +15,9 @@ object PhoneChoices {
     const val DOWNLOAD_LOCATION = "downloadLocation"
     const val DOWNLOAD_WIFI_ONLY = "downloadWifiOnly"
     const val DOWNLOAD_LIMIT_GB = "downloadLimitGb"
+    const val COVER_CACHE_MB = "coverCacheMb"
 
-    val KEYS = listOf(HOME_QUALITY, AWAY_QUALITY, DOWNLOAD_QUALITY, DOWNLOAD_LOCATION, DOWNLOAD_WIFI_ONLY, DOWNLOAD_LIMIT_GB)
+    val KEYS = listOf(HOME_QUALITY, AWAY_QUALITY, DOWNLOAD_QUALITY, DOWNLOAD_LOCATION, DOWNLOAD_WIFI_ONLY, DOWNLOAD_LIMIT_GB, COVER_CACHE_MB)
 
     /** Streaming: Opus 256 kbps at 48 kHz (the default, the owner's), or lossless (FLAC at the source's rate). */
     val STREAM = listOf("opus", "lossless")
@@ -24,6 +25,8 @@ object PhoneChoices {
     val DOWNLOAD = listOf("original", "opus")
     /** The download size limit in GB; 0 is none. */
     val LIMITS_GB = listOf(0, 8, 16, 32, 64, 128, 256)
+    /** The room for images from Rouen kept on the phone ([PageImages], phone-page.md §3.3), in MB; 500 unless chosen. */
+    val COVERS_MB = listOf(250, 500, 1000, 2000)
 
     /** Every setting as it is when never set. */
     val DEFAULTS: Map<String, Any> = mapOf(
@@ -32,7 +35,8 @@ object PhoneChoices {
         DOWNLOAD_QUALITY to "original",
         DOWNLOAD_LOCATION to "phone",
         DOWNLOAD_WIFI_ONLY to true,
-        DOWNLOAD_LIMIT_GB to 0
+        DOWNLOAD_LIMIT_GB to 0,
+        COVER_CACHE_MB to 500
     )
 
     /**
@@ -46,6 +50,7 @@ object PhoneChoices {
         DOWNLOAD_LOCATION -> value.takeIf { it in places }
         DOWNLOAD_WIFI_ONLY -> when (value) { "true" -> true; "false" -> false; else -> null }
         DOWNLOAD_LIMIT_GB -> value.trim().toIntOrNull()?.takeIf { it in LIMITS_GB }
+        COVER_CACHE_MB -> value.trim().toIntOrNull()?.takeIf { it in COVERS_MB }
         else -> null
     }
 

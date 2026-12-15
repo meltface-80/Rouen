@@ -9,30 +9,28 @@
 // waiting. Now every album is Roon's Add Next, sent last first (each one lands
 // in front of the one before), one at a time.
 //
-// The handler is the SHIPPING source, sliced out of index.js and compiled with
-// stand-ins for the Core, so this exercises the real route.
+// The handler is the SHIPPING route, mounted from lib/routes/play.js (moved out
+// of index.js in 2.0.10-t4) with stand-ins for the Core, so this exercises it.
 // ---------------------------------------------------------------------------
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { indexSource } = require("../lib/extract");
+const { mountPlay } = require("../../lib/routes/play");
 const { sendOrderFor } = require("../../lib/queue-history");
 
+/** The shipping /api/play-multi handler (lib/routes/play.js), given its stand-ins. */
 function loadHandler() {
-  const src = indexSource();
-  const at = src.indexOf('app.post("/api/play-multi", ');
-  assert.ok(at > 0, "the play-multi route moved");
-  const start = src.indexOf("async (req, res) =>", at);
-  const end = src.indexOf("\n});", start);
-  const body = src.slice(start, end + 2);
-  // eslint-disable-next-line no-new-func
-  return new Function("core", "parseFilter", "openAlbumByOffset", "sendOrderFor", "playMultiZones",
-                      "return (" + body + ");");
+  return (core, parseFilter, playAlbumByOffset, sendOrderForFn) => {
+    let handler = null;
+    mountPlay({ post: (p, h) => { if (p === "/api/play-multi") handler = h; } },
+      { connected: () => core, parseFilter, playAlbumByOffset, invokeTrackAction: async () => ({}), sendOrderFor: sendOrderForFn });
+    assert.ok(handler, "the play-multi route moved");
+    return handler;
+  };
 }
 
 function run(kind, items, opts = {}) {
   const sent = [];
-  const zones = new Set();
   const handler = loadHandler()(
     {},                                   // core: paired
     () => null,                           // parseFilter
@@ -43,15 +41,21 @@ function run(kind, items, opts = {}) {
       sent.push({ offset, zone, kind: k });
     },
     sendOrderFor,
-    zones,
   );
   let status = 200, body = null;
   const res = {
     status(c) { status = c; return this; },
     json(b) { body = b; return this; },
   };
+  // Whether the zone is free again: one more run on it isn't refused as one still going.
+  const free = async () => {
+    let again = 200;
+    await handler({ body: { items: [], offsets: [1], zone_or_output_id: "z1", kind: "queue" } },
+                  { status(c) { again = c; return this; }, json() { return this; } });
+    return again !== 409;
+  };
   return handler({ body: { items, zone_or_output_id: "z1", kind } }, res)
-    .then(() => ({ status, body, sent, zones }));
+    .then(() => ({ status, body, sent, free }));
 }
 
 const A = { offset: 10, title: "A", subtitle: "x" };
@@ -66,7 +70,7 @@ test("Play next sends every album as Add Next, last picked first", async () => {
   assert.deepEqual(r.sent.map((s) => s.offset), [30, 20, 10],
     "Add Next stacks, so the picks must go out last first to arrive in the order chosen");
   assert.equal(r.body.queued, 3);
-  assert.equal(r.zones.size, 0, "the per-zone guard was not released");
+  assert.ok(await r.free(), "the per-zone guard was not released");
 });
 
 test("Play now and Queue are unchanged: the first with the kind, the rest queued in order", async () => {
@@ -92,14 +96,46 @@ test("every album refused is an error; a stale offset keeps the 409 contract", a
   assert.equal(r.status, 500);
   const s = await run("play_next", [A], { fail: [10], stale: true });
   assert.equal(s.status, 409);
-  assert.equal(s.zones.size, 0, "a failed run left the zone locked");
+  assert.ok(await s.free(), "a failed run left the zone locked");
 });
 
 test("a second run on the same zone is refused while one is going", async () => {
-  const zones = new Set(["z1"]);
-  const handler = loadHandler()({}, () => null, async () => {}, sendOrderFor, zones);
+  let release = () => {};
+  const held = new Promise((r) => { release = r; });
+  const handler = loadHandler()({}, () => null, () => held, sendOrderFor);
+  const first = handler({ body: { items: [A], zone_or_output_id: "z1", kind: "play_next" } },
+                        { status() { return this; }, json() { return this; } });
   let status = 200;
   await handler({ body: { items: [A], zone_or_output_id: "z1", kind: "play_next" } },
                 { status(c) { status = c; return this; }, json() { return this; } });
   assert.equal(status, 409);
+  release();
+  await first;
+});
+
+test("2.0.10-t4: while the server's own play is in force, Queue sends one album at a time, landing in the order chosen", async () => {
+  const landed = [];
+  let inFlight = 0, most = 0;
+  /** B goes the official way (several browse round-trips): slow. The rest are the server's one quick call. */
+  const open = async (offset) => {
+    inFlight++; most = Math.max(most, inFlight);
+    await new Promise((r) => { setTimeout(r, offset === 20 ? 30 : 1); });
+    landed.push(offset); inFlight--;
+  };
+  const run = async (oneByOne) => {
+    landed.length = 0; most = 0;
+    let handler = null;
+    mountPlay({ post: (p, h) => { if (p === "/api/play-multi") handler = h; } },
+      { connected: () => ({}), parseFilter: () => null, playAlbumByOffset: open, invokeTrackAction: async () => ({}), sendOrderFor, oneByOne: () => oneByOne });
+    let body = null;
+    await handler({ body: { items: [A, B, C, { offset: 40, title: "D" }], zone_or_output_id: "z1", kind: "queue" } },
+                  { status() { return this; }, json(b) { body = b; return this; } });
+    return body;
+  };
+  const body = await run(true);
+  assert.deepEqual(landed, [10, 20, 30, 40], "an album that went the official way landed behind the ones after it");
+  assert.equal(most, 1);
+  assert.equal(body.queued, 4);
+  await run(false);
+  assert.equal(most, 3, "the official API's library alone: the rest four at once, as before");
 });

@@ -23,7 +23,11 @@ import java.lang.ref.WeakReference
  *                                 "downloadLocation", "downloadWifiOnly", "downloadLimitGb",
  *                                 "places": [{"id", "label", "free"}],
  *                                 "folder": {"name", "access"}} (the download folder picked, v1.9.72-t34:
- *                                 access none, unmapped, needed, away or granted; [DownloadFolder.access])
+ *                                 access none, unmapped, needed, away or granted; [DownloadFolder.access]),
+ *                                 "coverCacheMb", "coverCacheHeld" (bytes: [PageImages], 2.0.10-t43)
+ *   RouenPhone.coverCacheClear() the cover cache emptied: the new settings()
+ *   RouenPhone.pageOffline()     Rouen can't be reached, and the page answers from the phone (offline.js, asked at each
+ *                                request; phone-page.md §3.2, S2): true or false
  *   RouenPhone.folderPick()      Android's folder picker for the download folder ([FolderPicks]); then, when
  *                                needed, Android's All files access. folderAllow() asks for that access again;
  *                                folderForget() forgets the folder (its albums stay on the phone). The page hears
@@ -107,7 +111,18 @@ class RouenPhone(context: Context) {
         val parsed = PhoneChoices.parse(k, v, places().map { it.first })
             ?: return JSONObject().put("error", PhoneChoices.refusal(k, v)).toString()
         Prefs.setChoice(c, k, parsed)
+        if (k == PhoneChoices.COVER_CACHE_MB) PageImages.trim()   // a smaller room: within it at once
         lastSent = signature()
+        return now()
+    }
+
+    @JavascriptInterface
+    fun pageOffline(): Boolean = allowed() && PageRelay.offline
+
+    @JavascriptInterface
+    fun coverCacheClear(): String {
+        if (!allowed()) return refused()
+        PageImages.clear()
         return now()
     }
 
@@ -437,7 +452,7 @@ class RouenPhone(context: Context) {
     /** What the page shows, but free space. */
     private fun signature(): String =
         PhoneChoices.KEYS.joinToString(",") { "$it=${Prefs.choice(c, it)}" } +
-            ",network=" + PhoneChoices.network(Away.active(c)?.kind, Away.hasNetwork(c), Away.active(c)?.onLan) +
+            ",network=" + PhoneChoices.network(Away.active(c)?.kind, Away.hasNetwork(c), Away.active(c)?.onLan) + ",offline=" + PageRelay.offline +
             ",places=" + places().joinToString("|") { it.first } +
             ",folder=" + PhoneFolders.downloadName(c) + ":" + PhoneFolders.downloadAccess(c)
 
@@ -450,6 +465,7 @@ class RouenPhone(context: Context) {
         for ((id, label, free) in places()) list.put(JSONObject().put("id", id).put("label", label).put("free", free))
         o.put("places", list)
         o.put("folder", JSONObject().put("name", PhoneFolders.downloadName(c) ?: JSONObject.NULL).put("access", PhoneFolders.downloadAccess(c)))
+        o.put("coverCacheHeld", PageImages.held())
         return o.toString()
     }
 

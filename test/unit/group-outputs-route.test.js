@@ -4,13 +4,16 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { mountGroupOutputs } = require("../../lib/routes/group-outputs");
+const { createDevicesFirst } = require("../../lib/routes/devices-first");
 
 function world({ core = true, fail = null } = {}) {
   const routes = {}, asked = [];
   const fakeCore = { services: { RoonApiTransport: { group_outputs: (ids, cb) => { asked.push(ids); cb(fail); } } } };
   mountGroupOutputs({ post: (p, h) => { routes[p] = h; } }, {
-    core: () => (core ? fakeCore : null),
+    connected: () => !!core,
     outputs: () => ({ o1: { display_name: "Lounge" }, o2: { display_name: "Kitchen" } }),
+    // Native mode off: the official API's (devices-first.js, native-remote.md §19.8).
+    transport: createDevicesFirst({ official: () => (core ? fakeCore.services.RoonApiTransport : null), native: () => null, log: () => {} }),
   });
   const call = (body) => new Promise((resolve) => {
     const res = { code: 200, status(c) { this.code = c; return this; }, json(b) { resolve({ code: this.code, body: b }); } };

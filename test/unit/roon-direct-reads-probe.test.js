@@ -97,7 +97,9 @@ function rig(o = {}) {
         const a = answers[sig] ? answers[sig](args) : null;
         return a === null ? { success: false, status: "InvalidArguments" } : { success: true, status: "Success", payload: a };
       } } };
-  const known = new Map([["among the living||anthrax", { oid: "50", title: "Among the Living", artist: "Anthrax" }]]);
+  // hiddenCopy: a hidden copy listed first (native-remote.md §19.6), never the one read.
+  const known = new Map([...(o.hiddenCopy ? [["hidden", { oid: "59", title: "Among the Living", artist: "Anthrax", hidden: true }]] : []),
+    ["among the living||anthrax", { oid: "50", title: "Among the Living", artist: "Anthrax" }]]);
   if (o.forgetLite) graph.forget(50n);
   let current = s;
   s.keepalive = () => ({ sent: 3, answered: 3, missed: 0 });
@@ -136,6 +138,14 @@ test("THE one: every read of §16.4 once, in order, each answer read whole — a
   assert.equal(out.image.members.Url, "broker:///image/abc.jpg");
   assert.deepEqual(out.asked, { title: "Among the Living", artist: "Anthrax" });
   assert.match(out.versions.skipped, /without AlternateAlbumVersions/, "t13: the versions read from the Album answered");
+});
+
+test("a hidden copy listed first: the visible album is read, by artist, by title, and with neither (§19.6, the review)", async () => {
+  for (const ask of [{ title: "Among the Living", artist: "Anthrax" }, { title: "Among the Living" }, {}]) {
+    const { probe } = rig({ hiddenCopy: true });
+    const out = await probe.run(ask);
+    assert.deepEqual(out.album.sent, { to: "3", with: "the album, object 50" }, JSON.stringify(ask));
+  }
 });
 
 test("a call unanswered: nothing more is sent — not even a struct's type — each later read said skipped", async () => {

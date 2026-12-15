@@ -6,6 +6,47 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.10] — 2026-12-15
+
+Rouen talks to your Roon server itself, with or without the extension enabled, and the apps keep what they have
+shown. Everything since v2.0.9.
+
+### New
+
+- **Rouen works without being enabled in Roon's Extensions.** It finds your Roon server itself, as Roon's own apps do,
+  and opens as soon as it reaches it: zones, Now playing, the queue, the Library, Home, plays, playlists, search,
+  grouping and devices all answer from your server, and the Library shows your albums within seconds while the rest
+  is read. Rescan and Reindex still need the extension; when it is enabled, it is still the fallback.
+- **The apps show what they have shown before at once:** an album's track list (the last 300 albums opened) and the
+  Library wall's first page are drawn the moment they open, on every client, while Roon is asked again.
+- **Rouen for Android keeps covers on the phone.** Settings → Downloads & Offline → Cover cache chooses the room
+  (250 MB to 2 GB), shows what it holds and clears it.
+- **Rouen for Android carries on when Rouen can't be reached:** the screen on show stays, says so and answers from the
+  phone, then goes back to Rouen when it can be reached again, without reloading.
+- **The Shelf's Formats tab has Format · Quality · Channels**, counted as Roon's own Focus counts them.
+
+### Changed
+
+- **More comes from your Roon server itself** (native mode), as Roon's own apps ask for it: an album's page and its
+  plays, the queue, grouping, transfer and standby, genres and tags, Roon playlists' pages and plays, TIDAL's and
+  Qobuz's menus, lists, albums, artists, playlists and plays, Roon's search on the streaming screen, Start Radio and
+  Play Artist. What the server can't answer goes the extension's way, as before.
+- **A play goes as your Roon profile:** a Rouen profile paired with a Roon profile plays as it, so Roon keeps the play
+  in that profile's history (#650).
+- **Hidden albums are shown, as Roon's "Show hidden" shows them:** each duplicate is its own tile and page, and
+  Settings → Roon says how many are hidden.
+- **No bounce or stretch at the top or bottom of any screen**, in the apps and the web pages.
+- **The mini player is docked in Rouen Lite and on a tablet's browser**, as in Rouen for Android.
+- **Settings:** Audio Time Machine is on the first page; Native mode opens with its status board.
+
+### Fixed
+
+- **Native mode turned itself off while albums were imported into Roon**, until 04:00. A library that changes during
+  a read is now read again until it holds still.
+- **A skip, a play or a search could fail with "Your server was busy (a library read)"** while Rouen read your
+  library. The read now gives way between pages.
+- **The Shelf's and the Library's format counts differed from Roon's Focus.** They are now Roon's own counts.
+
 ## [2.0.9] — 2026-12-12
 
 The Audio Time Machine, a queue that follows your phone, labels from Roon first, and a Shelf you can turn off or

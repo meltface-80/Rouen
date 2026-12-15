@@ -74,7 +74,7 @@ function world() {
      "canonText",
      "libraryView", "artistSortName", "libraryPrefix", "libraryPrefixMax", "albumMatchesPrefix",
      "albumYearOf", "albumDateOf", "albumAddedOf", "seededRank", "libFacetDefs", "facetMatch", "albumReleaseOf",
-     "albumGenresOf", "albumFileFactsOf", "albumFileFacts",
+     "albumGenresOf", "albumGenresBest", "albumFileFactsOf", "albumFileFacts",
      "libAddedWindows", "normalize"],
     {
       albumKey: K.albumKey,

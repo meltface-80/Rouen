@@ -105,7 +105,7 @@ test("read: kept until the playlist's track count changes or an hour passes; a p
 function routes(over) {
   const r = {};
   mountRoonPlaylist({ get: (p, fn) => { r["GET " + p] = fn; }, post: (p, fn) => { r["POST " + p] = fn; } }, Object.assign({
-    core: () => ({}), withBrowseSession: (fn) => fn("sk"),
+    core: () => ({}), connected: () => true, withBrowseSession: (fn) => fn("sk"),
     loadPlaylistSession: async () => ({ item: {}, playMenu: null, total: 2,
       items: [{ title: "1. Rosanna", subtitle: "David Paich" }, { title: "Africa", subtitle: "David Paich, Jeff Porcaro" }] }),
     isTrackItem: () => true, stripTrackNumber: (s) => s.replace(/^\d+\.\s*/, ""), trackNumberOf: () => null, PLAYLIST_ITEMS: 1000,

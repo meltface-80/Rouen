@@ -84,7 +84,7 @@ test("the moved routes: what they take and refuse as before, each answer saying 
   const app = { post: (p, h) => { routes[p] = h; } };
   const state = { core: {}, zones: { z1: { outputs: [{ output_id: "o1" }, { output_id: "o2" }] } }, outputs: { o3: { output_id: "o3" } } };
   const w = rig({ native: { seen: true } });
-  mountTransport(app, { core: () => state.core, zones: () => state.zones, outputs: () => state.outputs, transport: w.nf });
+  mountTransport(app, { connected: () => state.core, zones: () => state.zones, outputs: () => state.outputs, transport: w.nf });
   const call = (p, body) => new Promise((resolve) => {
     const res = { code: 200, status(c) { this.code = c; return this; }, json(b) { resolve({ code: this.code, body: b }); return this; } };
     routes[p]({ body }, res);
@@ -109,7 +109,7 @@ test("a zone's volume, one output through the server and one not: the answer say
   let n = 0;
   const nf = createNativeFirst({ official: () => ({ change_volume: (id, how, v, cb) => cb(null) }), log: () => {},
     native: () => ({ volume: async () => (n++ === 0 ? { seen: true } : { notSent: "Rouen couldn't tell which of your server's outputs is \"B\"." }) }) });
-  mountTransport({ post: (p, h) => { routes[p] = h; } }, { core: () => ({}), zones: () => ({ z1: { outputs: [{ output_id: "o1" }, { output_id: "o2" }] } }),
+  mountTransport({ post: (p, h) => { routes[p] = h; } }, { connected: () => ({}), zones: () => ({ z1: { outputs: [{ output_id: "o1" }, { output_id: "o2" }] } }),
     outputs: () => ({}), transport: nf });
   const body = await new Promise((resolve) => {
     routes["/api/volume"]({ body: { zone_or_output_id: "z1", relative: 2 } }, { status() { return this; }, json: resolve });

@@ -279,11 +279,12 @@ test("no database: the readers answer as nothing played (index.js's first play, 
 test("every screen's read in index.js asks for the device's profile", () => {
   const src = require("../lib/extract").indexSource();
   const body = (start) => { const i = src.indexOf(start); assert.ok(i > -1, start); return src.slice(i, src.indexOf("\n});", i)); };
-  for (const [route, read] of [
-    ['app.get("/api/home/unplayed"', "playedAlbumKeysSince(cutoff, profiles.viewer())"],
-    ['app.get("/api/home/history"', "listening.recentAlbums(cutoff, count, profiles.viewer())"],
-    ['app.get("/api/library/facets"', "listening.anyPlayed(profiles.viewer())"],
-  ]) assert.ok(body(route).includes(read), route + " reads everyone's plays");
+  // /api/home/unplayed moved to lib/routes/home-unplayed.js (2.0.10-t26); its read is index.js's to hand it.
+  assert.ok(src.includes("heardSince: (cutoff) => playedAlbumKeysSince(cutoff, profiles.viewer()),"), "Not played reads everyone's plays");
+  // /api/home/history moved to lib/routes/home-history.js (2.0.10-t25); its read is index.js's to hand it.
+  assert.ok(src.includes("recent: (cutoff, count) => listening.recentAlbums(cutoff, count, profiles.viewer()),"), "Recently played reads everyone's plays");
+  // /api/library/facets moved to lib/routes/library-facets.js (2.0.10-t3); its hasPlays is index.js's to hand it.
+  assert.ok(body("mountLibraryFacets(app, {").includes("hasPlays: () => !!(labelsDb && listening.anyPlayed(profiles.viewer()))"), "the Focus counts read everyone's plays");
   for (const read of ["function firstPlayTs() { return listening.firstPlay(profiles.viewer()); }",
     "return listening.albumStats(profiles.viewer());",
     "listening.albumPlayedSince(listenKey(al), since, profiles.viewer())",

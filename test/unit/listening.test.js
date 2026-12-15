@@ -238,12 +238,12 @@ const OLD_PLAYS = `CREATE TABLE plays (id INTEGER PRIMARY KEY AUTOINCREMENT, ts 
   artist TEXT, album TEXT, image_key TEXT, duration INTEGER, completed INTEGER DEFAULT 0);`;
 
 /** Listening as index.js puts it together, over a database and LIB, with Roon's album opener faked. */
-function listeningOver(db, lists, opened) {
+function listeningOver(db, lists, opened, albums = LIB) {
   return createListening({
-    db: () => db, albums: () => LIB, version: () => 1,
+    db: () => db, albums: () => albums, version: () => 1,
     albumKey: (t, c) => keyOf({ title: t, subtitle: c }), canonText: canon, canonArtist: canon, splitCredit,
     plainCredit: (c) => c.replace(/\[\[\d+\|([^\]]*)\]\]/g, "$1"), trackKeys,
-    openAlbum: async (al) => { opened.push(al.title + " / " + al.subtitle); if (!lists[al.title]) throw new Error("gone"); return { tracks: lists[al.title].map((title) => ({ title })) }; },
+    openAlbum: async (al) => { opened.push(al.title + " / " + al.subtitle + (al.roon && al.roon.hidden ? " (hidden)" : "")); if (!lists[al.title]) throw new Error("gone"); return { tracks: lists[al.title].map((title) => ({ title })) }; },
     state: new Map(), history: new Map(), historyEntry: () => null, pushHistory: (l) => l, zoneName: (z) => z,
     changed() {}, albumPlayed() {}, log() {}, debug() {}, pauseMs: 0, sleep: async () => {},
   });
@@ -277,6 +277,20 @@ test("the history: old rows by the rule they were recorded under; the lists read
   await L._readHistory();
   assert.equal(L.albumStats().count.get("kind of blue||miles davis"), 1, "read once, never again");
   assert.equal(opened.length, 2);
+});
+
+test("the history reads the visible copy's track list, where a hidden one shares its name (§19.6, the review)", { skip: !Database }, async () => {
+  const db = new Database(":memory:");
+  db.exec(OLD_PLAYS);
+  const ins = db.prepare("INSERT INTO plays (ts, zone, track, artist, album, image_key, duration, completed) VALUES (?,?,?,?,?,?,?,?)");
+  ["So What", "Freddie Freeloader"].forEach((t, i) => ins.run(100 + i, "Study", t, "Miles Davis", "Kind of Blue", "img-kob", 300, 1));
+  const copy = { title: "Kind of Blue", subtitle: "Miles Davis", image_key: "img-kob", offset: 9, roon: { hidden: true } };
+  const opened = [];
+  const L = listeningOver(db, { "Kind of Blue": ["So What", "Freddie Freeloader"] }, opened, [copy].concat(LIB));
+  L.migrate(db);
+  L.fillKeys((p) => matcher().match(p));
+  await L._readHistory();
+  assert.deepEqual(opened, ["Kind of Blue / Miles Davis"], "the hidden copy, listed first, was read for the album");
 });
 
 test("the history waits when Roon can't be read, and reads when it can", { skip: !Database }, async () => {

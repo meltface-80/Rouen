@@ -368,3 +368,62 @@ test("v1.9.70-t5 (the review): the same list read again keeps the objects the re
   await w.s.settled();
   assert.deepEqual([w.s.factsRev(), w.facts], [before[1] + 1, 1], "nothing moved: nothing counted");
 });
+
+test("2.0.10-t22 (native-remote.md §19.21): a version unknown on either side (a server found by SOOD) is no update", async () => {
+  const w = rig();
+  w.core = { host: "10.0.0.2", coreId: "core-1", coreVersion: null };   // found by SOOD before any pairing: no version
+  w.s.turnOn();
+  await w.s.settled();
+  const reads = w.reads;
+  w.core = { host: "10.0.0.2", coreId: "core-1", coreVersion: "2.0 (1600)" };   // the pairing comes, with its version
+  w.s.paired();
+  await w.s.settled();
+  assert.equal(w.reads, reads, "no check: nothing to compare");
+  assert.equal(w.s.status().checking || null, null);
+  w.core = { host: "10.0.0.2", coreId: "core-1", coreVersion: null };
+  w.s.paired();
+  await w.s.settled();
+  assert.equal(w.reads, reads, "the pairing gone, SOOD's again: no check either");
+  const v = rig();
+  v.core = { host: "10.0.0.2", coreId: "core-1", coreVersion: "2.0 (1600)" };   // read through the pairing, with its version
+  v.s.turnOn();
+  await v.s.settled();
+  const read = v.reads;
+  v.core = { host: "10.0.0.2", coreId: "core-1", coreVersion: null };   // the pairing gone: found by SOOD, no version
+  v.s.paired();
+  await v.s.settled();
+  assert.equal(v.reads, read, "an unknown version is no update");
+});
+
+test("2.0.10-t22 (native-remote.md §19.21): read without a version, the pairing's is recorded; a pairing bringing nothing new does not restart a check", async () => {
+  const w = rig();
+  w.core = { host: "10.0.0.2", coreId: "core-1", coreVersion: null };
+  w.s.turnOn();
+  await w.s.settled();
+  w.core = { host: "10.0.0.2", coreId: "core-1", coreVersion: "2.0 (1600)" };
+  w.s.paired();
+  await w.s.settled();
+  const reads = w.reads;
+  w.core = { host: "10.0.0.2", coreId: "core-1", coreVersion: "2.0 (1700)" };   // the server updated since
+  w.s.paired();
+  await w.s.settled();
+  assert.ok(w.reads > reads, "its update seen: checked");
+});
+
+test("2.0.10-t22 (native-remote.md §19.21): after a Rouen update, SOOD's answer then the pairing check once, not twice", async () => {
+  const first = rig();
+  first.s.turnOn();
+  await first.s.settled();
+  const w = rig({ saved: first.saved, cache: first.cache, rouenVersion: "1.9.19" });
+  const ok = w.result;
+  let release = null;
+  w.result = () => new Promise((r) => { release = () => r(ok); });
+  w.s.paired();   // SOOD's answer
+  for (let i = 0; i < 50 && !release; i++) await new Promise((r) => { setImmediate(r); });
+  w.s.paired();   // the pairing, nothing new
+  release();
+  await w.s.settled();
+  assert.equal(w.reads, 1, "the check's read not started again");
+  assert.equal(w.s.status().checking, null);
+  assert.match(w.s.status().checked.after, /Rouen updated/);
+});

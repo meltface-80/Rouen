@@ -50,7 +50,7 @@ window.__installFetch(function (url) {
     return window.__json({ albums: window.__lib, offset: 0, total: window.__lib.length });
   if (url.indexOf("/api/random-albums") > -1)
     return window.__json({ albums: q.get("filter_type") ? ${JSON.stringify(GENRE)} : ${JSON.stringify(LIB)},
-                           total: 4, filtered: !!q.get("filter_type") });
+                           total: 4, filtered: !!q.get("filter_type"), whole: !!window.__whole });
   if (url.indexOf("/api/home/unplayed") > -1)
     return window.__json({ albums: ${JSON.stringify(LIB.slice(0, 2))}, total: 2 });
   if (url.indexOf("/api/home/album-of-the-day") > -1) return window.__json({ album: ${JSON.stringify(tile(99, "Today", "Tess"))} });
@@ -244,6 +244,35 @@ test("a step on a genre wall opens the album inside the genre, as its tile does"
     assert.equal(r.title, "Blue Train");
     assert.deepEqual(r.asks.map(a => [a.offset, a.filter]), [["70", "genre"], ["71", "genre"]],
       "a step bypassed the tile's own opener and asked for the album outside its list");
+  });
+});
+
+// native-remote.md §19.9 (2.0.10-t10): a genre wall drawn from the album index says its offsets are the whole library's
+// (whole), and its tiles open, and step, with no filter: each album the server's own.
+test("a genre wall whose draw says whole opens and steps its albums in the whole library", async (t) => {
+  if (!harness.available) { t.skip("no chromium binary available"); return; }
+  const r = harness.renderPage({
+    name: "album-steps-genre-whole", windowSize: "390x844", stub: STUB,
+    driver: `
+      ${HELPERS}
+      await window.__sleep(900);
+      window.__whole = true;
+      window.__applyFilter({ type: "genre", value: "Jazz" });
+      await window.__sleep(900);
+      var tiles = document.querySelectorAll("#album-grid .album");
+      tiles[0].click();
+      await window.__sleep(500);
+      document.getElementById("modal-next").click();
+      await window.__sleep(700);
+      T("title", title());
+      T("asks", window.__albumAsks);
+    `,
+  });
+  harness.assertNoPageError(assert, r);
+  await t.test("each asked for with no filter", () => {
+    assert.equal(r.title, "Blue Train");
+    assert.deepEqual(r.asks.map(a => [a.offset, a.filter]), [["70", null], ["71", null]],
+      "a whole-library offset was sent with the genre's filter, and would be looked for in Roon's genre list");
   });
 });
 

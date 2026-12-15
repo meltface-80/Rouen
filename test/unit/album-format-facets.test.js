@@ -6,7 +6,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { formatFacetDefs, formatFactsOf, rateName, bitsName, layoutName } = require("../../lib/album-format-facets");
+const { formatFacetDefs, formatFactsOf, setsFor, countOf, layoutOf, rateName, bitsName, layoutName } = require("../../lib/album-format-facets");
 
 /** A library record as lib/roon-direct/library.js leaves it: the server's album hung on it, not enumerable. */
 function rec(title, format) {
@@ -80,4 +80,58 @@ test("channels are Roon's layouts", () => {
   assert.equal(layoutName(0), null);
   assert.equal(facet("chan").labels("6"), "5.1");
   assert.equal(bitsName(16), "16-bit");
+});
+
+// 2.0.10-t3 (shelf-focus.md §4.2, §4.4): Roon's own Focus, read by lib/roon-direct/format-sets.js, gives each album
+// every value its tracks hold, for the facets it was believed for; the rest keep the AlbumFormat's one value.
+/** A library record with its AlbumId. */
+function recId(title, albumId, format) {
+  const r = { title };
+  Object.defineProperty(r, "roon", { value: { albumId, format }, enumerable: false });
+  return r;
+}
+/** format-sets.js's of() and the facets it believed. */
+const focusOf = (byId, facets) => ({ of: (id) => (id in byId ? byId[id] : null), facets });
+
+test("setsFor: the AlbumFormat's one value without Roon's Focus; a DSD album's bit depth 1; nothing known, null", () => {
+  assert.deepEqual(setsFor(recId("A", "1", fmt(1, 96000, 24, 2)), null), { f: [1], r: [96000], b: [24], c: ["2.0"] });
+  assert.deepEqual(setsFor(recId("SACD", "2", fmt(13, 2822400, 8, 6)), null), { f: [13], r: [2822400], b: [1], c: ["5.1"] });
+  assert.deepEqual(setsFor(recId("Hi", "3", fmt(1, 5644800, 24, 5)), null).b, [1], "a DSD rate in another file");
+  assert.equal(setsFor(recId("Stream", "4", fmt(null, null, null, null)), null), null);
+  assert.equal(setsFor({ title: "official" }, null), null, "an official-API record");
+  assert.deepEqual([1, 2, 4, 5, 6, 8].map(layoutOf), ["1.0", "2.0", "4.0", "5.0", "5.1", "8.0"]);
+  assert.deepEqual(["2.0", "5.1", "7.1", "Stereo"].map(countOf), [2, 6, 8, null]);
+});
+
+test("THE one for §4.4: the believed facets as Roon's Focus has them, the rest the one value; an album it didn't see, the one value", () => {
+  const sacd = recId("SACD", "7", fmt(13, 2822400, 1, 2));
+  const focus = focusOf({ 7: { f: [13], r: [2822400, 5644800], c: ["2.0", "5.0", "5.1"] } }, ["f", "r", "c"]);
+  assert.deepEqual(setsFor(sacd, focus), { f: [13], r: [2822400, 5644800], b: [1], c: ["2.0", "5.0", "5.1"] });
+  // Believed but the album under no value of it: none, not the AlbumFormat's (Roon's Focus has it under none).
+  assert.deepEqual(setsFor(recId("S", "8", fmt(15, 44100, 16, 2)), focusOf({ 8: { f: [15] } }, ["f", "r"])), { f: [15], r: [], b: [16], c: ["2.0"] });
+  assert.deepEqual(setsFor(recId("New", "9", fmt(1, 44100, 16, 2)), focus), { f: [1], r: [44100], b: [16], c: ["2.0"] });
+  // The Library Focus counts the album under each: Channels by count, as its values always were.
+  const defs2 = formatFacetDefs(fileFactsOf, () => focus);
+  assert.deepEqual(Object.fromEntries(defs2.map((d) => [d.id, d.values(sacd)])),
+    { format: ["DSF"], rate: ["2822400", "5644800"], bits: ["1"], chan: ["2", "5", "6"] });
+  // An album the server gave nothing of: the file scan's, as before.
+  assert.deepEqual(Object.fromEntries(defs2.map((d) => [d.id, d.values(rec("Scanned"))])), { format: ["FLAC"], rate: ["44100"], bits: ["16"], chan: ["2"] });
+});
+
+test("the review: an album Roon's Focus saw, with no AlbumFormat, keeps the file scan's where a facet wasn't believed", () => {
+  const al = recId("Scanned", "21", null);
+  const none = focusOf({ 21: {} }, []);
+  assert.deepEqual(Object.fromEntries(formatFacetDefs(fileFactsOf, () => none).map((d) => [d.id, d.values(al)])),
+    { format: ["FLAC"], rate: ["44100"], bits: ["16"], chan: ["2"] });
+  // Believed for Format and the album under none there: none, as Roon's Focus has it; the rest the file scan's.
+  const some = focusOf({ 21: {} }, ["f"]);
+  assert.deepEqual(Object.fromEntries(formatFacetDefs(fileFactsOf, () => some).map((d) => [d.id, d.values(al)])),
+    { format: [], rate: ["44100"], bits: ["16"], chan: ["2"] });
+});
+
+test("a layout Roon names other than N.M stays its own Channels value, as on the Shelf", () => {
+  const al = recId("Odd", "22", fmt(1, 44100, 16, 2));
+  const d = formatFacetDefs(fileFactsOf, () => focusOf({ 22: { c: ["Stereo", "5.1"] } }, ["c"])).find((x) => x.id === "chan");
+  assert.deepEqual(d.values(al), ["Stereo", "6"]);
+  assert.equal(d.labels("Stereo"), "Stereo");
 });

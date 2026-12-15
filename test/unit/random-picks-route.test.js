@@ -11,8 +11,8 @@ function rig(o = {}) {
   const app = { get: (p, h) => { routes["GET " + p] = h; } };
   const state = { core: "core" in o ? o.core : {} };
   mountRandomPicks(app, {
-    core: () => state.core,
-    pickRandomAlbums: async (count, filter, seed) => { asked.push({ count, filter, seed }); if (o.fail) throw new Error("boom"); return { albums: [{ offset: 1 }], total: 10 }; },
+    connected: () => state.core,
+    pickRandomAlbums: async (count, filter, seed) => { asked.push({ count, filter, seed }); if (o.fail) throw new Error("boom"); return Object.assign({ albums: [{ offset: 1 }], total: 10 }, o.whole ? { whole: true } : {}); },
     pickUnheardAlbum: async () => { if (o.fail) throw new Error("boom"); return "pick" in o ? o.pick : { offset: 7, title: "Blue", subtitle: "Joni Mitchell" }; },
     requestSeed: (raw) => (raw ? "seed:" + raw : null),
   });
@@ -25,7 +25,7 @@ function rig(o = {}) {
 
 test("random albums: the count kept between 1 and 96, 24 when not said, the seed and the filter passed on", async () => {
   const r = rig();
-  assert.deepEqual(await r.get("/api/random-albums"), { code: 200, body: { albums: [{ offset: 1 }], total: 10, filtered: false } });
+  assert.deepEqual(await r.get("/api/random-albums"), { code: 200, body: { albums: [{ offset: 1 }], total: 10, filtered: false, whole: false } });
   assert.equal(r.asked[0].count, ALBUM_COUNT_DEFAULT);
   assert.equal(ALBUM_COUNT_DEFAULT, 24);
   await r.get("/api/random-albums", { count: "500", seed: "x" });
@@ -52,6 +52,11 @@ test("the unheard pick: the album, not played; none says so; errors and no Core 
 
 test("index.js mounts it, and serves neither route itself any more", () => {
   const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "..", "index.js"), "utf8");
-  assert.match(src, /mountRandomPicks\(app, \{ core: \(\) => core, pickRandomAlbums, pickUnheardAlbum, requestSeed \}\);/);
+  assert.match(src, /mountRandomPicks\(app, \{ connected: \(\) => connection\.connected\(\), pickRandomAlbums, pickUnheardAlbum, requestSeed \}\);/);
   assert.doesNotMatch(src, /app\.get\("\/api\/(random-albums|pick-unheard)"/, "a route served twice");
+});
+
+test("a draw from the album index says its offsets are the whole library's (native-remote.md §19.9)", async () => {
+  const f = await rig({ whole: true }).get("/api/random-albums", { filter_type: "genre", filter_value: "Jazz" });
+  assert.deepEqual([f.body.filtered, f.body.whole], [true, true]);
 });

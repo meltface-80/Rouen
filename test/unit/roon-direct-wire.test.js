@@ -15,6 +15,7 @@ const { writeFlexInt, writeFlexLong, readFlexLong, BinaryReader, BinaryWriter } 
 const { encodeRequest, encodeResponse, FrameParser } = require("../../lib/roon-direct/frame");
 const { CONNECT_REQUEST_TEMPLATE } = require("../../lib/roon-direct/connection");
 const { SIG, ALLOWED, guarded, ROOT_SERVICE } = require("../../lib/roon-direct/methods");
+const { STREAM_READS } = require("../../lib/roon-direct/streaming-sig");
 const { parseCallResult } = require("../../lib/roon-direct/remoting");
 const { dotnetGuidBytes, plainGuidBytes, brokerIdCandidates } = require("../../lib/roon-direct/brokerid");
 
@@ -128,6 +129,9 @@ test("the allowlist: the signatures, and a guard that refuses the rest", async (
   const QUEUE_EDIT = [SIG.queueMoveItems, SIG.queueRemoveItems];
   assert.deepEqual(QUEUE_EDIT.map((x) => x.replace(/Sooloos\.Broker\.Api\.|System\.Collections\.Generic\./g, "")), [
     "Queue::MoveItems(IEnumerable<TransportItem>, InsertionPoint, TransportItem, Base.ResultCallback)", "Queue::RemoveItems(IEnumerable<TransportItem>)"]);
+  // 2.0.10-t8 (native-remote.md §19.7): play from a queue item on, as the official API's own play_from_here calls it.
+  const QUEUE_PLAY = [SIG.queuePlayFromHere];
+  assert.deepEqual(QUEUE_PLAY.map((x) => x.replace(/Sooloos\.Broker\.Api\./g, "")), ["Queue::PlayFromHere(long)"]);
   const READS_N7 = [SIG.queueItems, SIG.getAlbum, SIG.albumTrackLites, SIG.getPerformer, SIG.toplevelGenres, SIG.allTagLites];
   assert.deepEqual(READS_N7.map((x) => x.replace(/Sooloos\.Broker\.Api\.|System\.Collections\.Generic\./g, "")), [
     "Queue::GetItems(Base.ResultCallback<IList<TransportItem>>)", "Library::GetAlbum(AlbumBase, Base.ResultCallback<Album>)",
@@ -138,12 +142,30 @@ test("the allowlist: the signatures, and a guard that refuses the rest", async (
   const REVIEW = [SIG.localizedEntityText];
   assert.deepEqual(REVIEW.map((x) => x.replace(/Sooloos\.Broker\.Api\.|System\.Collections\.Generic\./g, "")),
     ["Library::GetLocalizedEntityText(System.Sooid?, long, string, IList<string>, Base.ResultCallback<LocalizedDescriptionContainer>)"]);
+  // 2.0.10-t3 (shelf-focus.md §4.1): Roon's own Focus, read after a library read (format-sets.js) — until then the labels
+  // probe's alone, through focusProbe().
+  const FOCUS = [SIG.albumQueryInfo, SIG.albumQueryInfoDispose];
+  assert.deepEqual(FOCUS.map((x) => x.replace(/Sooloos\.Broker\.Api\./g, "")), [
+    "Library::GetAlbumQueryInfo(System.Sooid, AlbumQueryCriteria, Base.ResultCallback<AlbumQueryInfo>)", "AlbumQueryInfo::Dispose()"]);
+  // 2.0.10-t9 (native-remote.md §19.8): grouping, transfer, pause all, standby and the convenience switch, TypeDirectory's
+  // strings, each as the official API's own handler calls it (TransportService_3).
+  const DEVICES = [SIG.linkEndpoints, SIG.unlinkEndpoints, SIG.transferZone, SIG.pauseZones, SIG.endpointStandby, SIG.endpointSwitch,
+    SIG.controlStandby, SIG.controlToggle, SIG.controlSwitch];
+  assert.deepEqual(DEVICES.map((x) => x.replace(/Sooloos\.Broker\.Api\.|System\.Collections\.Generic\./g, "")), [
+    "Transport::LinkEndpoints(Zone, IEnumerable<Endpoint>, Base.ResultCallback)", "Transport::UnlinkEndpoints(IEnumerable<Endpoint>, Base.ResultCallback)",
+    "Transport::Transfer(Zone, Zone, Base.ResultCallback)", "Transport::PauseZones()", "Endpoint::Standby()", "Endpoint::ConvenienceSwitch(Base.ResultCallback)",
+    "SourceControl::Standby()", "SourceControl::ToggleStandby()", "SourceControl::ConvenienceSwitch(Base.ResultCallback)"]);
+  // 2.0.10-t24 (native-remote.md §19.23): Start Radio and an artist's Shuffle, as Roon's own browse sends them
+  // (Universe.cs PlayAlbum/PlayPlaylist/PlayArtist), TypeDirectory's string.
+  const SWIM = [SIG.playSwim];
+  assert.deepEqual(SWIM.map((x) => x.replace(/Sooloos\.Broker\.Api\./g, "")),
+    ["Transport::PlaySwim(Zone, System.Sooid, SwimParameters, Base.ResultCallback<PlayFeedback>)"]);
   assert.deepEqual([...ALLOWED].sort(), [SIG.trackQuery, SIG.retainPage, SIG.releasePage, SIG.dispose, SIG.albumQuery, SIG.albumDispose, SIG.albumEditInfo, SIG.trackEditInfo,
     ...READS_N7,
     SIG.albumRetainPage, SIG.albumReleasePage, SIG.favoriteAlbums, SIG.favoriteTrack, SIG.unifiedSearch, SIG.searchDispose,
     SIG.getListenLater, SIG.addToLibrary, SIG.createPlaylist, SIG.insertTracks, SIG.insertAlbums, SIG.renamePlaylist, SIG.deletePlaylist, SIG.setListenLater,
-    SIG.playlistItems, SIG.playlistItemsRetainPage, SIG.playlistItemsReleasePage, SIG.playlistItemsDispose, SIG.playPlaylist, SIG.playAlbum, SIG.albumTrackLitesIncludingHidden,
-    SIG.createSmartPlaylist, SIG.updateSmartPlaylist, ...PLAYLIST_EDIT, ...QUEUE_EDIT, ...PROFILES, ...TRANSPORT, ...SETTINGS, ...ZONE_SETTINGS, ...DSP_ITEMS, ...DSP_SETTINGS, ...DSP_PEQ, ...REVIEW].sort());
+    SIG.playlistItems, SIG.playlistItemsRetainPage, SIG.playlistItemsReleasePage, SIG.playlistItemsDispose, SIG.playPlaylist, SIG.playAlbum, SIG.playTrack, SIG.albumTrackLitesIncludingHidden,
+    SIG.createSmartPlaylist, SIG.updateSmartPlaylist, ...PLAYLIST_EDIT, ...QUEUE_EDIT, ...QUEUE_PLAY, ...PROFILES, ...TRANSPORT, ...SETTINGS, ...ZONE_SETTINGS, ...DSP_ITEMS, ...DSP_SETTINGS, ...DSP_PEQ, ...REVIEW, ...FOCUS, ...DEVICES, ...STREAM_READS, ...SWIM].sort());
   assert.equal(SIG.dspPeqSpec, "Sooloos.Broker.Api.ParametricEqualizerItem::SetSpec(Sooloos.Broker.Api.ParametricEqualizerSpec, bool, Base.ResultCallback)",
     "the catalogue's string (8b67208)");
   assert.deepEqual(DSP_SETTINGS.map((x) => x.replace(/Sooloos\.Broker\.Api\./g, "")), ["HeadroomAdjustmentItem::SetGainDb(double, Base.ResultCallback)",
@@ -173,13 +195,16 @@ test("the allowlist: the signatures, and a guard that refuses the rest", async (
     "Endpoint::IncrementVolumeDouble(double, Base.ResultCallback)", "Endpoint::SetMute(bool)"]);
   // The reads whose names hold a write's word ("Playlist" holds "Play"; "AlbumEditInfo" holds "Edit"), named so the
   // pattern stays as wide as it was. "TrackEditInfo" holds "Edit" too (v1.9.70-t1): a read.
-  const READS = [SIG.playlistItems, SIG.playlistItemsRetainPage, SIG.playlistItemsReleasePage, SIG.playlistItemsDispose, SIG.albumEditInfo, SIG.trackEditInfo];
+  // TIDAL's and Qobuz's list reads (§19.12, 2.0.10-t13) are every one a Get, and "…Playlists" holds "Play" too.
+  assert.ok(STREAM_READS.length === 39 && STREAM_READS.every((x) => /^Sooloos\.Broker\.Api\.(Tidal|Qobuz)::Get[A-Za-z]+\(/.test(x) && x.includes("Base.ResultCallback<")),
+    "39 reads, each a service's Get…, each answering");
+  const READS = [SIG.playlistItems, SIG.playlistItemsRetainPage, SIG.playlistItemsReleasePage, SIG.playlistItemsDispose, SIG.albumEditInfo, SIG.trackEditInfo, ...STREAM_READS];
   const writes = [...ALLOWED].filter((sig) => !READS.includes(sig) && !TRANSPORT.includes(sig)
     && /FavoriteOrBan|AddToLibrary|Edit|Play|Set|Remove|Delete|Ban\b|Create|Insert|Rename|Move/.test(sig));
   assert.deepEqual(writes.sort(), [SIG.favoriteAlbums, SIG.favoriteTrack, SIG.addToLibrary, SIG.createPlaylist, SIG.insertTracks, SIG.insertAlbums,
-    SIG.renamePlaylist, SIG.deletePlaylist, SIG.setListenLater, SIG.playPlaylist, SIG.playAlbum, SIG.createSmartPlaylist, SIG.updateSmartPlaylist, ...PLAYLIST_EDIT, ...QUEUE_EDIT, ...PROFILES, ...ZONE_SETTINGS,
-    ...DSP_ITEMS, ...DSP_SETTINGS, ...DSP_PEQ].sort(),
-  "the only writes beside transport are the two hearts, the add, the five playlist calls, Listen Later's, a playlist's play, an album version's play (album-versions.md §4), a smart playlist made and updated, a playlist's items moved and removed (playlist-edit.md §2), a queue's tracks moved and removed (queue-select.md §2), a Roon profile made, renamed and deleted (profiles.md §13.5), N3-3c's four zone settings, N3-4's DSP item, N3-5a's nine settings and N3-5b's Parametric EQ");
+    SIG.renamePlaylist, SIG.deletePlaylist, SIG.setListenLater, SIG.playPlaylist, SIG.playAlbum, SIG.playTrack, SIG.createSmartPlaylist, SIG.updateSmartPlaylist, ...PLAYLIST_EDIT, ...QUEUE_EDIT, ...QUEUE_PLAY, ...PROFILES, ...ZONE_SETTINGS,
+    ...DSP_ITEMS, ...DSP_SETTINGS, ...DSP_PEQ, ...SWIM].sort(),
+  "the only writes beside transport are the two hearts, the add, the five playlist calls, Listen Later's, a playlist's play, an album version's play (album-versions.md §4), a track's play (native-remote.md §19.5), a smart playlist made and updated, a playlist's items moved and removed (playlist-edit.md §2), a queue's tracks moved and removed (queue-select.md §2), a play from a queue item on (native-remote.md §19.7), Start Radio and an artist's Shuffle (native-remote.md §19.23), a Roon profile made, renamed and deleted (profiles.md §13.5), N3-3c's four zone settings, N3-4's DSP item, N3-5a's nine settings and N3-5b's Parametric EQ");
   assert.equal(SIG.playAlbum, "Sooloos.Broker.Api.Transport::PlayAlbum(Sooloos.Broker.Api.Zone, System.Sooid, Sooloos.Broker.Api.PlayParameters, Sooloos.Broker.Api.AlbumBase, bool, bool, Base.ResultCallback<Sooloos.Broker.Api.PlayFeedback>)",
     "the catalogue's string (8b67208): PlayAlbum(zone, profileid, parameters, album, favoritesonly, includehidden, cb)");
   assert.equal(SIG.setListenLater, "Sooloos.Broker.Api.Library::SetListenLaterState(System.Sooid, System.Collections.Generic.IEnumerable<Sooloos.Broker.Api.AlbumBase>, Sooloos.Broker.Api.ListenLaterState, Base.ResultCallback)");
@@ -194,8 +219,11 @@ test("the allowlist: the signatures, and a guard that refuses the rest", async (
   assert.throws(() => g.callNoReply(1n, "Sooloos.Broker.Api.Library::AddToLibrary(Sooloos.Broker.Api.Profile, Sooloos.Broker.Api.AlbumBase)", Buffer.alloc(0)), /not on the allowlist/);
   assert.throws(() => g.callNoReply(1n, "Sooloos.Broker.Api.Library::AddToLibrary(Sooloos.Broker.Api.Profile, long)", Buffer.alloc(0)), /not on the allowlist/);
   assert.throws(() => g.call(1n, "Sooloos.Broker.Api.Library::FavoriteOrBan(System.Sooid, Sooloos.Broker.Api.PerformerBase, Sooloos.Broker.Api.FavoriteBanState, Base.ResultCallback)", Buffer.alloc(0)), /not on the allowlist/);
-  // Zone::Pause() is allowed since v1.9.65 (§14.3); standby is not, and device settings stay read only (the owner, §14).
-  assert.throws(() => g.callNoReply(1n, "Sooloos.Broker.Api.Endpoint::Standby()", Buffer.alloc(0)), /not on the allowlist/);
+  // Zone::Pause() is allowed since v1.9.65 (§14.3), standby since 2.0.10-t9 (§19.8: a device's power, as the official
+  // API's standby; not a device setting). Device settings stay as §15 has them: nothing else of a device is written, and
+  // the Endpoint's own toggle (the official API never sends it) is not sent.
+  assert.throws(() => g.callNoReply(1n, "Sooloos.Broker.Api.Endpoint::ToggleStandby()", Buffer.alloc(0)), /not on the allowlist/);
+  assert.throws(() => g.callNoReply(1n, "Sooloos.Broker.Api.Endpoint::SetName(string)", Buffer.alloc(0)), /not on the allowlist/);
   assert.throws(() => g.callNoReply(1n, "Sooloos.Broker.Api.RaatAudioDevice::SetMaxBitsPerSample(int?)", Buffer.alloc(0)), /not on the allowlist/);
   assert.throws(() => g.getService(Buffer.alloc(16)), /only the root service/);
   await g.getService(ROOT_SERVICE);

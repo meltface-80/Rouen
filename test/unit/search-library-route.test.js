@@ -43,10 +43,10 @@ test("search: labels switched off, none; empty words, no search; unpaired 503; f
   assert.deepEqual([t.code, t.body], [500, { error: "boom" }]);
 });
 
-test("index.js mounts both, the streaming search on Roon's finder while native mode is up, nothing without a core", () => {
+test("index.js mounts both, the streaming search on Roon's finder while the link is open (2.0.10-t31), nothing without the server", () => {
   const src = fs.readFileSync(path.join(__dirname, "../../index.js"), "utf8");
-  assert.match(src, /mountSearchLibrary\(app, \{ paired: \(\) => !!core,/);
-  assert.match(src, /createStreamingSearch\(\{ native: \(\) => \(roonDirect\.active\(\) \? roonDirect\.finder : null\), browse, load,/);
-  assert.match(src, /streaming: \(q\) => \(core \? streamingSearch\.search\(q\) : Promise\.resolve\(\[\]\)\)/);
+  assert.match(src, /mountSearchLibrary\(app, \{ paired: \(\) => connection\.connected\(\),/);
+  assert.match(src, /createStreamingSearch\(\{ native: \(\) => \(roonLink\.session\(\) \? roonDirect\.finder : null\), browse, load,/);
+  assert.match(src, /streaming: \(q\) => \(connection\.reachable\(\) \? streamingSearch\.search\(q\) : Promise\.resolve\(\[\]\)\)/);
   assert.doesNotMatch(src, /app\.get\("\/api\/search",/);
 });

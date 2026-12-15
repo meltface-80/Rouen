@@ -1,6 +1,6 @@
 # Native remote — design
 
-Status: **approved by the owner 2026-10-14 (merged as #223); N1a built in v1.9.21; widened and reordered by the owner the same day (§1.4–1.7); N2a, hearts (§8), answered by the owner and built in v1.9.27.** This document is the
+Status: **approved by the owner 2026-10-14 (merged as #223); N1a built in v1.9.21; widened and reordered by the owner the same day (§1.4–1.7); N2a, hearts (§8), answered by the owner and built in v1.9.27; §19 (the owner, 2026-12-13): the official API to go entirely, in §19.3's order, so Rouen no longer needs enabling in Roon's Extensions.** This document is the
 specification for the work it describes: code matches it, or this document changes first, in the
 same commit (`CLAUDE.md`, "Spec authority"). It builds on `dev/design/roon-native.md` (the
 protocol, its principles, stages 0 and 1) and replaces that document's later stages (2–4).
@@ -312,8 +312,9 @@ this section is it, recorded in its §4; `AddToLibrary` comes with N2b.
   leaves its default out, as a Count of 0 is); one that is there but cannot be read is no answer,
   and that album offers no heart.
 - **An album heart** is believed on the call's "Success" — the album objects are dropped from the
-  session once read, so no update of one is expected — and checked at the next library read, which
-  must show it. A refusal, or a read that shows otherwise, turns album hearts off for the rest of
+  session once read, so no update of one is expected — and checked at the next library read begun
+  after it was answered, which must show it (2.0.10-t37, §19.29: one begun before it may have read the
+  album first; it shows the heart as asked, and leaves it to the next). A refusal, or a read that shows otherwise, turns album hearts off for the rest of
   the connection, with the reason in Settings → Native mode; the next connection tries again.
 - **A track heart** needs the tracks themselves, which the album view still takes from the official
   API (N5 moves them): a track query filtered by the album's title and artist
@@ -329,7 +330,8 @@ this section is it, recorded in its §4; `AddToLibrary` comes with N2b.
   connection, as above. The page is released and the query disposed whatever happens, and what it
   brought is let go from the graph.
 - **One at a time:** a heart and a library read each watch what the Core pushes on the one session;
-  they take turns (`stage1.js`), so a heart waits for a read running, and the next read for it.
+  they take turns (`stage1.js`): a heart waits for the page being read (2.0.10-t37, §19.29; until then for the
+  whole read), and the read's next page for it.
 - **Not written** on a connection with a call left unanswered (the link is about to replace it).
 
 Add to library (N2b) sends no answer at all, so it will be believed only when the album appears in
@@ -1038,9 +1040,9 @@ is named from the graph.
 **Playing** (`Transport::PlayPlaylist(Zone, Sooid, PlayParameters, Playlist, PlaylistItem,
 ResultCallback<PlayFeedback>)`, the catalogue's string; first sent by v1.9.51, and **proven on the
 owner's server**, Play and Shuffle both, §12.4): on the `Transport` object the
-graph holds; the **Zone** by its object; the profile's id; a `PlayParameters` of `Shuffle` alone (true
-for Shuffle; the struct declared with upstream's full member list); the Playlist by its object; no
-item to start from (a null reference). **Which zone**: the native `Zone` that is Rouen's chosen zone —
+graph holds; the **Zone** by its object; the profile's id (the player's: `profiles.md` §13.2, 2.0.10-t35); a
+`PlayParameters` of `Shuffle` alone (true for Shuffle; the struct declared with upstream's full member list); the
+Playlist by its object; no item to start from (a null reference). **Which zone**: the native `Zone` that is Rouen's chosen zone —
 the one whose `ZoneId`, written as hex, is the official API's `zone_id`; else the one whose `Name` is
 the zone's display name; else the one every one of the zone's outputs' endpoints (`Endpoint::Name`,
 `Endpoint::Zone`) names. None, or more than one: not played, and said ("Rouen couldn't tell which of
@@ -3057,6 +3059,10 @@ shortcuts, HQPlayer's zones, native transport's belief) reads what it always rea
   zone's, whole, never a mix of the two. A track is named-and-never-pushed when its `TransportItem`, its
   `TransportTrack`, its `TrackLite` or `AlbumLite`, a `PerformerLite` that would be on line 2, the album's `Genres`
   list (whether composers count) or its `Image` is. Nothing playing natively is nothing playing.
+  A library album is the exception (2.0.10-t28, §19.26): the library read lets each `AlbumLite` go once read and the
+  server sends an album once a connection (v1.9.28), so a library album playing is named and never pushed again. It
+  is said as the read kept it for the connection (stage1.js `keptOn`: its title, genres and cover), the same for
+  the queue's rows. With the official feed, its now playing stands for one said from what was kept, as before.
 - The zones are the official feed's and the Transport's own list (when held whole); a zone goes when neither has it.
   Not the graph's every `Zone`: a zone remade is a new object with the same id and the old is never forgotten (§15.5).
 - The per-zone handling runs from hooks as it did from the official feed: a zone first seen (never a Radio start), a
@@ -3079,3 +3085,1375 @@ shortcuts, HQPlayer's zones, native transport's belief) reads what it always rea
 owner's server. The composition is untried on a real server until the owner's: a zone or a line said wrongly natively
 shows there first, and the official feed stands behind it.
 
+
+## 19. No middle man: the official API retired (the owner, 2026-12-13)
+
+**The owner's words**, beside a DSD user's Focus and the owner's own: "I want the reverse code to be used fully. I want
+Rouen to be a fully compliant UI/UX for Roon, just with my UI and its additional features. Revisit the reverse code.
+Determine how much can be given to Rouen as a native function, no middle man. Look towards the need to not use the
+official API." And: "Rouen isn't showing duplicates in the library as a total count. The total count should be exactly
+that."
+
+### 19.1 What the review found
+
+The decompiled server (Roon Server 2.75, build 1727) was read again for every area §17.2 still lists as official. Every
+one has its native method in the server's own proxies (`Roon_Broker_Api_*_Proxy`), each found by its signature:
+
+| §17.2 row | Area still official (2.0.10-t2) | The server's own way |
+|---|---|---|
+| 7 | Playing an album, albums, a track, tracks, Radio | `Transport::PlayAlbum`, `PlayAlbums`, `PlayTrack`, `PlayTracks`, `PlaySwim`, `PlayPerformer` |
+| 8 | Album pages (the official browse's tracks and actions) | `Library::GetAlbum` (five overloads), `GetAlbumTrackLites` |
+| 6 | The queue and play from here | `Queue::ItemsQuery`, `PlayFromHere` (three overloads), `RemoveAll` |
+| 14 | Grouping, transfer, standby, convenience switch, pause all | `Transport::LinkEndpoints`, `UnlinkEndpoints`, `Transfer`, `PauseZones`; `Endpoint::Standby`, `ToggleStandby`, `ConvenienceSwitch`, `SetMute` |
+| 9, 11 | The library's upkeep, artists, genres, tags, the Focus | `Library::VirtualAlbumQuery`, `VirtualPerformerQuery`, `GetPerformer`, `GetToplevelGenres`, `GetAllTagLites`, `GetAlbumQueryInfo` |
+| 12 | Ordinary playlists | `Playlists::GetTopPlaylists`, `Playlist::GetItems` |
+| 13 | TIDAL and Qobuz browsing | `Tidal::` and `Qobuz::` services (`GetFavoriteAlbums`, `GetNewAlbums`, …) |
+| 1 | Finding the server (the pairing's address and id) | SOOD discovery, as Roon's own apps find it (§17.3 A) |
+
+So **all of Rouen can be native**. Only what is the extension API by nature goes with it: Rouen's place in Roon's
+Settings → Extensions, its status line and its settings page there (§17.4).
+
+Two findings explain the owner's screenshots:
+- **Formats.** Rouen gives each album the one `AlbumFormat` its `AlbumLite` carries. Roon's Focus counts an album under
+  every file format, sample rate, bit depth and channel layout its tracks hold (`Roon.Broker.Music.AlbumQueryInfo`,
+  each histogram from the tracks' distinct values; a streamed album also under its service's format), and its filter
+  keeps an album when any track has a value chosen (`LibraryAlbumMatcher`). A disc with 2.0, 5.0 and 5.1 tracks is
+  under three layouts in Roon and one in Rouen.
+- **The total.** A duplicate is a hidden album in Roon (`LibraryAlbum.IsHidden` is true for one that is `DuplicateOf`
+  another), and an album query leaves hidden albums out unless its criteria `IncludeHidden`. Roon's apps have a "Show
+  hidden" switch that sets it (`UContext.IncludeHidden`). Rouen's read leaves it out: 16,923 albums on the owner's
+  library, where Roon with hidden albums shown counts about 21,800, nearly all of the difference Qobuz copies.
+
+### 19.2 The owner's answers (2026-12-13)
+
+1. **Hidden albums: shown, as Roon's "Show hidden" on.** The library read asks with `IncludeHidden`; its total is
+   Roon's.
+2. **Streaming services are formats of their own**, as Roon's Focus has them (Qobuz, TIDAL beside FLAC).
+3. **Quality is Roon's way:** a bit depth and rate together is the albums with that bit depth and that rate, as Roon's
+   Focus leaves them with both chosen (shelf-focus.md §4).
+4. **The official API goes entirely** once every area is native: no hidden fallback. This replaces §18's "kept only as
+   the fallback" and §17.6 point 1. Rouen leaves Roon's Extensions list, and a Roon update that breaks the protocol
+   stops Rouen until it is fixed (§17.4, accepted).
+
+### 19.3 The order
+
+Each its own branch into `dev`, each new method a line of the allowlist and of `roon-native.md` §4 before it is sent,
+each first use believed only when the owner's server shows it. Until the last step the official path stays where it
+is, as each area's way back while its native way is first tried.
+
+1. **Focus from Roon's own Focus** (2.0.10-t3, shelf-focus.md §4): the Shelf's Format, Quality and Channels, each
+   album under every value its tracks hold, by Roon's own queries; the Library's Focus the same (the owner, 2026-12-14:
+   "this isn't just focus on the shelf it's Focus within the library as well"), its Genre from Roon's genres too.
+2. **Playing** (§18.1 step 3).
+3. **Album pages** (§18.1 step 5), by the server's own album, so a duplicate opens as itself.
+4. **Hidden albums shown** (§19.2 point 1): only after 2 and 3, as until then an album is opened and played through the
+   official list, which has no row for a duplicate: it would open and play the copy Roon shows.
+5. **The queue**, then **devices** (§18.1 steps 4 and 6).
+6. **The rest of the library**: artists, genres, tags, ordinary playlists (§18.1 step 7); then TIDAL and Qobuz
+   (step 8).
+7. **Discovery by SOOD**, then the official API removed: the pairing, `lib/provider/public/`, the zone feed's official
+   half and every fallback it guards (§17.3 D).
+
+### 19.4 Playing an album (§19.3 step 2, 2.0.10-t4)
+
+Every way Rouen plays a library album by its place in the library (the album page's Play Now, Add Next, Queue and
+Shuffle; several albums chosen at once; the random pick, the Shelf's player and the wall display; Random Album Radio,
+Play something unheard and the shortcuts: `/api/play`, `/api/play-multi` and the rest that played an album through
+`openAlbumByOffset`, now through `lib/album-play.js`) goes through the server's own `Transport::PlayAlbum`, already on
+the allowlist and proven (§12.3, `album-versions.md` §4):
+
+`PlayAlbum(Zone, the player's profile id, PlayParameters, AlbumLite, favoritesonly false, includehidden true)`
+
+The player's profile is the playing device's Roon profile, else the household's (`profiles.md` §13.2, 2.0.10-t35;
+the household's alone until then).
+
+- **PlayParameters** as `Roon_Broker_Api_PlayParameters_Adapter` writes it, each member left out at its default:
+  `Priority` (an enum, the protocol's integer) **Now 0** for Play Now and Shuffle, left out; **Next 3** for Add Next;
+  **Queue 4** for Queue (the values read from `Roon.Broker.Api.dll`'s `PlayPriority`, 2026-12-14: Now 0, Interrupt 1,
+  PlayBefore 2, Next 3, Queue 4). `Shuffle` true for Shuffle alone. Nothing else is sent.
+- **The album** is the server's own: the record at that place in the whole library (no list narrowing it, or a
+  Decade's, whose places are the whole library's; a Genre's, Tag's or Label's place is in the official API's list of
+  it, not the library's) whose server album native mode read, and, when the caller names the album it means, that
+  album. Its object id names it only on the connection it was read on, so it is sent only when the library in force was
+  read on the connection up now (`readsOff` says nothing), and the record's album is one of that read's. A duplicate
+  plays as itself, not as the copy Roon shows (§19.2 point 1 needs this).
+- **The zone** is the server's `Zone` that is the official zone or output asked for (`smart.js zoneFor`, as smart
+  playlists and versions find it).
+- **One call an album, each in a turn of its own, in the order asked**: several albums keep their order and their
+  count of how many went in (Add Next's last-first order is the route's, unchanged). While the server's own albums are
+  the library shown, `/api/play-multi` queues them one at a time, not four at once: one that goes the official way
+  (several browse round-trips) would otherwise land behind the quick ones asked for after it. `PlayAlbums` is not
+  used: one album refused would refuse them all, and each album keeps its own way back.
+- **A play waits at most 4 s for its turn** (a library read holds one for as long as it takes); given up on, it goes
+  the official way, and its turn, when it comes, sends nothing.
+- **The outcome:** answered Success, it is done (`PlayFeedback` comes back inline, a value: nothing to let go). Not
+  sendable (no library read on this connection, no such album, the record not the album named, no zone, no profile,
+  the connection being checked after an unanswered call, native mode off, the call refused before it went out: the
+  connection closed, too many calls waiting) or refused: the
+  official way, as before, the way back until §19.3 step 7, and the log says why. No answer: an error, and not tried
+  the official way, since an Add Next or a Queue sent twice would land twice.
+- **Not in this step:** a track's own Play Now, Add Next and Queue (the album page's track list is the official API's
+  until album pages are native, step 3, so a track is named there by the official list's place); Start Radio
+  (`Transport::PlaySwim`); an album opened from Roon's search (a TIDAL or Qobuz album not in the library). These stay
+  the official API's.
+
+**Proof.** `PlayAlbum` with `Shuffle` is proven on the owner's server (live, audio confirmed, §12.3; a version played
+whole, 2.0.3-t16). `Priority` has never been sent: its form is the adapter's (an enum written as an integer, member 1),
+and the first use is believed only when the owner sees Add Next play next and Queue land at the end.
+
+### 19.5 Album pages (§19.3 step 3, 2.0.10-t5)
+
+A library album's page (`/api/album`) and its tracks' own Play Now, Add Next and Queue (`/api/play-track`) come from
+the server's own album, so a duplicate opens and plays as itself. The official browse's album page is
+`Universe.cs LoadAlbum` on the server (the decompiled `Roon.Broker`, 2026-12-14): `Library::GetAlbum`, then a row for
+each track. Rouen's page is built from the same `Album`, by the same rules, so it shows what the official one did:
+
+- **The album** is chosen as §19.4 chooses it: the record at that place in the whole library (no list narrowing it, or
+  a Decade's), the album the caller named when it named one, carrying the server's own album, read on the connection up
+  now and one of that read's.
+- **`Library::GetAlbum(AlbumBase)`** (proven, §16.6; in use in `versions.js` and `review.js`), sent in the
+  connection's turn; its `Album` waited for outside it (3 s), then each of its tracks and each artist their credits
+  name (the same wait), and any list of theirs sent by reference (a track's credits, the album's discs). What the server
+  answered with is what is shown, as `LoadAlbum` shows it: `IsLoading` is not waited out. The Album is kept per
+  connection (the last 50 opened, the latest opened last) and the page made afresh from it each time, so what the
+  server pushes to it since (a track hidden) is shown, and a page opened again, or a track played from it, asks nothing
+  and waits for no turn. An album showing no tracks is not a page.
+- **The tracks:** `Album.Tracks` in the server's order, each `Track` whose `IsHidden` is false (the official browse
+  leaves hidden tracks out; since 2.0.10-t6 every track is shown, hidden ones too, §19.6). Each one's title is its `Title`; its line is
+  `MakeTrackItem`'s: the names of its credits of type MainPerformer 3, Ensemble 5, Composer 1 or Conductor 2 (in the
+  credits' order), leaving out a performer that `IsVariousArtists` or `IsUnknownComposer`, and a name whose merge key
+  (`KeyNameHelper.DefaultMergeKey`, ported to `lib/roon-direct/merge-key.js` with Roon's own table) an earlier one had,
+  joined by ", "; none: "Various Artists". The album artist is not added (`include_albumartist: false`).
+- **The discs:** a set is an album whose shown tracks are on more than one `MediaNumber`. Each disc is labelled
+  "Disc N" (its `MediaNumber`), with its `Disc.Title` after a colon when the album's `Discs` names one; each track's
+  `disc` is its disc's place in that list. One disc: no labels, no `disc`, as before.
+- **The actions** are the official browse's for an album (`PlayAlbum(AlbumLite)`): Play Now, Add Next, Queue and
+  Start Radio (no Shuffle: the official album menu has none). The first three play by §19.4; Start Radio goes the
+  official way, as before (`Transport::PlaySwim` is a later step: §19.23, 2.0.10-t24).
+- **A track played** (`/api/play-track`, Play Now, Add Next or Queue; and a played track put next again from the queue's
+  history, `/api/queue/play-history-next` and its several-at-once form, which name the track by its title alone): the
+  page's track at that place, its title the one the client sent (folded as the official way folds it), else the one
+  track of that title; sent by
+  `Transport::PlayTrack(Zone, the player's profile id, PlayParameters, TrackBase)` (method 89, new to the allowlist:
+  `PlayAlbum`'s arguments without its two flags, the `Track` by its object id). `PlayParameters` as §19.4 writes them
+  (Priority Next 3, Queue 4; Shuffle false), no `IsFromHere` (the official browse sends none for a track). The turn,
+  the 4 s wait and the outcome rules are §19.4's.
+- **The official way back**, logged with why, when any of that can't be had: native mode off or not ready, no record or
+  not the album named, a Genre's, Tag's or Label's list, a library not the server's own, GetAlbum refused or unanswered,
+  the Album or any of its tracks or artists not come within the wait, the connection out of room. A track play: the
+  same, plus no track of that title on the page, or `PlayTrack` refused or not sendable. A track play sent and not
+  answered is an error, as an album's is.
+- **The answer** is the official one's shape (`album`, `tracks` each `{ title, subtitle, disc? }`, `discs`, `actions`
+  each `{ kind, title }`, `offset`), with `native: true`; `library_moved` and `partial` are false and
+  `declared_tracks` null, as they are about the official walk. The page's track list is filed under the album
+  (`rememberAlbumTracks`, deferred) as the official open files it, so what finds a track by its title still does. `/api/album` moves out of `index.js` into
+  `lib/routes/album.js`, unchanged otherwise.
+
+**Not in this step:** an album opened from Roon's search (a TIDAL or Qobuz album not in the library), Dynamic Playlist
+track lists, the now-playing album and the album added to a Rouen playlist (§17.2 row 8's other uses): the official API's
+until §19.3 step 6. Track lengths stay `/api/album/track-times`'s.
+
+**Proof.** `GetAlbum` and its `Tracks`, `Credits` and `Discs` are proven read only (§16.6). That a track's credits
+name their PerformerLites with `Name`, `IsVariousArtists` and `IsUnknownComposer` pushed is the declaration's reading
+(`TypeDirectory`), believed when the owner's album pages show their tracks' artists as before. `PlayTrack` has never
+been sent: its form is the proxy's (`Roon_Broker_Api_Transport_Proxy.PlayTrack`), and the first use is believed only
+when the owner sees a track's Play Now, Add Next and Queue land where they should.
+
+### 19.6 Hidden albums shown (§19.3 step 4, 2.0.10-t6)
+
+The owner's answer (§19.2 point 1): Rouen shows the library as Roon does with its "Show hidden" switch on. In the
+server that switch is one flag, `UContext.IncludeHidden` (the decompiled `Roon.Broker`, 2026-12-14), and it reaches
+every read the official browse makes: an album query's criteria (`LibraryAlbumMatcher` leaves an album whose
+`IsHidden` is true out unless `IncludeHidden`, `RequireHidden` or `RequireDuplicates`), an album page's tracks
+(`LoadAlbum`: `cx.IncludeHidden || !track.IsHidden`), a play (`PlayAlbum(..., favoritesonly: false, cx.IncludeHidden)`),
+genres and search. A hidden album is a duplicate of another (`DuplicateOf`) or one hidden by hand (`IsUserHidden`).
+
+- **The library read** (`albums.js`, `Library::VirtualAlbumQuery`, proven) sends `IncludeHidden` true in its
+  `AlbumQueryCriteria` (a member of the stock schema, `schemas.js`; not sent before). Its count is then Roon's with
+  hidden albums shown (about 21,800 on the owner's library, against 16,923). Each album keeps whether it is hidden: its
+  `AlbumLite.IsHidden` (`hidden`, true only when sent true; a sparse struct leaves false out). The server sends an
+  album once a connection, so a later read on it keeps what it knew unless an update names `IsHidden` again: an album
+  hidden or shown again in Roon during the day may be seen as it was until the next connection (the nightly reconnect
+  at the latest). Meanwhile it still opens and plays as itself; only its pairing and the by-name lookups below may treat
+  it as before.
+- **The Focus** (`format-sets.js`): `GetAlbumQueryInfo` and each value's `VirtualAlbumQuery` send `IncludeHidden` true
+  as well, so each count is Roon's with hidden albums shown and every row is an album of the library read. A facet whose
+  counts disagree is not believed, as before (shelf-focus.md §4).
+- **Album pages** (§19.5) show every track, hidden ones too, as `LoadAlbum` does with the switch on. That is also what
+  plays: Rouen's `PlayAlbum` has sent `includehidden` true since 2.0.3-t16. A copy hidden as a duplicate has only hidden
+  tracks, so without this its page would show none and go the official way. Track lengths
+  (`/api/album/track-times`) read `GetAlbumTrackLitesIncludingHidden` first, as a version's do (album-versions.md
+  §3.3), the plain read when it is refused. A hidden copy's page does not file its track list (`rememberAlbumTracks`
+  keeps one per title and artist, the visible album's); the plays' history reads the visible copy's too.
+- **The tiles.** A hidden album is its own tile, as in Roon. The official list has no row for it, so it is never paired
+  with one (§3.2's pairing, `library.js`): it takes an offset past the official list's end (`PAST_END`), and a visible
+  album never loses its row to a hidden one. It opens and plays by its own album (§19.4, §19.5); the official way back,
+  when it is taken, finds the album by title and artist and so opens the visible copy, as it said before. Settings →
+  Roon counts hidden albums apart from the unpaired ones.
+- **One album by its title and artist.** Where Rouen finds the library's album from a title and an artist (a heart,
+  Listen Later, adding an album to a playlist, its credits, review, versions and track lengths, its release date, its
+  source), the visible copy is the one meant, as before this step; a hidden copy is found that way only when no visible
+  album has that title and artist. Two visible copies are still two.
+
+**Not in this step:** a mark on a hidden album's tile (Roon dims it; new UI, asked of the owner first), a heart or
+Listen Later on the hidden copy itself rather than the visible one (each names the album by title and artist today), a
+hidden copy's own track lengths and credits (its page's tracks are its own, their lengths the visible copy's, joined by
+title: a bonus track of a deluxe copy shows none),
+and artists', genres' and search's hidden albums (§19.3 step 6, when they are read natively).
+
+**Proof.** `IncludeHidden` has never been sent by Rouen. It is believed when the owner's library counts about 21,800
+albums, the Focus's counts are Roon's with "Show hidden" on, and a duplicate's tile opens its own page and plays its
+own copy.
+
+### 19.7 The queue (§19.3 step 5, 2.0.10-t8)
+
+The Queue tab's list (`/api/queue`), its play from here (`/api/play-from-here`), and the next tracks the waveform and
+the zone dump peek at (`peekQueueRaw`, moved out of `index.js` into `lib/queue-peek.js`), from the server's own queue. The official API's queue is the server's
+`TransportService_3` (the decompiled `Roon.Broker.RoonApi`, 2026-12-14): `subscribe_queue` asks the zone's
+`Queue::ItemsQuery`, skips to `CurrentItemIndex` (all of it when there is none) and takes `max_item_count`, each item
+made by `MakeQueueItem`; `play_from_here` is `Queue::PlayFromHere(long)` with the `queue_item_id`. Rouen does the same
+on its own connection:
+
+- **The read** is `Queue::GetItems` (proven, §16.5; in use by the Queue tab's edits since 2.0.9-t16,
+  `queue-select.md` §1), not `ItemsQuery`: a `Query<TransportItem>` is a live, persistent object whose element reads are
+  in a part of the server not in the decompiled source (`RemoteQueryAdapter`), so its form is not known; `GetItems`
+  answers the same items in the same order. It is asked only of a queue the server says holds at most 1,000 items with
+  its history (`queue-place.js`, §16.5: 8,000 took longer than the connection waits); a longer queue is read the
+  official way until `ItemsQuery` is proven (before §19.3 step 7, which needs it).
+- **Where it starts:** the one playing, the zone's `NowPlaying` in the read, else the Queue's `CurrentItemIndex`; neither,
+  nothing to come: an empty list, as `Skip(CurrentItemIndex ?? Count)` is. Not `Count` less `TrackCountRemaining`, the
+  queue's edits' last resort (`currentIn`): it counts tracks against items, and a work is one item of several tracks.
+  Then up to the count asked (100 for the tab, as before; 2 for the waveform's peek, as many as asked for the dump).
+- **Each item** is `MakeQueueItem`'s: `queue_item_id` its `TransportItemId` (proven the same as the official id,
+  `queue-select.md` §2.3); `length` the sum of its tracks' `LengthSeconds`; `image_key` its first track's album's
+  `Image`; its title the first track's `Title`, or, when the item holds more than one track (a work), that track's
+  `Performance.Work.Title`; its artists the first track's credits of type MainPerformer, Conductor and Ensemble, and
+  Composer when the album's genres name Jazz, Classical or "vocal", each name once, joined " / "; its album the first
+  track's album's `Title`; `one_line`, `two_line` and `three_line` as the server writes them, each line ellipsized
+  past 256 characters. The tab's row is unchanged: `three_line`'s first two lines, the image and the length.
+- **Waited for:** the items' objects come in their own pushes, a moment after `GetItems` answers. The items to be shown
+  are waited for together (3 s, outside the connection's turn); one still not whole after that (a track, album,
+  credit's performer or work named and never pushed) sends the whole read the official way, logged with why. One that
+  can't be whole (sent without its id, its tracks, a title, or a work's `Performance`) is not waited for.
+- **Play from here** is `Queue::PlayFromHere(long)` (method 174, never sent by Rouen: the proxy's form, the
+  `queue_item_id` written as a long) on the zone's `Queue`, as the official API itself calls it. The server sends no
+  answer, for either way; Rouen answers once it is sent, and the tab reads the zone and the queue again as before. An id
+  no longer in the queue (a row gone meanwhile) is ignored by the server, as it is through the official API, which
+  checks nothing either (`req_play_from_here`); the queue is not read first. Only a number or a string of digits is an
+  id.
+- **The official way back**, logged with why, for each read and each play from here: native mode off or not ready, no
+  zone or queue of that id on the connection, a queue over 1,000 items or of no known size, `GetItems` refused or
+  unanswered, an item not whole in time, the call not sendable. The answer keeps the official one's shape (`items` and
+  `history` for the tab; the official items for a peek).
+
+**Not in this step:** `Queue::RemoveAll` (Rouen has no "clear queue"), the queue's live pushes (the tab reads again when
+the zone moves, as before) and `ItemsQuery` for a long queue.
+
+**Proof.** `GetItems` and the items' `TransportItemId`s and titles are proven (§16.5, `queue-select.md` §2.3); that the
+same pushes bring each track's album, image, credits and length is what the zone feed already reads of the item playing
+(§18.3), believed when the owner's Queue tab shows its rows as before, artists and covers and lengths. `PlayFromHere`
+has never been sent by Rouen: believed when a tap on Play from here plays from that track.
+
+### 19.8 Devices (§19.3 step 5, §18.1 step 6, 2.0.10-t9)
+
+Grouping and ungrouping (`/api/group-outputs`, `/api/ungroup-outputs`), transfer (`/api/transfer-zone`, and the
+phone's handover, `queue-transfer.md` §2), pause all and mute all (`/api/pause-all`, `/api/mute-all`), a device's
+standby and its toggle (`/api/output/standby`) and the convenience switch (`/api/output/convenience-switch`, moved out
+of `index.js` beside standby), through the server itself (`lib/roon-direct/devices.js`), with the official API the
+way back (`lib/routes/devices-first.js`, which has the official transport's shape for these eight calls, so each route
+and its own fallbacks stay as they were). Each is the call the official API's own handler makes
+(`TransportService_3`, the decompiled `Roon.Broker.RoonApi`, read 2026-12-14), each argument as the server's proxy
+writes it (`Roon_Broker_Api_Transport_Proxy`, `_Endpoint_Proxy`, `_SourceControl_Proxy`):
+
+| Official call | The server's own (method id) | Arguments | Told taken by |
+|---|---|---|---|
+| `group_outputs` | `Transport::LinkEndpoints(Zone, IEnumerable<Endpoint>, cb)` (78) | the first output's `Zone`, then the outputs, each by reference in a length-prefixed collection (`refsOf`, proven by `InsertTracks`) | its answer |
+| `ungroup_outputs` | `Transport::UnlinkEndpoints(IEnumerable<Endpoint>, cb)` (79) | the outputs, as above | its answer |
+| `transfer_zone` | `Transport::Transfer(Zone, Zone, cb)` (80) | the two zones by reference | its answer |
+| `pause_all` | `Transport::PauseZones()` (83) | none | each zone that was playing (and could pause) no longer playing, within 3 s |
+| `mute_all` | `Endpoint::SetMute(bool)` (proven, §14.3), on each available output of the Transport's `Endpoints` | the bool | each output with a volume showing `IsMuted` as asked, within 3 s |
+| `standby`, a key | `SourceControl::Standby()` (135) on the control of that `ControlKey` | none | the control's `Status` (or the official feed's) "standby", within 3 s |
+| `standby`, no key | `Endpoint::Standby()` (127), when one of its controls `SupportsStandby` | none | the endpoint's `IsStandby`, or each such control in standby |
+| `toggle_standby` | `SourceControl::ToggleStandby()` (136) | none | the control's status changed (its own, or the official feed's) |
+| `convenience_switch`, a key | `SourceControl::ConvenienceSwitch(cb)` (137) | none | its answer |
+| `convenience_switch`, no key | `Endpoint::ConvenienceSwitch(cb)` (128) | none | its answer |
+
+- **Which object:** an output is the `Endpoint` whose `EndpointId` as hex is its id (as `EndpointToJson` writes it, and
+  as the zone feed already says it, §18.3); of two with that id, the one the Transport's `Endpoints` lists. A zone is
+  §12.3's `zoneFor`. A source control is one of the endpoint's `SourceControls`, each an object of its own, by its
+  `ControlKey`, as the official handler finds it.
+- **Pause all is `PauseZones`**, the server's own one call (`Roon.Broker.Transport.Module`: `Pause()` on each zone, as
+  `req_pause_all` does zone by zone). Mute all has no such call; it is the handler's own loop.
+- **The toggle is the source control's**, not `Endpoint::ToggleStandby` as §18.1 step 6 named it: the official API
+  never sends the endpoint's toggle (its `toggle_standby` needs a key and calls the control's), and Rouen's toggle is
+  always for one control. `Endpoint::ToggleStandby` stays off the allowlist.
+- **Standby is a device's power, not a setting**: §14's "device settings read only" (and §15's one setting at a time)
+  is about a device's configuration; standby is what the official API has always sent from Rouen's power button.
+- **Watched on the server's own objects:** a `Zone`'s and an `Endpoint`'s pushes are whole (§15.4: a member left out
+  is back at its default), so a zone resumed reads Playing and an output unmuted reads `IsMuted` false, as the zone
+  feed already reads them (§18.3). A source control's `Status` is a string the server always writes; its status in the
+  official feed is read beside it.
+- **Not seen in time:** pause all, mute all and standby are safe twice, so the official API is asked as well, unless a
+  newer control for the same thing has been asked for since (mute all then unmute all; a device's standby then its
+  wake): sent again it would undo the newer one, so it is not, as the transport's resend is guarded (§14.3). Pause
+  all's resend is not held back by a zone's own play asked meanwhile (that is the transport's, not this): pausing
+  again within those 3 s is what pause all was asked to do. A toggle is not safe twice, so it is said ("your server
+  took it, but didn't show it") and never sent again. A call answered with a
+  refusal, or anything not sent (native mode off or busy past 0.5 s, no such output, zone or control, a control with
+  no standby, the lists not held whole, a toggle whose status isn't known either way), goes the official way, logged
+  with why. An answered call that never answered is an error, not sent again.
+- **The convenience switch's key:** the official handler's keyed form (`req_convenience_switch`) switches the control
+  and then answers `SourceControlNotFound` whatever happened (its loop has no `return`): what a WiiM showed, and why
+  the route falls back to the keyless form on that answer. Sent natively, the answer is the control's own; the
+  fallback stays for the official way.
+
+**Not in this step:** `UnpauseZones` (Rouen has no "play all"), the endpoint's mute toggle, volume limits, a device's
+name, and anything of a device's configuration.
+
+**Proof.** None of these nine calls has been sent by Rouen before; `SetMute` is proven (§14.3). The forms are the
+proxy's, the objects found as the zone feed finds them. Each is believed when the owner's server does it: a group
+made and split, a queue moved, every zone paused and muted, a device put in standby, toggled and woken from Rouen.
+
+### 19.9 Genres and tags (§19.3 step 6, §18.1 step 7, 2.0.10-t10)
+
+The filter sheet's Genre and Tag lists (`/api/filters/genres`, `/api/filters/tags`), Home's genre buttons
+(`/api/home/genre-groups`, moved out of `index.js` beside them), the walls they open (`/api/random-albums` with a genre
+or tag), and every album's genres for Smart Picks and the Shelf, from the server's own albums: the album index Rouen
+already holds, with no call (`lib/library-genres.js`). The official browse stays the way back for each, as it was.
+
+- **Genres:** each album's `GenreObjects` (album-facts.js `genresOf`, read with the library since v1.9.70-t7) and Roon's
+  tree above them (`GenreLite.Parent`, `genreParentOf`, 2.0.9). An album is in a genre when one of its genres is that
+  genre or under it, as the server's own album filter has it (`LibraryAlbumMatcher`: `album.Genres.WithAncestry()
+  .Contains(genre)`, read 2026-12-14); a sub-genre asked for by Home's buttons is found by its name, as the server's
+  `Library.GetGenres` finds one. The list is the genres at the top with albums, biggest first, each line "N Albums" as
+  the official list's; Home's Pop and Rock/Metal are Pop/Rock's own sub-genres, each counted with what is under it,
+  sorted by `lib/genre-groups.js` as before. A genre whose parent's object hasn't come is taken as one at the top.
+  A genre's name is its identity, as the server's own: it keeps its genres in one table by name (`Library._genres`,
+  `GetGenre(name)`), so no two share one. The genre harvest still walks when Rescan is pressed.
+- **Tags:** each album's own `Tags` (`AlbumLite::Tags`, a `DataList<TagLite>` the server sends with every album:
+  album-facts.js `tagsOf`, new), read with the album, as its genres are, and let go then (`release.js`'s 30 s for the
+  rest is well past it). An album is in a tag its tags name. The list is every tag with albums, by name.
+- **Counts:** every album of the index, the hidden ones too (§19.2 point 1). Roon's own genre count
+  (`LibraryGenreUtils.ComputeAlbumsPerformers`) leaves hidden albums out unless asked, and counts only an album that
+  names the genre itself, so a parent genre may count more here than in Roon's own Genres list. Its filter, which is
+  what a wall is, matches as here.
+- **The walls:** a genre or tag wall is drawn from the album index, as a decade's always was, and every offset is the
+  whole library's. The answer says so (`whole`), and the wall's tiles carry no filter (`public/album-filter.js`
+  `wallListOf`), so each opens and plays the server's own album (§19.4, §19.5), where until now a genre's offset was a
+  place in Roon's list for it and went the official way. A wall drawn by Roon (not read) carries its filter as before.
+- **Read** means the server's own albums are in force and at least one came with its genres (or, on its own, its tags).
+  Not read, each answers as the official browse does. The genre harvest (`harvestAlbumGenres`, a walk of every genre's
+  albums each library sync) is not walked while the genres are read, and `albumGenresOf` (Smart Picks, the Shelf's
+  fallback) answers an album's top-level genres from them, which is what the harvest gave.
+
+**Not in this step:** labels (the filter and the Labels screen keep the official browse), Roon's own Genres screen
+(`GetToplevelGenres`), and a genre or tag of a track.
+
+**Proof.** The genres are the ones the Shelf, the Library Focus and the Audio Time Machine have shown since 2.0.9, so
+the owner's library shows them already; the walls are believed when a genre's albums open and play as themselves. The
+owner's server has no tags (`GetAllTagLites`, §16.6), so the tag read is the decompiled server's form only until a
+library with tags shows it.
+
+
+### 19.10 Playing a playlist (§19.3 step 6, §18.1 step 7, 2.0.10-t11)
+
+A whole Roon playlist's Play Now, Shuffle, Add Next and Queue (`/api/playlist/play`) go through the server's own
+`Transport::PlayPlaylist`, already on the allowlist and proven for smart playlists (§12.4), where until now an
+ordinary playlist was played through the official browse. The official browse's playlist menu is
+`Universe.cs PlayPlaylist(Playlist, PlaylistItem)` on the server (the decompiled `Roon.Broker`, 2026-12-14): Play Now,
+Shuffle, Add Next, Queue and Start Radio, each but the last `_api.Transport.PlayPlaylist(zone, profile,
+CreateApiPlayParameters(priority, shuffle, from_playlist_item != null), playlist, from_playlist_item)` with no item.
+Rouen sends the same:
+
+`PlayPlaylist(Zone, the player's profile id, PlayParameters, Playlist, null)`
+
+- **PlayParameters** as §19.4 writes them: Priority Now 0 (left out) for Play Now and Shuffle, Next 3 for Add Next,
+  Queue 4 for Queue; `Shuffle` true for Shuffle alone; no `IsFromHere` (there is no item to start from). At Now this is
+  byte for byte what the smart playlists' proven play sends.
+- **The playlist** is found as §19.11 finds it (since 2.0.10-t12, `playlist-find.js`): the one at the offset asked for
+  in the server's `AllPlaylists`, when its name is the title asked for; else the one of that name exactly, when only
+  one has it; else the official way. Never one in another case: the name is the official list's row, and a playlist
+  named alike in another case would be another playlist than the one tapped. (2.0.10-t11 took the household's
+  profile's playlists alone and left the offset out; the official list has every profile's playlists, its offset
+  their place in `AllPlaylists`, so 2.0.10-t12 finds the one tapped by both.)
+- **The zone, the profile, the turn, the 4 s wait and the outcome** are §19.4's (`play.js`), with one difference: a
+  playlist is not an album of the library, so the play waits for no library read; native mode on and connected, and
+  no check after an update pending (stage1.js), is enough. The zone is found before the playlists are read, so a play
+  with no zone waits for nothing. Answered Success, it is done; an answer Rouen can't read is an error, as no answer
+  is. Not sendable (native mode off or not connected, the check after an update, the connection being checked,
+  the playlists not sent within playlists.js's wait, no playlist of that name or two of it, several Roon profiles and
+  none chosen, no zone, the call refused before it went out) or refused: the official way, as before, and the log
+  says why. No answer: an error, not tried the official way.
+- **The answer** is the official one's shape (`invoked`, `playlist`), with `native: true`. Play Now and Shuffle still
+  end a run in the order shown first (`ordered.takeOver`), as before.
+
+**Not in this step** (the next, §19.11): a playlist's tracks (`/api/playlist`), the playlist list (`/api/playlists`), a
+track's own Play Now, Add Next and Queue (`/api/playlist/play-track`), and a run in the order shown
+(`/api/playlist/play-ordered`), which plays track by track: each names a track by its place in the official list of
+the playlist's rows, so they move together when the page is read from the server (Roon's own menu for a playlist's
+track is `PlayPlaylistItem`: Play From Here, `PlayPlaylist` from that item; Play Now, Add Next and Queue,
+`PlayTrack` of the item's track; Rouen's track actions are the last three). Start Radio (`PlaySwim`).
+
+**Proof.** `PlayPlaylist` is proven on the owner's server for smart playlists, Play and Shuffle (§12.4), with
+`Shuffle` alone in its PlayParameters. An ordinary playlist through it, and its `Priority` (the form §19.4 sends to
+`PlayAlbum`), are believed when the owner sees a playlist's Play Now, Shuffle, Add Next and Queue land where they should.
+
+### 19.11 A playlist's page and the playlist list (§19.3 step 6, §18.1 step 7, 2.0.10-t12)
+
+The playlist list (`/api/playlists`), a playlist's page (`/api/playlist`), its tracks' own Play Now, Add Next and Queue
+(`/api/playlist/play-track`) and a run in the order shown (`/api/playlist/play-ordered`, which plays track by track
+through the same), from the server's own playlists. The official browse's are `Universe.cs` on the server (the
+decompiled `Roon.Broker`, 2026-12-14), and Rouen's are built by the same rules, so they show what the official ones did:
+
+- **The list** is `LoadPlaylists`: every playlist of `Library.Playlists.AllPlaylists`, in that order, whoever's profile
+  it is; each `MakePlaylistItem`: its `Name`, under it `NTracks(TrackCount)` ("1 Track", "N Tracks"), no picture. A
+  playlist's offset is its place in that list, as the official list's is (that list has no headers). The list is
+  playlists.js's read; the read not sent within its wait, or a playlist sent without its id (its places would no longer
+  be the official list's): the official list. The covers' mosaics are merged in as before.
+- **A playlist** is the one at the offset asked for, when its name is the title asked for; else the one of that name
+  exactly, when only one has it; else the official way (the identity is `(offset, title)`, as it has been). Several
+  Roon profiles and none chosen: the official way, as everywhere (§19.4). A whole playlist's play (§19.10) finds it the
+  same way, so a playlist of another profile, or one of two of a name, is played as the one tapped.
+- **The page** is `LoadPlaylist`: its `Playlist::VirtualItemsQuery` (playlist-items.js, proven §12.2) a page of 100 at a
+  time, each page in a turn of its own, each `PlaylistItem`'s `Track` a row (`MakePlaylistItemItem`, which is
+  `MakeTrackItem`; `playlist-rows.js`): its `Title`; under it the line §19.5 ports (`album-page.js lineNamesOf`), and, as
+  `MakeTrackItem` does with `include_albumartist`, the album's `PerformedBy` added when the album is not Various Artists
+  and a credit before it had its merge key (then the names made distinct; none: "Various Artists"); its picture the
+  `Track.Album`'s `Image`, by the server's own key (§18.2 serves it). The page's Play row is counted in `total`, as the
+  official one's is, so `truncated` means the same (always false: a page is whole or not read).
+- **Read whole or not at all:** every row's track, title, line and picture come within the wait (each page 8 s), the
+  server says how many there are, and the read never goes past the room the connection keeps (as playlist-artists.js:
+  no page with under 70,000 objects of room left), up to the 10,000 rows the official read stops at. Known after the
+  first page: a playlist over 10,000 rows, or one whose pages left (at the first page's objects each) would leave under
+  that room, is refused then, before the room is taken. Anything less, the connection changing or failing during the
+  read, or its turn not free within play.js's 4 s (a library read holds it), is the official page, and the log says
+  why (not native mode simply off, which every request would say): a long playlist on a full connection still opens,
+  the official way. Each page is a turn of its own, as the smart playlists' read is (§12.2), so a play waits for one
+  page's turn at most; one slower than the play's wait goes the official way.
+- **What is kept:** the last page read of each playlist, by its `(offset, title)`, per connection, the 20 latest (its
+  tracks by their object ids, which name them on that connection alone). A track played from the page (`play-track`,
+  and each track of a run) is the kept page's row at its index, when its title (folded as the official way folds it)
+  is the one sent, else the first row of that title (a page read again and not read whole forgets the one kept); Play Now, Add Next and Queue, sent by `Transport::PlayTrack` with
+  §19.4's priorities, §19.10's outcome rules (no library read waited for; sent and not answered: an error, never the
+  official way after). No kept page (it was opened the official way, or on an earlier connection), no such row, or not
+  sent: the official way, as before.
+- **The answer** is the official one's shape (`title`, `subtitle`, `image_key` null, `tracks` each `{ index, title,
+  subtitle, image_key, track_no }`, `total`, `truncated`, `can_play`), with `native: true`; a title with its track
+  number stripped, as the official page strips it; `track_no` is null, as a playlist's rows are not numbered. The page itself needs no official pairing; the play routes still ask for it, as
+  §19.10's does.
+
+**Not in this step:** the playlist covers' mosaic (`/api/playlist/art`) keeps its official walk; Start Radio; Play From
+Here (Rouen has none).
+
+**Proof.** `VirtualItemsQuery` is proven (§12.2), and its pages push each item's `Track`; that they push the track's
+credits, performers, album and picture too, which a row needs, is believed when the owner's playlist pages show their
+lines and covers as before; until then a page whose rows don't come whole is the official one. `PlayTrack` is §19.5's.
+
+### 19.12 TIDAL's and Qobuz's menus and lists (§19.3 step 6, §18.1 step 8, 2.0.10-t13)
+
+A service's own levels (`/api/streaming/level` from `tidal` or `qobuz`), from the server's own `Tidal` and `Qobuz`
+services, the `Broker`'s members of those names. The official browse's are `Universe.cs` (`LoadTidal…`, `LoadQobuz…`),
+and Rouen's are laid out and made by the same rules (`streaming-tree.js`, `streaming-levels.js`), so a level shows
+what the official one did, its items at the same places, and the official walk opens whatever is tapped on it:
+
+- **The menus** are the browse's own, in its order: TIDAL's What's New (Albums: New, Recommended, Top 20, Masters;
+  Playlists: New, Recommended, Exclusive; Tracks: New, Recommended, Top20), TIDAL Rising (Albums, Tracks), Playlists,
+  Genres, Your Favorites (Artists, Albums, Tracks); Qobuz's New Releases (Qobuz grand selection, Still Trending, Press
+  Awards, Top albums on Qobuz), Playlists (New Releases, Focus, Listening With, Label Stories, Moods, Events and Media),
+  Taste of Qobuz (Ideal Discography, Qobuzzissimes), My Qobuz (My Playlists, Favorite Artists, Favorite Albums,
+  Favorite Tracks): what the owner's server showed (§10.2). A menu is sent with nothing asked of the server.
+- **A list** is its one call (`streaming-sig.js`, 33 reads, the catalogue's strings), asked as the browse asks it: from
+  0 for 50, or for 4,700 for the favourites; Qobuz's editorial lists with no genre (an empty `IList<string>`, framed as
+  a collection argument is, §10.1); TIDAL's Playlists (`GetMoods`) and Genres (`GetGenres`) with nothing. The answer is
+  a `PartialList<T>` (its `Items` a length-prefixed list) or, for moods and genres, a bare list (`answer-list.js`).
+- **Each item** as the browse makes it: an album (`MakeAlbumItem`) its `Title`, under it its `PerformedBy`, its
+  `Image`; a playlist (`MakePlaylistItem`) its `Name` and `NTracks(TrackCount)`, no picture; a track `MakeTrackItem`
+  (§19.11's row); an artist (`MakeTidalArtistItem`, `MakeQobuzArtistItem`) its `Name` and `Avatar`; a mood or a genre
+  its `Name` and `Image`. A subtitle is read as names, as the official answer's is. The level's title is the menu's.
+- **Read whole or not at all:** the call sent in a turn, the turn not waited for longer than a play waits (play.js's
+  4 s); its answer awaited outside the turn, up to 15 s, a quiet call (methods.js `QUIET`, as the review's: the service
+  answers once its cloud has, so one left unanswered marks nothing uncertain and holds no play up); then every item,
+  its objects and its picture, within 8 s, and an item that never can be one (none, a track not by reference, an
+  object without its name) ends the wait at once; and never with under 25,000 objects of room left and ten more for
+  each item asked for (a favourites list of 4,700 is then the official browse's on a full connection). A list read is
+  kept a minute per connection (the 12 latest), so its pages are one read; one asked for again while it is read is the
+  same read; one the server refused, answered otherwise, or didn't send whole is the official browse's for a minute
+  without asking again. Native mode off or checking after an update, no connection, the connection changing, or any of
+  those: the official browse, and the log says why (not native mode off or checking, no connection, nor an item of a
+  list, which every request would say). The menus too are the server's only while native mode is in force with a
+  connection. A level read from the server needs no official pairing.
+
+**Not in this step:** an item of a list opened (an album's, a playlist's or an artist's page; a mood's or a genre's
+level, whose reads take the mood or genre itself), a search, and every play: the official browse's, by the path of
+titles and places the server's levels gave, which are the official ones.
+
+**Proof.** None of the 33 reads has been sent before; each is a read (`Get…`, its answer a callback) and changes
+nothing. They are believed when the owner's TIDAL and Qobuz show their menus and lists, with their covers, as before,
+and the log says `[streaming] … from your server`; until then a list not read whole is the official one.
+
+### 19.13 A TIDAL or Qobuz album's page (§18.1 step 8, 2.0.10-t14)
+
+An album opened from one of §19.12's lists (`/api/streaming/level` whose path ends on an album of a list of albums),
+from the server: the official browse's page is `Universe.cs` `LoadAlbum`, and Rouen's is made by its rules
+(`streaming-album.js`):
+
+- **Which album:** the list as §19.12 reads it (kept a minute, or read again), its item at the place asked for when its
+  title is the one asked for, else the first of that title (as the official walk finds it); what the list holds there
+  is the server's own album object, which `Library::GetAlbum` (proven, §16.6) is sent with.
+- **The page:** its menu "Play Album", whose actions are `PlayAlbum`'s, in its order: Play Now, Add Next, Queue, Start
+  Radio; then each track as `MakeTrackItem` makes it without the album artist or a picture: "N. Title", or
+  "M-N Title" when any track is off disc 1, under it its credits' line (§19.5's `lineOf`). The level's title is the
+  album's; `self` is the list's item (its credit read as names); whether the library holds the album is asked as the
+  official page asks it (`libraryRecord`, v1.9.41).
+- **Whole or not at all:** `GetAlbum` sent in a turn (not waited for longer than a play waits), its answer awaited
+  outside it, up to 20 s (the server asks the service for it; not a quiet call, as its answer names an object the
+  connection then holds); then the Album, every track, its credits and their artists within 8 s each; never with under
+  25,000 objects of room left. A hidden track (`LoadAlbum` leaves those out, so the places would no longer be the
+  official ones), the album not on the list, the list not read, or anything else short of a whole page: the official
+  page, and the log says why. The Album is kept per connection (the 20 latest) while all of its page stays in the
+  graph, so opening it again asks nothing (anything of it gone: asked for afresh); an album asked for again while it
+  is asked for is the same request; one the server refused or didn't send whole is the official page's for a minute
+  without asking again (so a slow service costs at most one wait, and one check of the connection, a minute). `self`'s
+  place is the one asked for, as the official page's is.
+
+**Not in this step:** a playlist's or an artist's page, a mood's or a genre's level; and every play, a track's too,
+which stays the official browse's, by the path and the places this page gave (the official ones).
+
+**Proof.** `GetAlbum` is proven on library albums (§16.6); sent with a TIDAL or Qobuz album object, it is believed when
+the owner's streaming album pages show their tracks and lines as before and the log says `[streaming] album …`.
+
+### 19.14 A TIDAL or Qobuz artist's page (§18.1 step 8, 2.0.10-t15)
+
+An artist opened from one of §19.12's lists of artists (TIDAL's Your Favorites › Artists, Qobuz's My Qobuz › Favorite
+Artists), from the server: the official browse's page is `Universe.cs` `LoadTidalArtist` / `LoadQobuzArtist`, and
+Rouen's is made by its rules (`streaming-artist.js`):
+
+- **Which artist:** the list as §19.12 reads it, its item at the place asked for when its name is the one asked for,
+  else the first of that name (§19.13's rule); what the list holds there is the server's `PerformerLite`, whose
+  `PerformerId` (the service's own id, a long) its albums are asked for by. An artist without one (0, or none): the
+  official page, and so is one the connection no longer holds.
+- **The page:** its menu "Play Artist", whose actions are `PlayArtist`'s, in its order: Shuffle, Start Radio; then each
+  album of the service's `GetPerformerMainAlbumLites(long PerformerId, cb)` as `MakeAlbumItem` makes it (§19.12's row:
+  its title, its artist's names, its picture). The level's title and `self` are the list's artist, `self`'s place the
+  one asked for.
+- **Its albums are a list:** read as §19.12 reads one (one quiet call, kept a minute per connection and artist, a
+  refusal remembered a minute, a read asked for again while it is asked for the same request); the artist's list and
+  its albums read on one connection, or the official page. The room checked for is a page's 500 albums (the official
+  page's most); no albums (a null answer reads as none) or more than 500: the official page, which says which. A list
+  read again within its minute is kept as the latest again, so the list of artists stays while artist after artist is
+  opened from it. Two new reads, `Tidal::GetPerformerMainAlbumLites` and
+  `Qobuz::GetPerformerMainAlbumLites` (`streaming-sig.js`, 35 reads in all).
+- **An album opened from the page** is §19.13's, the very one shown: its place on the page less the menu (the page's
+  places are the official ones, the menu first), else the first of its title.
+
+**Not in this step:** a playlist's page, a mood's or a genre's level; Shuffle, Start Radio and every play, which stay
+the official browse's, by the path and the places this page gave (the official ones).
+
+**Proof.** Neither read has been sent before; each is a read (`Get…`, its answer a callback) and changes nothing. They
+are believed when the owner's TIDAL and Qobuz artist pages show their albums as before and the log says
+`[streaming] artist "…": N albums from your server`.
+
+### 19.15 A TIDAL or Qobuz playlist's page (§18.1 step 8, 2.0.10-t16)
+
+A playlist opened from one of §19.12's lists of playlists (TIDAL's What's New › Playlists, Qobuz's Playlists, My
+Playlists and the rest), from the server. The server's browse opens one as it opens a playlist of the library
+(`Universe.cs` `MakePlaylistItem` → `LoadPlaylist`), so its page is §19.11's, made by `streaming-playlist.js`:
+
+- **Which playlist:** the list as §19.12 reads it, its item at the place asked for when its name is the one asked for,
+  else the first of that name (§19.13's rule); what the list holds there is the server's own `Playlist` object.
+- **The page:** its menu "Play Playlist", whose actions are `PlayPlaylist`'s, in its order: Play Now, Shuffle, Add
+  Next, Queue, Start Radio; then each of its items as `MakePlaylistItemItem` makes it (`MakeTrackItem` with the album
+  artist): §19.11's rows, read whole by `Playlist::VirtualItemsQuery` (proven, §12.2) a hundred at a time as the
+  profile Rouen reads as, on the connection the list was read on (`playlist-page.js` `rowsOf`), with §19.11's limits
+  (10,000 tracks, room on the connection, each page within its wait). The level's title and `self` are the list's
+  playlist, `self`'s place the one asked for.
+- **Kept:** a playlist's tracks a minute per connection (the 20 latest used); one asked for again while it is read is
+  the same read; one the server didn't send whole (no count, not all within the wait, over 10,000 tracks, its query
+  refused) is the official page's for a minute without asking again; one not read for the connection's state then (a
+  busy turn, too little room, a check) is asked for again the next time.
+
+**Not in this step:** a mood's or a genre's level; every play, a track's too, which stays the official browse's, by
+the path and the places this page gave (the official ones).
+
+**Proof.** `VirtualItemsQuery` is proven on library playlists (§12.2); on a TIDAL or Qobuz playlist object it is
+believed when the owner's streaming playlist pages show their tracks and lines as before and the log says
+`[streaming] playlist "…": N tracks from your server`.
+
+### 19.16 TIDAL's moods and genres (§18.1 step 8, 2.0.10-t17)
+
+The levels under TIDAL's Playlists (its moods) and Genres, from the server, as its browse makes them
+(`Universe.cs` `LoadTidalMoodPlaylists`, `LoadTidalGenre`, `LoadTidalGenreNewPlaylists` / `NewAlbums` / `NewTracks`);
+Qobuz's browse has no such level (its Moods and Genres are §19.12's lists):
+
+- **A mood:** its playlists, `Tidal::GetMoodPlaylists(TidalMood, 0, 50)`, each made as `MakePlaylistItem` makes it.
+- **A genre:** its menu, New Playlists, New Albums, New Tracks (in that order, no read of its own, shown only for a
+  genre on the list the server sent); each of them a list, `Tidal::GetGenrePlaylists` / `GetGenreAlbums` /
+  `GetGenreTracks(TidalGenre, 0, 50)`, each item made as §19.12's lists make theirs.
+- **The mood or the genre** is the list of them as §19.12 reads it (kept a minute), its item at the place asked for
+  when its name is the one asked for, else the first of that name (§19.13's rule); it is sent as the server's own
+  object, by reference, as `Library::GetAlbum` is sent its album (both adapters read the argument with `GetObject`).
+  One held by value, or one not on the list: the official level. The object is sent only on the connection that list
+  was read on (an object id names an object on its own connection alone), or the official level. A mood's level and a
+  genre's menu are titled with its name as the server sent it.
+- **Each list** is read as §19.12's are (one quiet call, kept a minute per connection and mood or genre, a refusal
+  remembered a minute, a read under way shared), so an album or a playlist opened from one is the server's page
+  (§19.13, §19.15), the very one shown. Four new reads (`streaming-sig.js`, 39 in all).
+
+**Not in this step:** every play, which stays the official browse's, by the path and the places these levels gave (the
+official ones).
+
+**Proof.** None of the four reads has been sent before; each is a read (`Get…`, its answer a callback) and changes
+nothing. They are believed when the owner's TIDAL moods and genres show their lists as before and the log says
+`[streaming] TIDAL moodPlaylists: N from your server` (and `genrePlaylists`, `genreAlbums`, `genreTracks`).
+
+### 19.17 TIDAL's and Qobuz's plays (§18.1 step 8, 2.0.10-t18)
+
+The plays of the pages and lists §19.12–§19.16 read, sent by the server's own Transport on the very objects shown, as
+its browse's menus send them (`Universe.cs` `PlayAlbum`, `PlayPlaylist`, `PlayTrack`, `PlayPlaylistItem`); no new
+method:
+
+- **An album's page** (§19.13): Play Now, Add Next, Queue, `Transport::PlayAlbum` on the Album `Library::GetAlbum`
+  answered with, as §19.4 sends a library album's.
+- **A playlist's page** (§19.15): Play Now, Shuffle, Add Next, Queue, `Transport::PlayPlaylist` on the list's own
+  playlist object with no item, as §19.10 sends a library playlist's.
+- **A track** of an album's page (`LoadAlbum` makes each with `MakeTrackItem`), of a playlist's page (its row's Track,
+  as §19.11), or of a list of tracks (§19.12, §19.16: the list's item at its place): Play Now, Add Next, Queue,
+  `Transport::PlayTrack` on that Track, as §19.5 sends an album's track.
+- **Which one:** the page or the list the path ends on as it is kept, whatever its age (the one shown, or read since):
+  nothing is read on a play, so a play waits on no service's cloud and plays reach the server's turn in the order
+  asked. The album or playlist at the very place asked for when its title is the one shown there, a track likewise
+  (not §19.13's first of that title, which a page's read keeps); one not kept, moved, held by value, or read on an
+  earlier connection (an object id names an object on its own connection alone) is not sent.
+- **Not sent, the official browse's:** a playlist track's Play From Here, a search (Start Radio and an artist's
+  Shuffle are the server's own since 2.0.10-t24, §19.23),
+  a page or list not kept whole, native mode off; the usual of these are not a log line each. A play sent and not answered is an error, never played again the
+  official way (§19.4's rule: a second play would play twice).
+
+**Proof.** `PlayAlbum`, `PlayTrack` and `PlayPlaylist` are proven (§19.4, §19.5, §19.10); what is new is the object
+they are sent: a TIDAL or Qobuz album, track or playlist, which the server's own browse sends the same methods. They
+are believed when the owner's TIDAL and Qobuz plays start as before and the log says `Queue: "…" on "…"` (the play sent)
+rather than `[streaming] play from the official browse: …`.
+
+### 19.18 Roon's search on the streaming screen (§18.1 step 8, 2.0.10-t19)
+
+The streaming screen's search (its level for the words typed, and the lists under it) from the server, as its browse
+makes it (`Universe.cs` `LoadSearch`, `LoadSearchArtists` / `Albums` / `Playlists` / `Tracks`):
+
+- **The search:** `Library::UnifiedSearch` (proven, §9.1) as the profile chosen, the words typed, `MaxCount` 50 (what
+  `LoadSearch` asks for; §9.1's 20 stays for its own searches), its result object waited for whole: every list the
+  level counts, as §9.1 reads one (all its items come, none cut short).
+- **The level:** the top hit, the last of `LoadSearch`'s `Top…` the result holds in its order (an artist, an album's
+  versions or a track's here; a composer or a work: the official level), then each list that holds any, in its order,
+  Artists, Albums, Composers, Playlists, Tags, Tracks, Works, each "N Results"; "No Results" alone when none.
+- **A list:** Artists as `MakeArtistItem` (Name, "N Albums" of `MainPerformerAlbumCount`, Avatar), Albums as
+  `MakeAlbumVersionsItem` (each versions' first album as `MakeAlbumItem`), Playlists as `MakePlaylistItem`, Tracks as
+  `MakeTrackVersionsItem` (each versions' first track as `MakeTrackItem`); Composers, Tags and Works, the official
+  browse's. The top hit is an item (one titled as a list too), never a list.
+- **Kept:** the result per connection, profile and words, a minute, the 5 latest used, so the level's pages and its
+  lists are one search; one let go (asked for after its minute, or the oldest of more than 5) is
+  `UnifiedSearchResults::Dispose()`d (proven, §9.1), sent without waiting, and Rouen's copy of the result object alone
+  forgotten (what it named stays, §9.1). One not shown (not whole within the wait, a top hit the official way's, the
+  connection changed) is let go at once, and remembered as not shown the same minute (the 20 latest), so its pages and
+  lists go the official way at once rather than each asking again. Asked only while the connection has room (find.js
+  `noRoom`).
+
+**Not in this step:** anything opened from a list (an album's versions and its page, an artist's page, a playlist's
+page), and every play: the official browse's, by the terms, the path and the places this level gave. The official
+browse searches again, perhaps as another profile, so its places can differ from those shown: its walk takes, of two
+of one title, the one whose subtitle says what the kept search showed at that place (`seen`, nothing sent); none
+that says it, the one at its place as before.
+
+**Proof.** No new method; `MaxCount` 50 is a new value of a proven parameter. Believed when the owner's searches show
+as before and the log says `[streaming] search "…": N from your server`.
+
+### 19.19 What Roon's search opens and plays (§18.1 step 8, 2.0.10-t20)
+
+What the search's level and lists (§19.18) open and play, from the server, as its browse makes them (`Universe.cs`
+`MakeAlbumVersionsItem`, `LoadAlbumVersions`, `LoadAlbum`, `MakeTrackVersionsItem`; `streaming-search-open.js`):
+
+- **An album** (the top hit, or an item of the Albums list, at its place, else the first of its title): its versions,
+  each as `MakeAlbumItem`, from the search kept, waited for whole. Versions holding only the album opened (the item is
+  their first) are entered at once and the step said, as `streaming.js` enters the official level that holds only the
+  album it was opened from (v1.9.39).
+- **A version:** its page as §19.13 makes a TIDAL or Qobuz album's (`Library::GetAlbum`, proven, §16.6; kept, a refusal
+  remembered a minute), from the version at its place, else the first of its title; its self at the place asked for.
+- **Their plays,** as §19.17 sends a service's: the page's Play Now, Add Next and Queue by `PlayAlbum`, its tracks' by
+  `PlayTrack`, only from what is kept (the search whatever its age, the page whole) and only the album and version at
+  their very places; never waiting for anything still to come.
+- **A track** (the top hit at 0, or the Tracks list's at its place, its title the one shown): `MakeTrackVersionsItem`
+  shows its versions' first, and that one is played by `PlayTrack`, from the search kept.
+- **The rest** stays the official browse's: an artist's or a playlist's page and their plays, Composers, Tags, Works,
+  a page's Start Radio (§19.23's since 2.0.10-t24); and anything not sent, by the path and the places the level gave (§19.18's `seen`).
+
+**Proof.** No new method: `GetAlbum`, `PlayAlbum` and `PlayTrack` as §19.13 and §19.17 send them. Believed when the
+owner's searched albums open and play as before, and the log says `[streaming] album "…" of the search: N tracks from
+your server` and `Play Now: "…" on "…"` rather than `[streaming] play from the official browse: …`.
+
+### 19.20 A playlist opened from Roon's search (§18.1 step 8, 2.0.10-t21)
+
+The search's Playlists list (`MakePlaylistItem`) opens `LoadPlaylist`, the page §19.11 and §19.15 already make: "Play
+Playlist", then its items (`Playlist::VirtualItemsQuery`, proven, §12.2), kept as §19.15 keeps a service playlist's.
+
+- **Which one:** the list's item at its place, else the first of its name, from the search kept (§19.18); the top hit
+  (never a playlist) is not the list, whatever its title: an album top hit titled "Playlists" opens and plays as
+  §19.19's album. Its self is at the place asked for. The list itself not shown (not all come, or one it can't show):
+  the level's own reason, logged, as an album list's.
+- **Its plays,** as §19.17 sends a service playlist's: Play Now, Shuffle, Add Next and Queue by `PlayPlaylist`, an
+  item by `PlayPlaylistItem`'s track, only from what is kept (the search whatever its age, the rows read), the
+  playlist at its very place; Start Radio the official browse's (§19.23's since 2.0.10-t24).
+- **Still the official browse's:** Composers, Tags and Works; an artist's page from the search is §19.22's since 2.0.10-t23.
+
+**Proof.** No new method. Believed when a playlist found by the owner's search opens and plays as before, and the log
+says `[streaming] playlist "…" of the search: N tracks from your server`.
+
+### 19.21 Finding the server itself (§19.3 step 7, §17.3 A, 2.0.10-t22)
+
+The native link needs only the server's address and its `core_id` (§17.1). Until now both came from the extension's
+pairing, so the link waited for Rouen to be enabled in Roon's Settings → Extensions. Rouen now finds the server as
+Roon's own apps do, by SOOD (`lib/roon-direct/discovery.js`):
+
+- **The query.** One UDP socket of Rouen's own (any port) sends SOOD's query for Roon Core's service id
+  (`00720724-5143-4a9b-abac-0e50cba674bb`, node-roon-api's) to port 9003: to the multicast group 239.255.90.90 (by the
+  system's default interface), to each IPv4 interface's broadcast address, and, when `ROON_CORE_IP` is set (Docker on
+  macOS, no multicast), straight to that address. Every 10 s until a server answers, then every minute. The packet is
+  node-roon-api's own (`sood.js`), written in the module so it can go to one address and be tested without a network.
+  A socket that fails is said and opened again at the next query; one that can't broadcast is said, and still asks
+  the group and `ROON_CORE_IP`.
+- **The answer.** A reply (type `R`) for that service id with a `unique_id` is a server: its address the one the
+  reply came from (never one it names: `_replyaddr` is for queries; one of Rouen's own addresses is reached on the
+  loopback, as node-roon-api does), its `unique_id` as the `core_id`. A server answering from a second address while
+  its first still answers (several network interfaces) stays where it is; it moves only when that address was silent
+  two whole rounds (130 s), or at once to `ROON_CORE_IP`'s (named as an address; a host name gets no preference).
+- **Which server.** While paired, the pairing's. Unpaired, the one native mode last read (stage 1's stored `coreId`);
+  a Rouen never tied to one (a first install, the extension never enabled) takes the first server that answers (the
+  first still answering, if it has gone silent two rounds), so
+  that once Roon is set up with its own remote app, Rouen reaches it with no Extensions step at all (the owner,
+  2026-12-14: "auto discover the Roon server and act as an unofficial Roon remote app"). Any other server is said once
+  in the log, "not used". (Choosing one in Settings, for a network with several, stays §17.3 A's.)
+- **What the link takes.** The pairing's address, `core_id` and version while paired (proven, §17.1). Without a
+  pairing, the server found, with the version the pairing last gave for that same `core_id` (stage 1's stored one),
+  else none; never SOOD's `display_version`: it is not proven the same, and a difference would read as a server
+  update, a whole read again on every start. A version unknown on either side is no update in stage 1 (a server
+  found before any pairing has none; the pairing that comes later gives one, and that is not a change). The pairing's
+  version for a server read without one is recorded then, so its next update is seen. A pairing that brings nothing new
+  while a check is already under way (SOOD's answer set it going, then the pairing came) does not start the check again. Unpaired, a
+  server update is not seen as one; the server restarts with it, and the link that opens again reads everything
+  afresh on its new session. The server found, or moved, asks stage 1 again as a pairing does (`paired()`) only
+  while unpaired, so the link comes up without the extension enabled. The link remembers the `core_id` and address
+  it opened to: named another server (the pairing comes for another than the one found first), it closes and opens
+  to that one at once, and one named while the link is still opening is not used: that opening is closed and the named
+  one opened; while down, the same server at a new address is tried at once, not at the retry. Covers
+  (`roonCoreHost()`) take the found address too, at the image port `ROON_CORE_PORT` or 9330 as before.
+  `ROUEN_NATIVE=off`, or native mode declined, asks nothing.
+- **What it is not.** SOOD calls nothing on the server: it is how every Roon app on the network finds it. The rest of
+  Rouen that still uses the official API (§17.2) waited for the pairing until §19.24 (2.0.10-t25); what still does is
+  listed there.
+
+**Proof.** That `unique_id` is the `core_id` is believed (node-roon-api pairs by it), not proven. The pairing usually
+comes after SOOD's first answer (and, on a first install, may never come), so when it comes the log says, once per server while Rouen runs, `[roon-direct] discovery: the
+pairing's server is "…" found at …: its id is the pairing's`, or `is not among those found`. Believed when the owner's
+log says `its id is the pairing's`, and, with Rouen disabled in Roon's Settings → Extensions, `[roon-direct] link up`
+follows `discovery: found Roon server "…"`.
+
+### 19.22 An artist's page opened from Roon's search (§18.1 step 8, 2.0.10-t23)
+
+The search's artists (its top hit when it is one, and the items of its Artists list) were the last of its items opened
+by the official browse. Roon's own browse opens each by `LoadArtist` (Universe.cs, `MakeArtistItem`): a library
+`AlbumQuery` of `DefaultAlbumQuery` (ordered by `Title`) with `RequireMainPerformers = [the performer]`, and "Play
+Artist" (an action list: Shuffle, Start Radio, `PlayArtist`) before its albums, each `MakeAlbumItem` (title, the album's
+performers, its picture) opening `LoadAlbum`. Rouen now makes that page from the server (`lib/roon-direct/search-artist.js`):
+
+- **Which artist:** the top hit when the search's top is an artist, at its place (0); else the Artists list's item at
+  its place, else the first of its name (§19.18), from the search kept. Its object (the `PerformerLite` the search
+  sent) is the performer asked for, by reference, as §6 of plays-on.md asks for one.
+- **Its albums:** one `Library::VirtualAlbumQuery` of `UiLanguage "en"`, an `AlbumQueryOrdering` of `Title` (4,
+  ascending) and `RequireMainPerformers` = [the performer], read and released page by page and disposed, as
+  `appears-on.js` reads a credit kind (its `kindOids`, now with the order as a choice), in the connection's turn when
+  it is free within a play's wait (4 s; else the official page), each page waited for 4 s. Each album is named from
+  the library records the connection read (by object id: title, artist, picture), as "Appears on" names its own.
+  The official page instead, said why: one album the library read does not hold yet (left out, every later place
+  would differ from Roon's, and the official walk goes by places); a Count as large as the library (the criterion
+  misread, plays-on.md §4); more than five pages of 100 (said at once, none paged). None: "Play Artist" alone, as
+  Roon's own shows. Kept a minute per search and artist, so an album opened from the page is the very one shown; a
+  refusal (the server's, or one of those) remembered a minute, a busy turn or a changed connection not; a read
+  already going shared.
+- **An album opened from it:** its page as §19.19 makes a version's (`Library::GetAlbum`, `streaming-album.js`), and
+  its plays (Play Now, Add Next, Queue by `PlayAlbum`; a track by `PlayTrack`) as §19.17 sends them, only from what is
+  kept, at its very place.
+- **Still the official browse's:** Composers, Tags and Works. "Play Artist" (Shuffle, Start Radio) is the server's
+  own since 2.0.10-t24 (§19.23).
+
+**Proof.** The order with a performer is new: `AlbumQueryOrdering` (proven with genres, a smart playlist's Focus,
+§12.7) beside `RequireMainPerformers` (proven, plays-on.md §6). Believed when an artist found by the owner's search
+opens with their albums in the order Roon's own app shows, and the log says
+`[streaming] artist "…" of the search: N albums from your server`.
+
+### 19.23 Start Radio and Play Artist (§18.1 step 8, 2.0.10-t24)
+
+The plays §19.4–§19.22 left to the official browse because they go by another method: every Start Radio and an
+artist's Shuffle. Roon's own browse sends each as one `Transport::PlaySwim(Zone, Sooid profile, SwimParameters)`
+(`Universe.cs` `PlayApiSwim`), the object it holds as the seed, `Priority` Now (0) and `PreplayTrackFromSeed`:
+
+| Menu | `Universe.cs` | `SwimParameters` |
+|---|---|---|
+| An album's Start Radio | `SwimAlbum` | `Albums` = [the album] |
+| A playlist's Start Radio | `SwimPlaylist` | `Playlists` = [the playlist] |
+| An artist's Play Artist → Shuffle | `SwimArtist(limittoseed: true)` | `Performers` = [the performer], `LimitToSeed` |
+| An artist's Play Artist → Start Radio | `SwimArtist(limittoseed: false)` | `Performers` = [the performer] |
+
+Rouen now sends them so (`lib/roon-direct/swim.js` `swimArgs` and `swimFeedback`; `play.js` `swimOf` and `artist`), on
+the object the play would otherwise have gone by, by the rules of the play beside it:
+
+- **A library album** (§19.4): the album of the library in force, read on this connection, as Play Now's.
+- **A library playlist** (§19.10): the playlist at the place asked for with that name, else the one of that name.
+- **A TIDAL or Qobuz album's or playlist's page** (§19.17), and **one opened from the search** (§19.19, §19.20): the
+  page's object as it is kept, at its very place.
+- **A TIDAL or Qobuz artist's page** (§19.14): the list's artist at its place when its name is the one shown, from
+  the list as it is kept (nothing read on a play); the `PerformerLite` the list holds, by reference.
+- **An artist's page opened from the search** (§19.22): the search's artist at its place, from the search as it is
+  kept; its `PerformerLite`, by reference.
+
+`SwimParameters` is written inline as Roon's `TypeDirectory` declares it (25 members, `BrokerId` to `IncludeHidden`;
+its lists `LengthPrefixed`, 24, where the upstream catalogue says 23), only the members set and in their order, as its
+adapter writes them: `Priority` left out at Now, each list a length-prefixed count and object ids (`refList`, as
+`RequireMainPerformers` is sent, §19.22), each bool only when true.
+
+**Its answer.** The server answers `PlaySwim` only once the radio is made (`Module.cs` `PlaySwim`: `MakeSwimParameters`,
+then `CreateSwimSession`, which may ask Roon's cloud) or, for an artist's Shuffle, once up to 5000 tracks are gathered
+and played, so the call is waited for 30 s, not a play's 10. And it answers success when it made no radio: its
+`PlayFeedback` (by value) says what it did, `SwimStarted` (5) for a radio, `PlayedTracks` (1) for a Shuffle;
+`None` (0, left out of the bytes) when the session couldn't be made, the zone stopped; `FailedInMeasurementMode` (6)
+while it measures a zone. Anything but the first two is an error said to the user, not played the official way (which
+sends the same `PlaySwim`).
+
+Anything not held as the rules above ask (not kept, moved, by value, an earlier connection), native mode off or
+the server refusing it is the official browse's, as before; a play sent and not answered is an error, never played
+again the official way (§19.4). The seed is the one at its very place, as a play's (§19.17), not the first of its
+name an open falls back to. A track's Start Radio (`SwimTrack`) stays the official browse's.
+
+**Proof.** `PlaySwim` (method 117) was never sent by Rouen; its signature is the catalogue's and its arguments are
+read from the decompiled proxy and `SwimParameters`' adapter. It is believed when the owner's Start Radio on an album,
+a playlist and an artist, and an artist's Shuffle, start as Roon's own do and the log says `Start Radio: … on "…"` (or
+`Shuffle: the artist "…" on "…"`) rather than the official way's line.
+
+### 19.24 Without the extension (§19.3 step 7, §17.3 D's first half, 2.0.10-t25)
+
+**Why.** t22 found the server and opened the native link without the pairing, but the rest of Rouen still waited for
+it. The owner, 2026-12-14, on a fresh Docker install with Rouen never enabled in Roon's Extensions: native mode
+connected and read 8,002 albums, while the app said "Waiting for Roon Core… Enable this extension" and the Library
+"Not paired with Roon Core yet". Three things held it there:
+
+1. the app's start (`/api/status`'s `paired`) is the pairing alone;
+2. the library the screens read (`albumIndex`) is made only once the official walk has read a list: `showLibrary`
+   takes the server's own list only beside the official one, and the server's read publishes nothing without it;
+3. about forty routes and timers return 503, or nothing, while unpaired, though most already work natively.
+
+**Connected** (`lib/roon-direct/unpaired.js`). Rouen is connected when it is paired, or when native mode is in force
+with the server's library read on this run (`roonDirect.albums()`: after a restart the sources come back from the cache
+before the list is read again, and a library still empty is not one to show). Alone is connected without the pairing.
+Every gate that stood for "the server can be reached" asks this, never `core`. While native mode checks the server again
+(an update, a retry) the list is not in force, so alone Rouen is not connected for that while; paired, the official way
+answers meanwhile, as before.
+
+**The start.** `/api/status`'s `paired` is connected. `via` says how: `"extension"` (paired), `"server"` (alone), or
+null. `core_id` and `core_name` are the pairing's, else the server found's (§19.21). The app's waiting banner is
+unchanged: it shows only while neither way reaches the server, and enabling Rouen in Extensions is still one way in.
+
+**The library.** Alone, the screens read the server's own list (`showLibrary`'s `alone`). With no official list,
+every album has an offset past the end (`PAST_END`), as a hidden one has (§19.6), and opens and plays only natively
+(`recordAt`: the server's own album, §19.4, §19.5). A server read that changes the list publishes it alone as it does
+paired. `ensureAlbumIndex` publishes the server's list once, never starting the official walk, which needs the pairing;
+an empty list stays published until the server's read changes it, not again on every request.
+The first list published alone starts what the official first build started: the `/music` metadata scan, the labels
+seed, Smart Picks' and Discover's timers. A pairing that comes later walks the official list at once (alone's list
+is no official list, so `startIndexMaintenance` asks `publicIndex`, not whether an index is built); the albums
+then pair with its rows (§3.2), and a tile holding an alone offset opens through the client's expected title and
+artist (`recordAt`'s `expect`), as any stale offset does.
+
+**Zones.** Alone, the zones are the server's own (§18.3), as they already were with the link up. Unpaired while
+running (Rouen disabled in Extensions), the official zones go and the server's own are read again at once, rather than
+at the server's next push: the map is never empty while the link is up. This is the unpairing's last step, after the
+per-zone working state (Radio's, the scrobbler's, the transitions) is cleared, so the zones' `added` hooks record
+afresh rather than being wiped after.
+
+**Routes.** A route or timer whose official call has a native way first, or which reads only Rouen's own data, asks
+connected: library and filters, Home (unplayed, history, album of the day, genre groups), labels, the Shelf, search,
+stats, Time Machine, Smart Picks and Discover, random and unheard picks, shortcuts, album pages and plays, the queue
+history plays (one or several), transport, grouping, pause and mute all, transfer, zone settings and reads, devices,
+Radio's start, its stand-down and resume (native first), playlists' plays, the wall display, covers' prewarm, the zone
+dump. In a module that used `core` only as that gate, the dependency is renamed `connected` (one commit, no stale
+reference); where `core` is also the official fallback, `connected` stands beside it. Each official fallback already
+answers "Not paired" without the pairing; none is sent.
+
+**What still needs the extension after t25** (each its own branch, §17.3 D's second half): a smart playlist's track
+list, adding albums to a Rouen playlist, the shared-playlist import's deep pass, the now-playing album page, the list
+of streaming services, a playlist's cover mosaic on a cache miss, Rescan and Reindex, the scrobbler's track lists, a
+play from a filtered list (a genre's, a tag's or a label's offsets: alone it answers the official layer's "Not paired"
+as an error), and the debug routes other than the zone dump (debug album, label scan, browse). Without the pairing
+each answers as it did.
+
+**Believed when** the owner's fresh install, with Rouen never enabled in Roon's Extensions, opens on Home with the
+library, its covers and its zones, plays an album, and the log says `[roon-direct] alone: the server's own list,
+N albums`.
+
+### 19.25 Albums' and playlists' contents read alone (§19.24's list, 2.0.10-t26)
+
+**Why.** After §19.24, an album's track list read without showing its page still went through the official browse alone,
+and a playlist's cover mosaic on a cache miss walked the official playlist: each answered "Not paired" without the
+extension, though the server's own album (§19.5) and playlist page (§19.11) already read both.
+
+**Albums.** Each read takes the server's own album first (§19.5), else the official way exactly as before. Their gates
+ask connected (§19.24).
+- A smart playlist's track list (`/api/smart-playlist`) and the albums added to a Rouen playlist
+  (`/api/user-playlists/add-albums`) read rows through `lib/album-tracks.js`: `nativeAlbum` (lib/album-page.js: the
+  server's tracks, nothing filed), else index.js's `officialAlbumTracks`, the official browse into the album as the
+  routes read it until t26 (no action drill, the zone passed on, Roon's "N. " numbering).
+  - `track_index` is the row's place in the album, as a track play takes it.
+  - `track_no` is Roon's number. From the server's album it is the row's place on its disc counted from 1, the order
+    of its Tracks.
+- The shared-playlist import's deep pass (and its `deep_available`): `nativeAlbum`, its tracks filed at once (the
+  lookup follows straight after) and never a hidden copy's under the visible album's name (§19.6); else the official
+  open, which writes through.
+- The scrobbler's track lists (lib/listening/): `openAlbum`, as `/api/album` reads it.
+
+**Playlists.** A cover mosaic on a cache miss reads the server's own playlist page first (`lib/playlist-pages.js`
+page()): its rows' image keys are the server's own, each kept as its official twin where the library paired one
+(lib/covers.js `officialKeyFor`), so a cached mosaic still shows with native mode off. Else the official walk; without
+either, "Not paired" as before.
+
+**Still the extension's after t26:**
+- the list of streaming services: nothing proven reads the browse root or the signed-in services;
+- Rescan and Reindex, and the watch that notices Roon's library changed (`libraryIsImporting`, `libraryLook`):
+  - nothing proven tells Rouen that the server's library changed or is importing;
+  - alone, the server's list is read again at each connection (the start, after a drop, the nightly reconnect at 04:00);
+  - a Rescan alone needs its own answer in the app, which is `public/app.js`'s to give (dev/quality.md: moved out first);
+- the now-playing album page's tracks (alone it answers the zone's own album since t28, §19.26);
+- a play from a filtered list (§19.24);
+- the debug routes.
+
+**Believed when** alone, a smart playlist lists its tracks, albums added to a Rouen playlist land with their tracks, and
+a playlist tile with no cached mosaic gets one.
+
+### 19.26 What plays, without the extension (§18.3, §19.24, 2.0.10-t28)
+
+**The fault.** Alone (Rouen not enabled in Extensions, and Rouen Lite), the mini bar said "Nothing playing" while music
+played, on every screen, and a tap on it opened nothing (the owner, 2026-12-15, on the Rouen app, the web pages and
+Rouen Lite). Both read the zone's `now_playing` (`/api/zone-state`), and it was never there:
+- the library read (§9.1, albums.js) lets each `AlbumLite` go from the graph once read, and the server sends an album
+  once a connection (v1.9.28): a track of a library album, playing, names an album the graph no longer holds;
+- so §18.3 took what plays as not whole and gave the official zone's, and alone there is none: nothing playing.
+- Paired, the official feed had always stood in for it, unnoticed.
+
+**The fix.** What the read kept for the connection is used where the graph has let the album go:
+- `zone-feed.js` `albumOf`: the album a track names, held, else as kept (stage1.js `keptOn(session)`: what the
+  session was sent of each library album, by object id, whether or not its read ended whole; a failed read has let go
+  what it saw too): its title for line 3, its genres for whether composers count (Zone.cs), its cover's key.
+  - Held but sent again in part after the read let it go (a heart, a rename: only what changed comes, and objects.js
+    holds it as loaded), each member it lacks is the kept one's.
+  - Kept genres that didn't come count as none: no composers rather than nothing playing.
+  - An album neither held nor kept is still not whole.
+- `zone-live.js`:
+  - `attach(graph, kept)`: each read of the zones takes what is kept for that graph's connection (index.js passes
+    `roonDirect.keptOn(session)` at the link's start and when the zones are read again unpaired).
+  - Paired, the official now playing stands for one said from what was kept (`kept` on the zone's read), as it always
+    stood for one not whole: its composers, cover and artist images as before. An album held whole is the server's own.
+  - A zone whose album isn't kept yet (read before the library read ended; a paused zone pushes nothing), with no
+    official now playing for it, is read again each time the library read keeps more (2.0.10-t32): stage1.js tells
+    `onKept` after every read, failed or whole, on the session still open (kept.js), and index.js calls
+    `zoneLive.keptMore()`. After a failed read that stopped short of the album, that is the next read, made as every
+    read after a failure is (the next session, or a library change, §3.3); no read is made for the zone's sake.
+  - **Kept as each page is read (2.0.10-t33),** not only once the read ends. A gap found in the code while the
+    owner's report of 2026-12-15 was traced (Rouen Lite: the library read, music left playing, the phone's home screen,
+    and a few minutes later the mini bar said nothing playing and a tap opened nothing). Back from the background, a
+    client is on a new connection, and a new connection reads the library afresh. The album playing comes with its zone
+    (the server sends an album once a connection); the read's page finds it held, reads it and lets it go, and what the
+    read was sent was kept only at its end, minutes later: in between the album was neither held nor kept, and the zone
+    said nothing playing. It is one of two windows of that one symptom; the owner's server log showed the other, the
+    window before the page reaches the album (its genres, 2.0.10-t34). Now `albums.js` hands each whole page's albums
+    over as the page lets them go (`onRead`, before the next page), stage1.js keeps them for the session (kept.js
+    `keep`), and `onKept` reads a waiting zone again; a page that came short hands over nothing (it let nothing go),
+    and nothing kept tells no one. The read's end keeps what it was sent as before (a whole read afresh, with the
+    favourites pushed while it ran). A favourite the server pushes during a new connection's first read, for an album
+    an earlier page kept, is now taken as one after a read is (stage1.js `watchFavourites`: counted and shown at once,
+    the read's end still laying the pushed favourites over what its pages said). Class of error: what one reader lets go
+    handed to the next only when it is all done, where the other reads it as it goes. The gate:
+    `test/unit/now-playing-mid-read.test.js`.
+    It was a poll every five seconds, sixty times at most a connection, stopped at the first thing kept: a read of a
+    large library takes longer than five minutes, and a failed read keeps what it saw before the album, so a paused
+    zone stayed "Nothing playing" (the t28 review). Nothing else is read again for: a channel or an input can't be
+    said however much is kept.
+- The queue's rows (`queue-rows.js`, `queue-read.js`): the same, what the session kept (services.js gives the queue
+  `kept`, stage1.js `keptOn`), so a queue of library albums is read alone too. Until 2.0.10-t32 it was given `knownOn`
+  (only once read whole), so after a failed read the queue fell back where now playing did not.
+- What plays that still can't be said, with no official now playing to stand for it, is logged once a zone and
+  reason: `[zones] <zone>: what plays can't be read from your server (<why>); it shows as nothing playing`. Checked
+  after each read of either feed, the official gone included.
+- `/api/album/now-playing` answers while connected (§19.24): alone, the zone's own album (title, artist, cover, no
+  tracks), as when the browse finds nothing, so the zone switch still offers to move what plays (public/zone-move.js).
+  Paired, the browse as before.
+
+**Class of error.** A feed's fallback hid that the feed itself never worked for the common case; removing the fallback
+(§19.24) made it visible. The gate: `test/unit/now-playing-kept.test.js` reproduces it (a library album let go, no
+official feed) and pins the wiring.
+
+**Believed when** alone, the mini bar shows the track playing (a library album and a streaming one), a tap opens Now
+playing, the Queue tab lists what's next, and switching zones offers to move what plays — and still does through the
+library read of a new connection (Rouen Lite back from the background, a restart).
+
+### 19.27 Open as soon as the server answers (§19.24, 2.0.10-t31)
+
+**Why.** The owner, 2026-12-15, after t30's fault (an import read as the path failing): "Rouen is just a new UI for
+Roon using the full reverse code. That means Rouen doesn't need a database, Roon is the database. Rouen with the docker
+is just for away from home. To transcode and tailscale." §19.24 made Rouen connected alone only once the whole library
+had been read on this run. So after every start, update and reconnect, and through an import, every app said "Waiting
+for Roon Core" (and gave up after a minute) while Roon's own remote worked: 16,000 albums take minutes to read, and
+during the check after an update (roon-native.md §10.4) the list is not in force at all.
+
+**Two things, not one** (`lib/roon-direct/unpaired.js`):
+- **Reached:** paired, or native mode's link open (`link.js` has a session: native mode is on, in use or being tried).
+  Asked by what talks only to the server: the zones (`/api/zone-state`, `/api/outputs`), transport, zone settings,
+  grouping, standby, all zones, transfer, the zone dump, a Roon playlist's play, and Roon's streaming search (Roon's own
+  search, `Library::UnifiedSearch`, asked whenever the link is open, as the transport is, not only once the list is
+  read; an answer neither search gave is not kept, so the next search asks again).
+- **Connected,** as §19.24: paired, or the server's library read on this run. Asked by everything that reads Rouen's
+  list — the Library, Home's rows from it, random and unheard picks, album of the day, unplayed, history, genres,
+  labels, Time Machine, stats, Smart Picks, Discover, the library search, an album or a play by its place in the list,
+  the Shelf — and by every background job.
+
+**The start.** `/api/status`'s `paired` is reached, and `reading` is true while reached and not connected (alone, the
+list not read yet). The app opens on Home as soon as the server answers: zones, Now playing and the transport work at
+once. What plays from the library can be said only once the read has kept its album (§19.26: retried every five
+seconds meanwhile).
+
+**While the library is read.** A route that needs the list answers 503 with "Reading your library from your Roon
+server…", not "Not paired": in one place, `readingWords` (`unpaired.js`), over every `/api` route's "Not paired with Roon
+Core…" or "Roon not connected" 503 while reached and not connected, so a route added later says the same. Home's rows say
+"Reading your library…" for it, and the server's own words for any other 503; the menu's Rescan line says it too. The
+rows fill when the list is published, through the `/api/live` revision that already refreshes them; a wall whose draw
+was answered so (a filtered wall restored at the start) is drawn again when the library revision moves, unless another
+screen has taken the grid.
+
+**The app's start never gives up.** After a minute of asking (30 × 2 s) it says Rouen hasn't reached the server, and
+keeps asking every 10 s, so a server that comes back later is found without a reload (`public/app-start.js`). Only the
+asking is in its silent catch; what follows once the server answers fails as itself.
+
+**Next, open for the owner.** The Library and Home read straight from Roon's own queries, a page at a time as Roon's
+remote does, so nothing waits for the whole read; the whole read stays, in the background, for what needs every album
+(random, Time Machine, Smart Picks, labels, stats). The owner chose the Library and Home together (2026-12-15): §19.30.
+
+**Believed when** alone, after a restart with 16,000 albums, the app opens on Home within seconds of the server
+answering, with its zones and Now playing, Home's library rows saying "Reading your library…" until they fill.
+
+### 19.28 A list sent inline (§19.26, 2.0.10-t34)
+
+**The fault.** The owner, 2026-12-15, on the docker server (2.0.10-t32) without the extension: the mini bar said nothing
+playing on every client, and a tap opened nothing; with the extension enabled it showed what played (the official now
+playing stands in for one not whole, §18.3). The server's log, each time:
+`[zones] WPP: what plays can't be read from your server (its album's genres couldn't be read whole)`, at 06:57, 07:01
+and 07:08, the last straight after Play Now "Getz/Gilberto".
+
+**The root cause.** The server writes an `AlbumLite`'s `Genres` (an Object member) as an inline value: marker 1, the
+type `DataList<string>`, its body's length, then the body count-first, as a pushed DataList's is (a count, then the
+strings). Upstream recorded it live (arthursoares/roon-api-reverse-engineering v0.2.0, `objects.ts` and its test: every
+AlbumLite in a UnifiedSearch result on Roon 2.74 build 1719); the AlbumLite a zone's track names is the same type.
+`objects.js`, ported from upstream before that finding (8b67208), read every inline value as sparse members: the count
+taken for a member's index the list type doesn't have, so the list came as `{ $type }` with no items, and
+`zone-feed.js` took it for a list that can't be read whole. So what plays was never the server's own for an album the
+connection held: the one playing, pushed with its zone on a new connection until the library read reached it (and from
+then until the read ended, the window 2.0.10-t33 closes, merged before this), or pushed again whole. One the read had let go was said as
+kept (§19.26), so it came and went. No test saw it: the fake server sends an AlbumLite's `GenreObjects` by reference,
+and the zone tests' graphs wrote `Genres` as an array; neither had the inline form.
+
+**The fix.**
+- `objects.js` `readValue`: an inline value whose type is a DataList is read count-first (`readDataList`, shared with
+  a pushed one): `{ $type, $count, $items }`, `$count` -1 when it came cut short, as a pushed one's. An inline struct
+  is its sparse members, as before.
+- `inlineList(v)` reads one: its items and whether all came. `zone-feed.js` `itemsOf` (what plays, the queue's rows)
+  takes its items when whole; `album-facts.js` `itemsOf` (an album's genres, when it has only `Genres`) too, and none
+  for one cut short (kept, partial genres would be taken as whole).
+- Every other DataList the server sends inline (an AlbumLite's `Labels` in a search result) now carries its items,
+  where it carried none. The other readers of a list member (the streaming search's `listIn`, `find.js`, `edit-facts.js`)
+  still take one by reference or as an array only: whether those members come inline is not known, so they are
+  unchanged.
+
+**Class of error.** A decoder ported from a snapshot, without the protocol's later finding that a list inline is
+count-first, and fakes built from the decoder's own reading, which agreed with it. The gate:
+`test/unit/roon-direct-inline-list.test.js`, frames in upstream's recorded layout, through the real decoder to what
+plays.
+
+**Believed when** alone (the extension not enabled), the mini bar shows what plays straight after a reconnect and
+after Play Now, a tap opens Now playing, and the server's log has no "genres couldn't be read whole".
+
+### 19.29 The library read gives way between pages (§19.24, roon-native.md §10, 2.0.10-t37)
+
+**The fault, found in the code** while the owner's "Roon is the database" (2026-12-15: screens straight from the
+server, no wait for Rouen's reading of the library) was worked through. A library read took the connection's one turn
+(`turns.js`) for the whole of it: its query opened and counted, every page, a recount. A read of 12,968 albums is 130
+pages, a minute and a half (the owner's server, `ms: 95000` in Settings → Native mode). Every other call on the
+connection takes the same turn: a play (`play.js`), a transport control, an album, playlist, artist or search page, a
+heart. Each waits 4 s for it (`TURN_WAIT_MS`) and then gives up, "Your server was busy (a library read) for longer than a
+play waits": with the extension enabled the official API stands in, but without it nothing does. A new connection reads
+the library afresh (Rouen Lite's each time it comes back, the nightly 04:00 reconnect, any drop), so a play or a page
+asked for in that minute and a half failed. No report of the owner's has been put down to this.
+
+**The fix.** The read takes a turn for each step and gives it back in between:
+- `albums.js` `readAlbumsOn` is given the connection's turns (`turn`). The query is opened and counted in one turn, each
+  page in one (`paging.js`: its RetainPage, the wait for its rows and albums, its ReleasePage and what is read of it,
+  `afterPage`), and a recount in one. The query's dispose, a call nothing answers or watches for, is sent as the read
+  ends, in no turn. A play, a control or a page now waits for the page being read, not the read: under a second as a
+  rule (95 s for 130 pages on the owner's server), but a page whose rows come slowly holds its turn up to its wait
+  (10 s), and what queued behind it still gives up after 4 s. `format-sets.js` already holds a query open across turns
+  this way.
+- **Its watch.** `paging.js` sets `graph.onObject` as each page is asked for and puts back what it found as the page is
+  let go, inside the page's turn: the read never holds the watch between pages, so a call there sets and puts back its
+  own as it always has, and what is pushed between pages (another call's, or one passed on, as `album-tracks.js`
+  passes what it sees) is not a row of this read.
+- **Between pages the connection may change under the read.** A call there may go unanswered (the connection is then
+  no longer trusted: `remoting.js` marks it, and the link reconnects), or fill Rouen's copy of the graph. Each page's
+  turn asks first (`cut`, as `format-sets.js` does each turn): either, and no page is asked for after it, nor the
+  library counted again; the read fails, saying why, with what it read kept, and the next connection reads afresh.
+- **Stage 1** (`stage1.js`) no longer runs the read in one turn. What it does with a read's result (favourites pushed
+  while it ran laid over it, what it was sent kept, the hearts checked, the list put in force) runs in a turn of its
+  own once the read returns, so no heart is answered between the list and the screens.
+- **Hearts set while the read goes on** (`marks.js`). A heart is believed on the server's "Success", and the next read
+  must show it (§8, v1.9.27); one that shows otherwise drops album hearts back. A heart can now be answered between two
+  pages, after its album's page was read: the read shows the album as it was. So a read judges only the hearts answered
+  before its query opened (`marks.mark()`, taken in its first turn; `afterRead(list, upTo)`). One answered while it ran
+  is shown as asked on the read's list (as the screens showed it), and is judged by the next read. A favourite the
+  server pushes meanwhile confirms it as before (`observed`).
+- An album added to or removed from the library between two pages (Add to library, another client) moves the rows
+  that follow, as an import does: the read counts again and is judged as §10.2 (2.0.10-t30) says.
+
+**Class of error.** One reader holding a shared resource for the whole of a long job, where everyone else waits a few
+seconds and gives up. The gate: `test/unit/roon-direct-read-gives-way.test.js`, against the fake server: a heart asked
+for during a read of three pages is sent between two of them, never while one is held, and answered before the read
+ends; the read takes a turn for its query, each page and a recount, and asks for no page once a call between pages went
+unanswered; what is pushed between pages is not taken as a row, and the watch found is put back; a heart answered
+between pages is neither judged by that read nor lost from its list, and the next read judges it; one still unanswered
+as the read ends is waited for, not laid on its list.
+
+**Believed when**, without the extension, while Settings → Native mode says the library is being read straight after
+a restart of Rouen's container, a skip, Now playing's controls, a playlist's play and Roon's search each work at once
+(an album's play and its page still wait for that first read: an album goes by its object id only when the list in
+force was read on the connection up now, §19.4); and while the library is read again on a connection that read it
+already (after an import, roon-native.md §10.2), Play Now on an album, its page and a heart work at once too.
+
+### 19.30 The Library and Home's Library row from Roon while the library is read (§19.27's next, 2.0.10-t38)
+
+**Why.** §19.27 left one thing open for the owner: which screens read straight from Roon's own queries first. The
+owner, 2026-12-15: "Both together, Library and Home." Until now the Library wall and Home's Library row said "Reading
+your library…" until the whole library had been read on this run: about a minute and a half for 13,000 albums, after
+every start, update and reconnect (Rouen Lite back from the background, the 04:00 reconnect, a drop), while Roon's own
+remote shows its albums at once.
+
+**When.** Only while Rouen reaches the server and no list answers: its library not read (§19.27: reached, not
+connected) and Rouen's list not built from an earlier read either. That is Rouen alone: paired with the extension, the
+official list is in force from the start and nothing here applies. Once
+the list is published, every view is Rouen's list again: the wall and the row re-read on the library revision (§19.27),
+so each redraws in Rouen's order.
+
+**Which views.** A wall with no Focus filter, played "any" and no letter jump, and Home's Library row (its head, in
+the wall's order), in an order Roon's own album query has, each ascending (1) or descending (2):
+
+| Rouen's sort | `AlbumOrdering` |
+|---|---|
+| Album | `Title` 4 |
+| Artist | `MainPerformerName` 0 |
+| Release date | `Date` 2 |
+| Recently added | `ImportDate` 1 |
+
+Random, Most played, Last played and Label & catalogue № are not read so (Roon's `Random` draws afresh for each query,
+so pages read on two would repeat and skip; the others have no `AlbumOrdering`, §12's table), nor is a filtered view:
+those still say "Reading your library…". Home's Random albums row stays Rouen's draw of the day, made from the library
+read (the owner, 2026-12-15, asked whether to fill it from Roon's `Random` while the library is read: "Keep the day's
+draw"), so it waits for that read as before. The order is Roon's, as its own remote shows it (a title's articles and
+punctuation as Roon compares them), so an album may move a little when the list is published.
+
+**A page of the wall** (`lib/roon-direct/live-albums.js`) waits for what its tiles' pages and plays wait for: native
+mode on and not checking the server after an update (services.js `playlistOff`, §19.10); otherwise nothing is asked
+and the log says why. In one of the connection's turns, waited for at most as long as a play (4 s), one
+`Library::VirtualAlbumQuery` with the order and direction, `UiLanguage` "en" and `IncludeHidden`, the background
+read's own criteria (§19.6), so the wall counts what the read will, and its `Count`; then the pages that hold the range
+asked (100 a page, retained and released one at a time as `paging.js` does, from the first that holds it), each in a
+turn of its own as the read's are (§19.29), so a play waits a page, not the range; no page after native mode goes off
+or a call goes unanswered; disposed as it ends, in no turn, as the read's is. A query is never held between requests,
+and a page that throws answers why, logged.
+
+- **Its albums** in the order their rows were pushed, as §19.22's artist page takes them (rows carry no `Index`,
+  recently-added.md §3.1). Each is made exactly as the background read makes it (its maker moved out of `albums.js`
+  into `album-record.js`, for the household's profile, §13.2), and kept for the connection (`kept.js`) before its page
+  lets it go, as the read lets its own go. The server sends an album's details once a connection, so the background
+  read, given what was kept (`known`), takes such an album from there; an album the read or an earlier page already
+  had comes as a row alone and is named from there too. A read holds what is kept from the moment it begins
+  (`kept.begin`), so an album the wall is sent while it runs is one it is given; once it ends whole, what it read is
+  kept afresh with what the wall was sent since it began that it lacks (`kept.renew`: an album imported after its
+  query counted); one that ends on a connection closed under it lets go what that connection held. A row whose album
+  never comes is let go and nothing is kept of it. A page that doesn't come whole within its wait answers as before
+  ("Reading your library…"), and the log says why.
+- **Kept a minute** per connection, order and direction: the ranges read, so the Home row and scrolling back ask
+  nothing. A connection that changes forgets them.
+- **The answer** is the wall's: `{ albums, offset, total }`, `total` Roon's `Count`.
+
+**A tile and its identity.** `{ offset, title, subtitle, image_key }` as every wall tile: the server's own cover key
+(alone, every cover is). Its `offset` is not a place in Rouen's list (those are under `PAST_END` plus the library's
+size, `library.js`) but a live one, from `LIVE_BASE` (1,000,000,000) up: one per album by its `AlbumId`, which never
+changes (one without, by its title, artist and whether it is hidden), for as long as the process runs (the oldest let
+go past 50,000). Each run numbers from a place of its own (the second it began, of a million, a million numbers
+apart), so a tile drawn before a restart never names an album the new run numbered the same.
+
+**Opening and playing one** (`/api/album`, `/api/play`, `/api/play-track`; `lib/album-play.js` `recordAt`, which both
+the album page and the plays ask): a live offset is the album this run numbered at it when the title and artist the request
+carries are its own, else (a tile drawn before a restart) the one of the title and artist the request carries, as the
+stale-offset defense checks them; by name, the visible copy when a hidden one shares them (§19.6, `hidden.js`), and a
+hidden copy's own tile the hidden copy:
+- the list read and in force: that album's record, at its own offset, which `/api/album` gives back (`offset`) so the
+  page adopts it, as it does when the defense relocates;
+- before: the album as kept for this connection, its page by `Library::GetAlbum` and its plays by `PlayAlbum` and
+  `PlayTrack` (§19.4, §19.5), which take it as they take an album of the list in force: one the connection was sent,
+  by its object id there and the same `AlbumId`. Such an album waits for nothing but native mode (on, and not checking
+  the server after an update), as a playlist's play does (§19.10), not for the read (`readsOff`, §19.4: the list in
+  force read on this connection), which is what it stands in for. None kept on this connection (it reconnected since):
+  "That album hasn't been sent on this connection to your server yet; open the Library again." The official way is
+  never taken for a live offset: the official list has no such place.
+
+Those three routes answer a live offset while reached; every other offset, and everything else that needs the list
+(hearts, Listen later, an album's extras, the Shelf), still says "Reading your library…" until it is read.
+
+**Class of error.** A screen made to wait for the whole library when the server answers for the part it shows. The
+gate, `test/unit/roon-direct-live-albums.test.js` with the fake server: the wall's first page while unread is the
+server's in its order, with its `Count`; its albums are kept, and the background read after it comes whole, given them
+as rows alone; an album the read had comes as a row and is named as kept; a page whose albums never come answers
+why and keeps nothing; only the pages holding the range are read, and each range once a minute; a filtered, Random or
+Most played view still answers 503; a live tile opens and plays before the read, and after it resolves to its record
+and offset; one turn per page asked, every page released and the query disposed; the route as before once connected,
+and the list's answer once it is built; a tile from an earlier run is its own album, never one this run numbered the
+same; nothing asked while native mode is off or checking, and no page after it goes; a turn not come in 4 s and a
+throw each answer why; by name the visible copy, and a hidden copy's own tile the hidden copy; a read ending on a
+closed connection lets go what it held.
+
+**Proof.** An ordered `VirtualAlbumQuery` is proven by `ImportDate` (recently-added.md §3.1) and by `Title` with a
+performer (§19.22), and `IncludeHidden` on the unfiltered query (§19.6). The two together, and `MainPerformerName` and
+`Date` on a query Rouen reads (both written in a Dynamic Playlist's Focus, §12.7), are new. **Believed when** alone,
+right after a restart, the Library opens within seconds in Roon's order with the server's count, each of the four
+orders both ways shows what Roon's own remote shows, a tile opens and plays before the read ends, and once it ends the
+wall redraws in Rouen's order; the log says `[live] … albums N–M of K from your server`.
+
+### 19.31 Which services the server offers, without the extension (§19.24, 2.0.10-t39)
+
+**The fault**, in the owner's log sent with their screenshots (2026-12-15, the extension not enabled):
+`GET /api/streaming/services` answered 503 every 30 s. The app's menu asks which of TIDAL and Qobuz the server offers
+(`public/streaming.js` `offered()`) and shows their entries only once answered; unanswered, it asks again 30 s later.
+The route asked only the official browse (`streaming.js` `services()`: its root's "TIDAL" and "Qobuz" lists), so without
+the extension it never answered: the menu's TIDAL and Qobuz entries stayed hidden, though everything under them is read
+from the server itself (§19.12–19.19), and the log took a line every 30 s.
+
+**What the server does** (Roon Server 2.75, decompiled):
+- Its browse root (`Universe.cs`) lists "TIDAL" while `Tidal.IsLoggedIn` and "Qobuz" while `Qobuz.IsLoggedIn`. Qobuz's
+  is its status LoginSucceeded; TIDAL's is LoginSucceeded or StartupWithCredentials (`Roon.Broker.Tidal/Module.cs`).
+- The Broker's adapter sends each service's object as it sends the Library (`_cx.PutObject`; the type directory's
+  `Broker::Tidal`, member 21, and `Broker::Qobuz`, 22), and leaves a member out only when it is null. It never is on a
+  running server: the members are the server's `_state.Tidal` and `_state.Qobuz` (`ApiRoot.cs`), which the browse root
+  reads without a check.
+- Each service's adapter writes its `LoginStatus` as member 1, an enum written as an integer, left out while
+  NotSupported; member 2 is its `Username`. The status written is the external one: Qobuz's own, and TIDAL's with
+  StartupWithCredentials written as LoginSucceeded (`_ToExternalStatus`). So for both, `IsLoggedIn` is exactly
+  "`LoginStatus` is LoginSucceeded".
+- `LoginStatus`'s values, read from the metadata of `Roon.Broker.Api.dll`: NotSupported 0, Disabled 1,
+  NoAccountConfigured 2, AttemptingLogin 3, LoginSucceeded 4, LoginFailed 5, InvalidSubscription 6, Suspended 7,
+  AttemptExpired 8.
+
+**The change.**
+- `roon-direct/streaming-offered.js` `offered()` reads what the connection already holds: the Broker, each service's
+  object it names, that object's `LoginStatus`. A service is offered when it is LoginSucceeded (4). Nothing is sent
+  and nothing waited for. The `Username` is never read.
+- It says nothing ("not sent", with why) while native mode is off or checking the server after an update, with no
+  connection or one being checked, before the Broker has come, while the Broker leaves a service out or names it as
+  none (not yet sent whole, as above), or while a service's object it names hasn't come (a stub included). It never
+  guesses from part of the answer.
+- `services()` takes the server's own answer first, as `level()` does (§19.12), with or without the extension. Not
+  sent, the official browse answers as before, or 503 without the extension. **None offered, with the extension
+  enabled, is the official browse's answer too** (the review): until the server's reading has been seen on a real
+  server, an empty answer, the one a misread would give, never hides what the official browse lists; without the
+  extension it is the answer. A passing reason is not logged (the app asks every 30 s); any other is, once while it
+  lasts.
+- A change of `LoginStatus` comes as the object's update, so a sign-in or a suspension at the server is what the next
+  ask reads. The app asks once each time it is opened, as before: a service signed into later shows the next time the
+  app is opened. An update that left `LoginStatus` out (NotSupported) would keep the value before it (`objects.js`
+  keeps a member an update leaves out); NotSupported is a service Roon can't offer at all, never a state it moves into.
+
+**Class of error.** A screen's gate asked only of the official API after everything behind it had moved to the server
+itself. The gate: `test/unit/roon-direct-streaming-offered.test.js`: alone, TIDAL signed in and Qobuz without an
+account, TIDAL is offered (before: 503); every other status, NotSupported included, is not; an update to LoginSucceeded
+offers it at the next ask and a suspension withdraws it; nothing is said before the Broker names both services and their
+objects have come, nor while native mode is off, the connection down or being checked; the Username is never read nor
+logged; with the extension, the server's answer is taken and the official browse not asked, and the official browse
+answers when the server's isn't sent or offers none; a reason is logged once while it lasts, a passing one never; and,
+through the fake server's connection, the Broker and each service's own object read off the wire answer the route
+alone.
+
+**Believed when**, without the extension, the menu shows TIDAL (and Qobuz, when signed in at the server) as Roon's own
+apps do, and the owner's log no longer shows `/api/streaming/services` answered 503 every 30 s.
+
+### 19.32 A suggestion's album, without the extension (§19.24, §19.19, 2.0.10-t40)
+
+**The fault**, found reading the routes for what still needed the extension (§19.24's list missed it; not yet reported
+by the owner): a suggestion not in the library (Smart Picks, the share card's "If you like this", Discover's new
+releases) opens THE album view at `UNLISTED` (999,999, `public/streaming.js` find) with its title and artist. The
+server's own album page (§19.5) and play (§19.4) find no record there and go the official way, whose ladder
+(`index.js` loadAlbumSession) relocates the album by its name in the official list, else finds it through the official
+browse's search (`lib/provider/public/album-search.js`). Without the extension every step of it is the official API's:
+the view said "Not paired with a Roon Core yet" under the suggestion's cover, with no tracks and no way to play, and
+offered "Search Roon for it ›". Its plays failed the same way.
+
+**What the server does.** Nothing new: Roon's search as §19.18 and §19.19 read and play it (`UnifiedSearch`, its level
+and its Albums list as the server's own browse makes them; an album's versions, one alone entered at once; a version's
+page by `GetAlbum`; its Play Now, Add Next, Queue and Start Radio, and its tracks' plays, sent only from what is kept,
+at its place).
+
+**The change** (`lib/suggested-album.js`, wrapping `lib/album-page.js` openAlbum and invokeTrackAction and
+`lib/album-play.js` playAlbumByOffset, for `/api/album`, `/api/play`, `/api/play-track` and everything that plays by
+them):
+- **When.** An album named (a title) at a place of the whole library (no filter, or a decade's, whose places are the
+  whole library's) that holds nothing; never a live place (§19.30). While no library is read yet, nothing says which
+  places it holds: with the extension the place is the official way's (it knows its own list), without it this
+  module's, as the official way can't answer (the review). Every other place passes straight through, as before: one
+  the library holds, however stale (the server's own page checks the name, and the official ladder takes any other),
+  a genre's, a tag's or a label's.
+- **The library first.** The album of that name the library holds (`albumIdentityMatches`), at its own place: its own
+  page and plays (§19.4, §19.5), and the answer carries that place, as the official ladder relocates. A suggestion
+  since added to the library opens as the library's (its ⋯ then offers no "Add to library", `album-actions.js`).
+- **Else Roon's search**, as the official way finds it (`album-search.js`): the terms are the title and the artist,
+  then, found nowhere, the title without its edition (`withoutEdition`); the level's Albums list (the last item so
+  titled: a top hit of that title comes before the lists); the album chosen by the official rules (the whole title,
+  normalized, with the artist credited by name; else a title holding the other, so credited; with no artist asked for,
+  the title alone); opened: one version entered at once, of several the first, the one the search's item shows.
+- **The page.** The version's title, credit (as names) and cover; its tracks without the number the page writes before
+  each ("N. ", or "M-N " on a set, whose discs are then said as "Disc N"); its actions the page's (Play Now, Add Next,
+  Queue, Start Radio); the place asked for kept, so a suggestion stays one (its ⋯ still adds it to the library).
+- **The plays.** The same lookup (the search and the page are kept a minute, so nothing is asked again within it), then
+  the page's own play (`searchPlay`), or a track's (`searchPlayTrack`): the track at its place when its title is the
+  one tapped, else the one track of that title. A play the page doesn't make (Shuffle; a track's Start Radio) is the
+  official way's at once, nothing searched (the review: a lookup first only to fall back, or to say "not found" for it).
+- **Not answered here.** Native mode off or checking the server: the official way, unsaid. The search, the page or a
+  play not sent (busy, not whole), or a throw before the search answers (the review): the official way, and the log
+  says why. A play sent and unanswered is an error, never sent again the official way. **Found nowhere by the server's
+  search** (or the track tapped gone from the page): without the extension, "not found", the client's 409 ("Roon's
+  search didn't find this album by its title and artist." with its "Search Roon for it ›"; for a track, "Track list
+  changed — close and reopen the album"); with it, the official way, whose search is asked as before: until the
+  server's search has been seen choosing on a real server, an answer of none, the one a misread would give, never hides
+  what the official way finds (§19.31's rule).
+
+**Class of error.** A view's way to an album left asking only the official API once its pages and plays had moved to
+the server (§19.19 made the search's albums the server's own; the album view's way to the same albums stayed the
+official ladder's). The gate: `test/unit/suggested-album.test.js`: alone, a suggestion not in the library opens from
+the server's search with its tracks and actions and plays (Play Now, a track's Queue) with one search, the official
+way never asked (before: "Not paired"); the library's album of that name first, at its place; every other place
+passes straight through, and with no library read yet the official way's with the extension; the album chosen as the
+official search chooses (the whole title before a loose one, never
+another artist's, the title alone with no artist); without its edition next; found nowhere: 409 alone, the official way
+paired; a top hit titled as the list is not the list; a set's discs; not sent, or a throw: the official way, said why
+(native mode off or checking, unsaid); a play the page doesn't make never searched for; a play unanswered never sent
+again; and `index.js` wires the routes to it.
+
+**Believed when**, without the extension, a Smart Pick not in the library opens its album view with its tracks and
+plays as Roon's own apps play it, and the log says `[suggested] "…": Roon's search, "…" (N tracks) from your server`.
