@@ -6,6 +6,25 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.10-t41] — 2026-12-15
+
+### Changed
+
+- **An album's track list shows the moment it opens** (`dev/design/device-cache.md` §3.1). Every client (Rouen for
+  Android, Rouen Lite, a browser) now keeps the track list of the last 300 albums opened, and draws it straight away
+  while Roon is asked again. Before, every opening showed "Loading…" over an empty list until the answer came, the same
+  album or not.
+  - The live answer still comes every time. Its rows replace the kept ones only when they differ, so a row opened
+    meanwhile stays open. A redraw ends a selection made on the kept rows.
+  - A track can be played from the kept rows; the album's own buttons wait for the live answer.
+  - When the answer fails, the kept rows are taken away. A 404 or 409 (the album gone, or not what was asked for)
+    forgets them.
+  - Kept by the album's title, artist and cover, so a self-titled run's albums are kept apart. At most 1,000,000
+    characters between them (about 2 MB of the page's storage); a box set's list over 50,000 is not kept. A short,
+    empty or mid-change answer is never kept.
+- The album view's track rows moved out of `public/app.js` into `public/album-tracks.js`, unchanged; the kept lists
+  are `public/track-cache.js`.
+
 ## [2.0.10-t40] — 2026-12-15
 
 ### Fixed

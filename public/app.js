@@ -6040,6 +6040,21 @@
   /** What a suggestion's album view goes back to (openAlbum `back`). @type {any} */
   let albumBack = null;
 
+  // What an album view's track row does (its drawing is public/album-tracks.js's).
+  const trackRowHooks = {
+    selecting: () => trackSelectMode,
+    select: (li, t, idx) => toggleTrackSelected(li, t, idx),
+    toggle: (li, t, idx) => toggleTrackActions(li, t, idx),
+    // A long press starts selecting with this track picked — same rule as the album grid (Mandarin v0.7.0).
+    longPress: (li, t, idx) => addLongPress(li, () => {
+      if (trackSelectMode) return;
+      enterTrackSelectMode();
+      toggleTrackSelected(li, t, idx);
+    }),
+    // Rows drawn again are other tracks at those places: a selection made on the ones they replace ends.
+    redraw: () => { if (trackSelectMode) exitTrackSelectMode(); },
+  };
+
   function openAlbum(album, opts) {
     opts = opts || {};
     if (opts.source === "now-playing") {
@@ -6106,7 +6121,7 @@
     modalTitle.textContent = album.title || "Untitled";
     setModalArtist(album.subtitle);
     modalActs.innerHTML    = isNP ? "" : `<div class="modal-loading">Loading…</div>`;
-    modalTracks.innerHTML  = "";
+    window.RouenAlbumTracks.clear(modalTracks);
 
     // Reset bio sections
     document.getElementById("album-bio-section").classList.add("hidden");
@@ -6129,6 +6144,8 @@
       // refresh it immediately from the latest zone state.
       if (typeof window.__refreshTransport === "function") window.__refreshTransport();
     } else {
+      // The album's track list as last read whole, at once; the live answer follows (device-cache.md §3.1).
+      window.RouenAlbumTracks.open(modalTracks, album, trackRowHooks);
       fetchAlbumDetail(album).catch(err => {
         // Another album may be open by now; this error is not about it.
         if (album !== currentAlbum) return;
@@ -6144,6 +6161,8 @@
 
   // Why an album view couldn't open; a suggestion Roon's search can't name (a 409, 2.0.6-t14) says so and offers it.
   function showOpenError(album, err) {
+    // Kept rows never stay up for an album the server could not open (device-cache.md §3.1).
+    window.RouenAlbumTracks.failed(modalTracks, album, trackRowHooks);
     const said = album.suggested && err.status === 409 ? "Roon's search didn't find this album by its title and artist." : err.message;
     modalActs.innerHTML = `<div class="modal-error">${escapeHtml(said)}</div>`;
     if (album.suggested && window.RouenStreaming) window.RouenStreaming.offerSearch(modalActs, album);
@@ -7051,6 +7070,8 @@
                  `&subtitle=${encodeURIComponent(album.subtitle || "")}`;
     const r = await fetch(`/api/album?offset=${album.offset}${idQS}${filterQSOf(currentDetailFilter)}`);
     if (!r.ok) {
+      // Gone, or not what was asked for: its kept list is forgotten, whichever album is open by now (device-cache.md §3.1).
+      if (r.status === 404 || r.status === 409) window.RouenAlbumTracks.forget(album);
       const j = await r.json().catch(() => ({}));
       throw Object.assign(new Error(j.error || `HTTP ${r.status}`), { status: r.status });
     }
@@ -7112,10 +7133,8 @@
       markAlbumForHeal();
     }
 
-    // Tracks — each row is tappable and reveals Play now / Queue for that
-    // track (one open row at a time; tapping again collapses it).
-    const trackWrap = document.querySelector(".track-list-wrap");
-    modalTracks.innerHTML = "";
+    // Tracks — each row reveals Play now / Queue for that track. Drawn by public/album-tracks.js, which leaves the kept
+    // rows up when they are these tracks, and keeps the list for the next opening (device-cache.md §3.1, 2.0.10-t41).
     const trackList = j.tracks || [];
     // Who played, sang, wrote and made it (public/album-credits.js, v1.9.70-t1), once the tracks are known.
     window.RouenAlbumCredits.show(album, trackList.length, { open: openArtistFromAlbum, mine: () => album === currentAlbum && !modal.classList.contains("hidden") && !modal.classList.contains("np-mode") });
@@ -7133,70 +7152,15 @@
       modalActs.appendChild(note);
       markAlbumForHeal();
     }
-    if (trackList.length === 0) {
-      if (!j.partial && j.library_moved) {
-        const note = document.createElement("div");
-        note.className = "modal-error";
-        note.textContent = "Roon returned no tracks for this album." +
-                           libraryChangingAdvice(!!j.library_moved);
-        modalActs.appendChild(note);
-        markAlbumForHeal();
-      }
-      trackWrap.classList.add("hidden");
-    } else {
-      trackWrap.classList.remove("hidden");
-      trackList.forEach((t, idx) => {
-        const li = document.createElement("li");
-        li.className = "t-row";
-        // Same two-line .t-text structure as the cached render above — the
-        // .t-actions row stays a SIBLING of .t-text so the is-open flex-wrap
-        // still drops it onto its own full-width line.
-        const tx = document.createElement("div"); tx.className = "t-text";
-        const ti = document.createElement("span"); ti.className = "t-title";
-        ti.textContent = t.title || "";
-        const su = document.createElement("span"); su.className = "t-sub";
-        su.textContent = t.subtitle || "";
-        tx.appendChild(ti); tx.appendChild(su);
-        li.appendChild(tx);
-
-        // The select target, on the right. Present from the start but hidden
-        // until select mode is armed, so arming it doesn't reflow every row.
-        // A real element rather than a ::after: .album-art-wrap's ♪ placeholder
-        // already taught us what happens when two states share one pseudo.
-        // It stays a sibling BEFORE .t-actions so is-open's flex-wrap still
-        // drops the action row onto its own full-width line beneath it.
-        const mark = document.createElement("button");
-        mark.type = "button";
-        mark.className = "t-mark";
-        mark.setAttribute("aria-label", "Select this track");
-        mark.setAttribute("aria-pressed", "false");
-        mark.addEventListener("click", (e) => {
-          // Selecting must never also expand or collapse the row's actions.
-          e.stopPropagation();
-          toggleTrackSelected(li, t, idx);
-        });
-        li.appendChild(mark);
-
-        li.addEventListener("click", (e) => {
-          if (e.target.closest(".t-actions")) return;   // taps on the buttons themselves
-          if (e.target.closest(".t-mark")) return;      // handled above
-          // Once the mode is armed the whole row selects. Making the user hunt
-          // for a small circle is the wrong ergonomics for a list you are
-          // deliberately working through.
-          if (trackSelectMode) { toggleTrackSelected(li, t, idx); return; }
-          toggleTrackActions(li, t, idx);
-        });
-
-        // A long press starts selecting with this track picked — same rule
-        // as the album grid (Mandarin v0.7.0).
-        addLongPress(li, () => {
-          if (trackSelectMode) return;
-          enterTrackSelectMode();
-          toggleTrackSelected(li, t, idx);
-        });
-        modalTracks.appendChild(li);
-      });
+    if (trackList.length === 0 && !j.partial && j.library_moved) {
+      const note = document.createElement("div");
+      note.className = "modal-error";
+      note.textContent = "Roon returned no tracks for this album." +
+                         libraryChangingAdvice(!!j.library_moved);
+      modalActs.appendChild(note);
+      markAlbumForHeal();
     }
+    window.RouenAlbumTracks.live(modalTracks, album, j, trackRowHooks);
   }
 
   // ----- Track multi-select (album view) ------------------------------------
