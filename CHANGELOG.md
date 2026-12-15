@@ -6,6 +6,14 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.10-t27] — 2026-12-15
+
+### Changed
+
+- **No bounce or stretch at the top or bottom of any screen** (`dev/design/android-app.md` §4.26), in Rouen's app,
+  Rouen Lite and the web pages. Every scrolling area now stops at its edge (`public/no-overscroll.css`), and both apps
+  turn off Android's own stretch effect.
+
 ## [2.0.10-t26] — 2026-12-14
 
 ### Changed
