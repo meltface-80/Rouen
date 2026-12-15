@@ -2681,6 +2681,11 @@
     return was;
   }
   window.__leaveLibraryWall = leaveLibraryWall;
+  // The wall's pages, read, re-read and kept (public/lib-wall-pages.js; the first page kept: device-cache.md §3.2).
+  const libPages = window.RouenLibWallPages.create({ wall: libWall, active: () => libraryWallActive,
+    labels: () => labelsActive, grid, page: LIB_PAGE, query: libViewQuery, stamp: libWallStampNow, tile: libWallTile,
+    key: (a) => "libwall|" + albumTileKey(a), paintRow, setBanner, setCountText, countText: libWallCountText });
+  const fetchLibraryPage = libPages.fetchPage, refreshLibraryWall = libPages.refresh;
   window.__restoreLibraryWall = (was) => {
     libraryWallActive = !!was;
     // The tiles that come back are the ones on screen when the wall was left.
@@ -2710,99 +2715,6 @@
   }
   function libWallStampNow() { return liveStamp(libOrderDeps(libView.sort, libView.played)); }
 
-  async function fetchLibraryPage(mySeq, firstPage) {
-    if (libWall.loading) return;   // a page is already in flight for this view
-    libWall.loading = true;
-    // What this read is against — recorded before the request, so a revision
-    // that moves while it is in the air leaves the wall looking stale, not fresh.
-    if (firstPage) libWall.readStamp = libWallStampNow();
-    try {
-      const r = await fetch(`/api/library/albums?offset=${libWall.offset}&count=${LIB_PAGE}&${libViewQuery()}`);
-      // Left the wall (or re-entered, bumping seq) while the fetch was in
-      // flight — this response belongs to a dead view; drop it silently.
-      if (!libraryWallActive || mySeq !== libWall.seq) return;
-      if (r.status === 503) {
-        const j = await r.json().catch(() => ({}));
-        if (!libraryWallActive || mySeq !== libWall.seq) return;
-        if (firstPage) { grid.innerHTML = ""; setBanner(j.error || "Waiting for Roon Core…", true); }
-        libWall.done = true;   // don't hammer while the index builds; re-enter to retry
-        return;
-      }
-      if (!r.ok) throw new Error("HTTP " + r.status);
-      const j = await r.json();
-      // Re-check after EVERY await: the body read is a second suspension point,
-      // and a view change during it would otherwise get tiles appended into it.
-      if (!libraryWallActive || mySeq !== libWall.seq) return;
-      const albums = (j && j.albums) || [];
-      if (firstPage) { grid.innerHTML = ""; setBanner(null); }
-      const frag = document.createDocumentFragment();
-      for (const a of albums) frag.appendChild(libWallTile(a));
-      grid.appendChild(frag);
-      libWall.offset += albums.length;
-      // End of library = a short (or empty) page; no separate total bookkeeping.
-      libWall.done = albums.length < LIB_PAGE;
-      libWall.total = (j && typeof j.total === "number") ? j.total : libWall.offset;
-      if (firstPage) {
-        setCountText(libWallCountText());
-        if (!albums.length) setBanner("Nothing matches this focus — try clearing a filter.", false);
-      }
-    } catch (e) {
-      if (!libraryWallActive || mySeq !== libWall.seq) return;
-      if (firstPage) { grid.innerHTML = ""; setBanner("Couldn’t load: " + e.message, true); }
-      // Mid-scroll page failure: leave what's loaded; the scroll handler will
-      // retry the same offset on the next nudge.
-    } finally {
-      if (mySeq === libWall.seq) libWall.loading = false;
-    }
-  }
-
-  // Re-read the wall where it stands (v1.8.65), when a revision its order reads
-  // has moved — a release day arriving re-sorts a Release date wall, a play a
-  // Most played one. Everything already on screen is asked for again, from the
-  // top and the same count, and repainted by key (paintRow): tiles that kept
-  // their place and their facts are not touched, and the scroll position is
-  // kept. It has to be the WHOLE loaded range: pages are read by offset, and a
-  // wall assembled from pages of two different orders repeats albums at one
-  // join and skips them at another.
-  const LIB_REFRESH_CHUNK = 200;   // the server's per-request ceiling
-  async function refreshLibraryWall() {
-    if (!libraryWallActive || labelsActive) return;
-    const stamp = libWallStampNow();
-    const want = Math.max(LIB_PAGE, libWall.offset);
-    libWall.seq++;                 // any page in flight read the old order — orphan it
-    const mySeq = libWall.seq;
-    libWall.loading = true;
-    try {
-      const got = [];
-      let total = null;
-      while (got.length < want) {
-        const count = Math.min(LIB_REFRESH_CHUNK, want - got.length);
-        const r = await fetch(`/api/library/albums?offset=${got.length}&count=${count}&${libViewQuery()}`);
-        if (!libraryWallActive || mySeq !== libWall.seq) return;
-        if (!r.ok) return;         // keep what is on screen; the next change tries again
-        const j = await r.json();
-        if (!libraryWallActive || mySeq !== libWall.seq) return;
-        const page = (j && j.albums) || [];
-        if (j && typeof j.total === "number") total = j.total;
-        for (const a of page) got.push(a);
-        if (page.length < count) break;
-      }
-      const m = document.querySelector("main");
-      const top = m ? m.scrollTop : 0;
-      paintRow(grid, got.map(a => ({ key: "libwall|" + albumTileKey(a), build: () => libWallTile(a) })));
-      if (m && m.scrollTop !== top) m.scrollTop = top;
-      libWall.offset = got.length;
-      libWall.done = got.length < want;
-      libWall.total = total !== null ? total : got.length;
-      libWall.readStamp = stamp;
-      setCountText(libWallCountText());
-      setBanner(got.length ? null : "Nothing matches this focus — try clearing a filter.", false);
-    } catch (e) {
-      // Offline mid-read. What is on screen stays, and the next change retries.
-    } finally {
-      if (mySeq === libWall.seq) libWall.loading = false;
-    }
-  }
   function libraryWallNeedsRead() {
     return libraryWallActive && !labelsActive && libWall.readStamp !== libWallStampNow();
   }
@@ -2833,6 +2745,7 @@
     const m = document.querySelector("main");
     if (m) m.scrollTop = 0;
     renderSkeletons(computeAlbumCount());
+    libPages.drawKept();
     fetchLibraryPage(mySeq, true);
   }
 
@@ -5044,6 +4957,7 @@
     libWall.seq++;
     const mySeq = libWall.seq;
     libWall.offset = 0; libWall.loading = false; libWall.done = false;
+    libPages.drawKept();   // the first page as last read, at once (device-cache.md §3.2)
     await fetchLibraryPage(mySeq, true);
     // Wide screens (9 columns) can swallow the first page without producing a
     // scrollbar — no scrollbar means no scroll events, so keep filling until

@@ -1,6 +1,6 @@
 # What the apps keep on the phone: track lists, the Library wall, covers
 
-**Status: designed (2026-12-15); builds D1 to D3 below, in order. D1 built in 2.0.10-t41.** It takes up
+**Status: designed (2026-12-15); builds D1 to D3 below, in order. D1 built in 2.0.10-t41, D2 in 2.0.10-t42.** It takes up
 `phone-page.md` §3.4's "a later step" (keeping the screens' data on the phone), and puts that design's S3 (the cover
 cache) in order with it.
 
@@ -56,14 +56,22 @@ cache) in order with it.
 - **Not a profile's:** a track list is the album's, the same for every profile. The hearts are read live, as now
   (`album-actions.js`).
 
-### 3.2 The Library wall (D2)
+### 3.2 The Library wall (D2, 2.0.10-t42)
 
 - **Kept:** the wall's first page as last read, for the view it was read in: its sort, order and Focus
-  (`libViewQuery`). Kept for the view in use only; another view's page replaces it.
-- **Shown at once** when the wall opens in that view, then read again behind and repainted tile by tile
-  (`paintRow`), as a live re-read already does, so the scroll position is kept. A tile opened before the live page
-  comes is opened by its title and artist, which the server already uses to find an album that moved.
-- **Not kept** while Roon's library is still being read (`503`), or when the page is empty.
+  (`libViewQuery`). Kept for the view in use only; another view's page replaces it. A live re-read of the wall (a
+  revision its order reads moved) keeps its first page too. One page of 60 albums, about 20,000 characters.
+- **Shown at once** when the wall opens in that view, or its view changes back to it (a "Starts with…" filter
+  cleared), with its count. Then read again behind and repainted tile by tile (`paintRow`), as a live re-read already
+  does: tiles that are the same stay, so nothing flickers and the scroll position is kept. A tile opened before the
+  live page comes is opened by its title and artist, which the server already uses to find an album that moved.
+- **Not kept** while Roon's library is still being read (`503`), from an error, or when the page is empty. Those take
+  the kept page off the wall and say why, as before; the kept copy stays for the next opening. Nor a page read under a
+  "Starts with…" filter: the filter is not kept with the view (`app.js`), so the wall never opens under one, and its
+  page would only push out the one the wall opens with.
+- **A profile's:** the wall's order can read the profile's plays (Most played, Focus on what was played), so the kept
+  page is dropped with Home's kept rows when this device switches profile, or its own profile is removed
+  (`profiles.js`).
 
 ### 3.3 Covers on the phone (D3)
 
@@ -86,7 +94,8 @@ Each build is tried on the owner's phone before the next.
 1. **D1, track lists:** `public/track-cache.js` (keeping and reading the lists, and their room). The album view's
    track rows are moved out of `app.js` into `public/album-tracks.js` (drawing them, drawing kept ones, and the
    same-rows check), and `app.js` calls them.
-2. **D2, the Library wall:** the first page kept and drawn at once.
+2. **D2, the Library wall:** `public/lib-wall-pages.js`. The wall's page reads (`fetchLibraryPage`,
+   `refreshLibraryWall`) are moved out of `app.js` into it, with the first page kept and drawn at once.
 3. **D3, the cover cache:** `phone-page.md` §4's S3.
 
 ## 5. Tests
@@ -104,7 +113,16 @@ Each build is tried on the owner's phone before the next.
   - an answer with no tracks after kept rows: the rows go and a selection ends;
   - a suggestion whose cover the answer names: kept, and drawn at once, as it was opened;
   - an album never kept opens as today.
-- **D2, D3:** their own tests, written with their builds.
+- **D2 (unit):** the first page kept, for its view, and drawn at once the next time; the live page painted over it
+  (the same tiles stay, a changed one drawn anew, a banner put up meanwhile cleared); another view's page not drawn,
+  and replacing the kept one; a view changed while the kept page's live answer, or its body, was on its way; a 503, an
+  error, an empty page and a "Starts with…" page never kept; a re-read keeping its first page only; a corrupt copy, full storage and blocked
+  storage.
+- **D2 (DOM, phone and desktop):** the kept page drawn the moment the wall opens, with its count; the live page
+  painted over it (the same elements stay, the changed one drawn anew); a "Starts with…" filter cleared: the kept page
+  at once; a kept tile tapped before the live page comes opens its album by title and artist; a profile switch,
+  and this device's profile removed, drop the kept page (`profiles.test.js`).
+- **D3:** its own tests, written with its build.
 
 ## 6. Settled here rather than asked
 
