@@ -1581,6 +1581,15 @@ asks `GET /api/roon-smart/edit?id=`):
   `OrderVariousArtistsByAlbumTitle`) are sent again as read; one Rouen can't encode stops the save, named.
 - A name another playlist has is refused, as is a playlist of another profile. Each genre is the `GenreLite` the
   playlist holds, else the one the server has sent of that name.
+- **One with a description, or in a folder, is refused (2.1.1-t5).** The proven form below leaves the parameters'
+  `Description` and `PlaylistFolderId` out, and whether the server then keeps the playlist's own or clears them has
+  never been seen. So a playlist whose `Description` reads as a non-empty string, or whose `PlaylistFolderId` reads as
+  a Sooid with a byte set, is refused (how the server writes "no folder" is unseen, so null, an empty Sooid and one of
+  all zeros are read as none: a server that wrote "none" so would otherwise refuse every playlist) when the editor opens it and again at the save: "This smart playlist has a
+  description or sits in a folder in Roon, and Rouen's save hasn't been shown to keep them: edit it in Roon." Nothing
+  is sent. This lifts only once a save that carries both (§12.10's `carry=description,folder`) or one that leaves them
+  out has been read back in Roon with both kept. If the owner's server doesn't send these members on a `Playlist`,
+  nothing is refused, and that limit stands as it was.
 - Sent once in §12.13's proven form: `Playlists::UpdatePlaylist`, the Playlist by reference, then the parameters with
   the Profile, the Name and the album Focus, and no `PlaylistId`. Believed once the playlist reads back, by its own
   object, with the name sent, smart, its profile kept (or, for one that named none, the one the parameters named; read
