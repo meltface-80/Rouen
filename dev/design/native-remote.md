@@ -4069,3 +4069,47 @@ official feed) and pins the wiring.
 
 **Believed when** alone, the mini bar shows the track playing (a library album and a streaming one), a tap opens Now
 playing, the Queue tab lists what's next, and switching zones offers to move what plays.
+
+### 19.27 Open as soon as the server answers (§19.24, 2.0.10-t31)
+
+**Why.** The owner, 2026-12-15, after t30's fault (an import read as the path failing): "Rouen is just a new UI for
+Roon using the full reverse code. That means Rouen doesn't need a database, Roon is the database. Rouen with the docker
+is just for away from home. To transcode and tailscale." §19.24 made Rouen connected alone only once the whole library
+had been read on this run. So after every start, update and reconnect, and through an import, every app said "Waiting
+for Roon Core" (and gave up after a minute) while Roon's own remote worked: 16,000 albums take minutes to read, and
+during the check after an update (roon-native.md §10.4) the list is not in force at all.
+
+**Two things, not one** (`lib/roon-direct/unpaired.js`):
+- **Reached:** paired, or native mode's link open (`link.js` has a session: native mode is on, in use or being tried).
+  Asked by what talks only to the server: the zones (`/api/zone-state`, `/api/outputs`), transport, zone settings,
+  grouping, standby, all zones, transfer, the zone dump, a Roon playlist's play, and Roon's streaming search (Roon's own
+  search, `Library::UnifiedSearch`, asked whenever the link is open, as the transport is, not only once the list is
+  read; an answer neither search gave is not kept, so the next search asks again).
+- **Connected,** as §19.24: paired, or the server's library read on this run. Asked by everything that reads Rouen's
+  list — the Library, Home's rows from it, random and unheard picks, album of the day, unplayed, history, genres,
+  labels, Time Machine, stats, Smart Picks, Discover, the library search, an album or a play by its place in the list,
+  the Shelf — and by every background job.
+
+**The start.** `/api/status`'s `paired` is reached, and `reading` is true while reached and not connected (alone, the
+list not read yet). The app opens on Home as soon as the server answers: zones, Now playing and the transport work at
+once. What plays from the library can be said only once the read has kept its album (§19.26: retried every five
+seconds meanwhile).
+
+**While the library is read.** A route that needs the list answers 503 with "Reading your library from your Roon
+server…", not "Not paired": in one place, `readingWords` (`unpaired.js`), over every `/api` route's "Not paired with Roon
+Core…" or "Roon not connected" 503 while reached and not connected, so a route added later says the same. Home's rows say
+"Reading your library…" for it, and the server's own words for any other 503; the menu's Rescan line says it too. The
+rows fill when the list is published, through the `/api/live` revision that already refreshes them; a wall whose draw
+was answered so (a filtered wall restored at the start) is drawn again when the library revision moves, unless another
+screen has taken the grid.
+
+**The app's start never gives up.** After a minute of asking (30 × 2 s) it says Rouen hasn't reached the server, and
+keeps asking every 10 s, so a server that comes back later is found without a reload (`public/app-start.js`). Only the
+asking is in its silent catch; what follows once the server answers fails as itself.
+
+**Next, open for the owner.** The Library and Home read straight from Roon's own queries, a page at a time as Roon's
+remote does, so nothing waits for the whole read; the whole read stays, in the background, for what needs every album
+(random, Time Machine, Smart Picks, labels, stats). Which screens, and in what order, is the owner's to say first.
+
+**Believed when** alone, after a restart with 16,000 albums, the app opens on Home within seconds of the server
+answering, with its zones and Now playing, Home's library rows saying "Reading your library…" until they fill.

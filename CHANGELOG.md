@@ -6,6 +6,37 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.10-t31] — 2026-12-15
+
+### Fixed
+
+- **Every Rouen waited for your whole library to be read before it opened.** With no extension paired, an app counted
+  your server as there only once Rouen had read every album in it: 16,346 albums take minutes, and until then each
+  app said "Waiting for Roon Core" over everything, gave up after a minute ("Still not paired") and stayed that way
+  until it was reloaded. Zones, playing, the queue, devices, playlists and Roon's search need nothing of that list, and
+  Roon answers them at once. Rouen now opens as soon as it reaches your server: `/api/status` says paired once native
+  mode's link is open (with `reading` while the library is still read), and what talks only to the server (zones,
+  transport, zone settings, grouping, standby, transfer, playlists, Roon's search of the streaming services) asks only
+  that; Roon's own search of the streaming services is asked as soon as the link is open, and an empty answer from no
+  search at all is no longer kept for five minutes. What reads Rouen's own list still waits for it, and every route of
+  it says "Reading your library…" meanwhile (Home's rows, the Library, an album, search, the menu's Rescan line),
+  filling in when the read is done; a filtered wall restored at the start is drawn then. The app's start no longer
+  gives up: every 2 seconds for a minute, then every 10, saying so, and a server that answers later opens the app
+  without a reload (`dev/design/native-remote.md` §19.27). Class of error: one flag, "connected", standing for both
+  "the server answers" and "the whole library has been read", so everything waited for the slowest of them; and a
+  start that stopped asking. The gates added: `test/unit/roon-direct-unpaired.test.js` (reached before the list is
+  read, what `/api/status` says while reading, which routes ask which, every route's "not paired" said as reading),
+  `test/unit/search-streaming.test.js` (an answer no search gave, not kept) and `test/dom/app-start.test.js` (the start
+  past a minute, opened by a server that answers later, Home's rows and the Rescan line while the library is read, a
+  restored wall drawn once it is read and never over another screen, another 503 in the server's own words).
+
+### Changed
+
+- Moved out of the two largest files, behaviour unchanged (`dev/quality.md`): the app's start
+  (`public/app-start.js`), the Backup & restore page (`public/backup-page.js`) and its routes (`lib/routes/backups.js`,
+  with `test/unit/backups-routes.test.js`), the menu's Rescan line (`public/rescan-line.js`) and the Library wall's
+  pages (`lib/routes/library-albums.js`, with `test/unit/library-albums-route.test.js`).
+
 ## [2.0.10-t30] — 2026-12-15
 
 ### Fixed

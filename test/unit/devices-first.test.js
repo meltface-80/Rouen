@@ -82,9 +82,9 @@ test("a route's answer that throws is logged, not an unhandled rejection", async
 test("index.js gives every device route, and the phone's handover, the native-first transport", () => {
   const src = require("../lib/extract").indexSource();
   assert.match(src, /\nconst devicesFirst = createDevicesFirst\(\{ official: \(\) => \(core \? core\.services\.RoonApiTransport : null\), native: \(\) => roonDirect\.devices \}\);\n/);
-  for (const mount of ["mountGroupOutputs(app, { connected: () => connection.connected(), outputs: () => outputs, transport: devicesFirst });",
-    "mountAllZones(app, { connected: () => connection.connected(), outputs: () => outputs, transport: devicesFirst });",
-    "mountTransferZone(app, { connected: () => connection.connected(), zones: () => zones, transport: devicesFirst });",
+  for (const mount of ["mountGroupOutputs(app, { connected: () => connection.reachable(), outputs: () => outputs, transport: devicesFirst });",
+    "mountAllZones(app, { connected: () => connection.reachable(), outputs: () => outputs, transport: devicesFirst });",
+    "mountTransferZone(app, { connected: () => connection.reachable(), zones: () => zones, transport: devicesFirst });",
     "  transfer: (from, to, done) => devicesFirst.transfer_zone(from, to, (err) => done(err)),"]) assert.ok(src.includes("\n" + mount + "\n"), mount);
   assert.doesNotMatch(src, /RoonApiTransport\.(group_outputs|ungroup_outputs|transfer_zone|pause_all|mute_all|standby|toggle_standby|convenience_switch)\(/);
 });

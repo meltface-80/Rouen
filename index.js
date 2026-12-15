@@ -59,6 +59,8 @@ const { mountBrowseFilters } = require("./lib/routes/browse-filters");
 const { createLibraryGenres } = require("./lib/library-genres");
 const { genreParentOf } = require("./lib/roon-direct/album-facts");
 const { mountRandomPicks } = require("./lib/routes/random-picks");
+const { mountBackups } = require("./lib/routes/backups");
+const { mountLibraryAlbums } = require("./lib/routes/library-albums");
 const { createChoices } = require("./lib/choices");
 const { updateNotice, updateLayout } = require("./lib/update-status");
 const { createStage1, fileCache } = require("./lib/roon-direct/stage1");
@@ -68,7 +70,7 @@ const { createLink } = require("./lib/roon-direct/link");
 const { createZoneLive } = require("./lib/zone-live");
 const { emergencyOff } = require("./lib/roon-direct/always-on");
 const { createDiscovery } = require("./lib/roon-direct/discovery");
-const { createConnected, aloneStart } = require("./lib/roon-direct/unpaired");
+const { createConnected, aloneStart, readingWords } = require("./lib/roon-direct/unpaired");
 const { mountStatus } = require("./lib/routes/status");
 const { mountHomeHistory } = require("./lib/routes/home-history");
 const { mountHomeUnplayed } = require("./lib/routes/home-unplayed");
@@ -1487,7 +1489,9 @@ if (!nativeEmergencyOff && choices.native() !== false) roonFinder.start();   // 
 // runs after start-up, but sits in the file before roonDirect exists.
 function roonDirectPaired() { roonFinder.compare(); roonDirect.paired(); }
 // Connected: paired, or native mode in force with the server's list read; alone: without the pairing (§19.24).
-const connection = createConnected({ core: () => core, native: () => roonDirect.albums() !== null, found: () => roonFinder.core() });
+// Reached: paired, or native mode's link open, whatever it has read yet (§19.27).
+const connection = createConnected({ core: () => core, native: () => roonDirect.albums() !== null, linked: () => roonLink.session() !== null,
+  found: () => roonFinder.core() });
 function isAlone() { return connection.alone(); }
 // The zones read from the server's own objects while its connection is open (lib/zone-live.js, §18.3).
 function roonDirectLinkUp() { roonDirect.linkUp(); const s = roonLink.session(); if (s && s.graph) zoneLive.attach(s.graph, () => roonDirect.keptOn(s)); }
@@ -6353,6 +6357,7 @@ app.use(profiles.middleware, profiles.playStarts);   // each request as its devi
 // Every debug answer withheld before any route is mounted (lib/roon-direct/withhold.js, v1.9.70-t9): a probe's walk
 // can reach the server's Roon account and the home's addresses, and a debug route added later is covered too.
 app.use("/api/debug", withholdDebug);
+app.use("/api", readingWords(connection));   // every route's "not paired" said as reading while it is (unpaired.js, §19.27)
 login.mount(app);
 choices.mount(app);
 profiles.mount(app);
@@ -6389,7 +6394,7 @@ const listenLater = mountListenLater(app, {
 mountSmartMake(app, { maker: () => roonDirect.smartMaker, list: loadSmartPlaylists,
   matched: (view) => (isIndexBuilt() ? libraryView(view).length : null), unavailable: smartPlaylistUnavailable });
 
-// GET /api/status: lib/routes/status.js (2.0.10-t25); paired is connected, with or without the extension (§19.24).
+// GET /api/status: lib/routes/status.js (2.0.10-t25); paired is reached, `reading` until the list is read (§19.27).
 mountStatus(app, { connection, zones: () => zones, importing: () => !!_statusSync, recheckPending: () => !!_watchPending,
   checkedAt: () => _watchLastLookAt, index: () => albumIndex });
 
@@ -6475,7 +6480,7 @@ function zoneSettings(zone) {
 // The phones' formats come once the phones are mounted (mountAway, below): Now playing's badge (v1.9.72-t12; back, t67).
 /** @type {{ of: (zone: any) => any }} */
 const phoneFormats = { of: () => null };
-mountZoneReads(app, { connected: () => connection.connected(), zones: () => zones, outputs: () => outputs, zoneSettings, noteLibraryClient, creditLinks,
+mountZoneReads(app, { connected: () => connection.reachable(), zones: () => zones, outputs: () => outputs, zoneSettings, noteLibraryClient, creditLinks,
   phoneFormat: (zone) => phoneFormats.of(zone) });
 
 // The genre/tag filter in a request: lib/filter-params.js since v1.9.72-t12.
@@ -7178,26 +7183,9 @@ function countWithAny(defs, id) {
   return n;
 }
 
-app.get("/api/library/albums", async (req, res) => {
-  if (!connection.connected() && !isIndexBuilt()) return res.status(503).json({ error: "Not paired with Roon Core yet" });
-  try {
-    await ensureAlbumIndex();
-    if (!isIndexBuilt()) return res.status(503).json({ error: "Library index is still building" });
-    const view   = libraryView(req.query);
-    // A Release date view is what the day lookups are for; the first one a
-    // process serves starts them (see runReleaseDayFill).
-    if (req.query.sort === "year") kickReleaseDayFill("Release date view");
-    const total  = view.length;
-    const offset = Math.max(0, Math.min(total, parseInt(req.query.offset || "0", 10) || 0));
-    const count  = Math.max(1, Math.min(200, parseInt(req.query.count || "60", 10) || 60));
-    const albums = view.slice(offset, offset + count).map(a => withSource({
-      offset: a.offset, title: a.title, subtitle: a.subtitle, image_key: a.image_key
-    }, a));
-    res.json({ albums, offset, total });
-  } catch (e) {
-    res.status(500).json({ error: e.message });
-  }
-});
+// The Library wall's pages: lib/routes/library-albums.js (moved out in 2.0.10-t31).
+mountLibraryAlbums(app, { connected: () => connection.connected(), built: isIndexBuilt, ensureIndex: ensureAlbumIndex, view: libraryView,
+  kickYearFill: kickReleaseDayFill, withSource });
 
 // The Shelf screen's routes — the page and the whole library it flicks
 // through — live in lib/shelf-routes.js (moved out in v1.9.10). It reads the
@@ -8986,7 +8974,7 @@ const playlistPages = createPlaylistPages({ native: () => roonDirect.playlistPag
   fold: (t) => normalize(stripTrackNumber(t)), shown: stripTrackNumber, log: (l) => console.log(l) });
 // The mosaics above read it first (§19.25): a declaration, so it may be named there.
 function playlistPageOf(offset, title) { return playlistPages.page(offset, title); }
-mountRoonPlaylist(app, { core: () => core, connected: () => connection.connected(), withBrowseSession, loadPlaylistSession, isTrackItem, stripTrackNumber, trackNumberOf,
+mountRoonPlaylist(app, { core: () => core, connected: () => connection.reachable(), withBrowseSession, loadPlaylistSession, isTrackItem, stripTrackNumber, trackNumberOf,
   listPlaylists, artCache: () => playlistArt.cache(), keyOf: playlistKeyOf, pages: playlistPages,
   PLAYLIST_ITEMS, invokePlaylistAction: playlistPlay.invoke, invokePlaylistTrackAction, playlistArtists: { read: (t) => roonDirect.playlistArtists.read(t) },
   albumArtists: createAlbumArtists(() => albumIndex.albums, () => albumIndex.builtAt) });   // a row's album artist, by its cover (2.0.5-t1)
@@ -10892,7 +10880,7 @@ mountQobuzOAuth(app, { qoa: QOA, displayName: () => qobuzDisplayName,
 waveforms.mountRoutes(app);
 
 // /api/debug/zone-dump (v1.8.1): lib/routes/zone-dump.js since v1.9.72-t1, its notes with it since 2.0.10-t28.
-mountZoneDump(app, { connected: () => connection.connected(), zones: () => zones, peekQueueRaw, identityReport, samples: () => npSamples,
+mountZoneDump(app, { connected: () => connection.reachable(), zones: () => zones, peekQueueRaw, identityReport, samples: () => npSamples,
   qobuz: () => ({ album_keys: qobuzAlbumKeys.size, album_ids: qobuzAlbumIds.size, secret_set: !!String(qobuzAppSecret || "").trim(),
     sign_app_id: qobuzSignAppId || "(module default)", sign_token_set: !!qobuzSignToken, connected: qobuzReady() }) });
 // The Squeezebox probe (dev/design/android-app.md §6, v1.9.72-t1): Rouen as one test player of Roon's, by hand.
@@ -10936,9 +10924,9 @@ mountSearchLibrary(app, { paired: () => connection.connected(), index: () => alb
 
 // Global search's sources beyond the library: Pitchfork's review lists, and your streaming services' albums found through
 // Roon (lib/search-streaming.js, native-remote.md §16.9): lib/routes/search-external.js.
-const streamingSearch = createStreamingSearch({ native: () => (roonDirect.active() ? roonDirect.finder : null), browse, load,
+const streamingSearch = createStreamingSearch({ native: () => (roonLink.session() ? roonDirect.finder : null), browse, load,
   zones: () => zones, inLibrary: libraryRecordOf, normalize, creditHasArtist, log: (line) => console.log(line) });
-mountSearchExternal(app, { pitchfork: () => pitchforkListing, streaming: (q) => (connection.connected() ? streamingSearch.search(q) : Promise.resolve([])) });
+mountSearchExternal(app, { pitchfork: () => pitchforkListing, streaming: (q) => (connection.reachable() ? streamingSearch.search(q) : Promise.resolve([])) });
 
 // Force a rebuild (e.g. after importing music). Returns when done.
 app.post("/api/reindex", async (req, res) => {
@@ -11022,93 +11010,9 @@ function backupApply(b, parts, state) {
   return p.parts;
 }
 
-app.get("/api/backups", (req, res) => {
-  res.set("Cache-Control", "no-store");
-  res.json({ boot: BACKUP_BOOT, parts: BACKUP.PARTS, keep: BACKUP.KEEP, backups: backupStore.list() });
-});
-
-app.post("/api/backups", (req, res) => {
-  const parts = BACKUP.partsFrom((req.body || {}).parts);
-  if (!parts.length) return res.status(400).json({ error: "Choose at least one thing to back up." });
-  try {
-    const id = backupStore.save(BACKUP.build(backupLive(), parts, "manual"));
-    console.log("[backup] made " + id + " (" + parts.join(", ") + ")");
-    res.json({ ok: true, id, backups: backupStore.list() });
-  } catch (e) {
-    console.error("[backup] could not make a backup:", e.message);
-    res.status(500).json({ error: "Couldn't make the backup: " + e.message });
-  }
-});
-
-// A backup file from elsewhere, kept beside the others so it can be restored
-// (and downloaded again) like one made here. Raw rather than JSON-parsed: the
-// app-wide JSON limit is 1 MB, and fifty full playlists run past it.
-app.post("/api/backups/upload", express.raw({ type: "*/*", limit: "32mb" }), (req, res) => {
-  let b;
-  try { b = BACKUP.parse(Buffer.isBuffer(req.body) ? req.body.toString("utf8") : ""); }
-  catch (e) { return res.status(400).json({ error: e.message }); }
-  try {
-    b.kind = "uploaded";
-    const id = backupStore.save(b);
-    console.log("[backup] stored an uploaded backup as " + id);
-    res.json({ ok: true, id, backups: backupStore.list() });
-  } catch (e) {
-    res.status(500).json({ error: "Couldn't keep that backup: " + e.message });
-  }
-});
-
-app.get("/api/backups/:id/download", (req, res) => {
-  let r;
-  try { r = backupStore.read(req.params.id); }
-  catch (e) { return res.status(404).json({ error: e.message }); }
-  res.set("Content-Type", "application/json");
-  res.set("Content-Disposition", 'attachment; filename="' + req.params.id + '.json"');
-  res.set("Cache-Control", "no-store");
-  res.send(r.text);
-});
-
-app.delete("/api/backups/:id", (req, res) => {
-  if (!backupStore.remove(req.params.id)) return res.status(404).json({ error: "No such backup." });
-  res.json({ ok: true, backups: backupStore.list() });
-});
-
-app.post("/api/backups/:id/restore", (req, res) => {
-  if (settingsStore.frozen()) return res.status(409).json({ error: "Already restarting after a restore." });
-  let b;
-  try { b = backupStore.read(req.params.id).backup; }
-  catch (e) { return res.status(404).json({ error: e.message }); }
-  const parts = BACKUP.partsFrom((req.body || {}).parts).filter(p => b.parts.includes(p));
-  if (!parts.length) return res.status(400).json({ error: "Nothing chosen that this backup holds." });
-  let before;
-  try { before = backupStore.save(BACKUP.build(backupLive(), BACKUP.PARTS, "before-restore"), null, req.params.id); }
-  catch (e) {
-    console.error("[backup] restore refused — no before-restore copy:", e.message);
-    return res.status(500).json({ error: "Couldn't keep a copy of how things are now, so nothing was restored: " + e.message });
-  }
-  let done;
-  const state = { changed: false };
-  try { done = backupApply(b, parts, state); }
-  catch (e) {
-    console.error("[backup] restore of " + req.params.id + " failed" +
-                  (state.changed ? " part-way; restarting" : "") + ":", e.message);
-    if (state.changed) {
-      // Part of it is on disk. Restart so what runs is what is stored, and say
-      // so: the page waits for the restart either way.
-      settingsStore.freeze();
-      res.status(500).json({ error: "Restore failed part-way: " + e.message +
-        ". How things were is kept as a “Before restore” backup. The server is restarting.", before, restarting: true });
-      setTimeout(() => process.exit(75), 600);
-      return;
-    }
-    return res.status(500).json({ error: "Restore failed: " + e.message + ". Nothing was changed.", before });
-  }
-  settingsStore.freeze();
-  console.log("[backup] restored " + done.join(", ") + " from " + req.params.id +
-              " (kept " + before + "); restarting");
-  res.json({ ok: true, restored: done, before, restarting: true });
-  // Same exit as an update: the launcher (or Docker, or systemd) starts it again.
-  setTimeout(() => process.exit(75), 600);
-});
+// Backup & restore's routes (lib/routes/backups.js, moved out in 2.0.10-t31).
+mountBackups(app, { store: backupStore, backup: BACKUP, boot: BACKUP_BOOT, live: backupLive, apply: backupApply, settings: settingsStore,
+  raw: express.raw({ type: "*/*", limit: "32mb" }), exit: (code) => process.exit(code) });
 
 // Self-update endpoints (they do not need a paired Core): lib/update-routes.js.
 mountUpdateRoutes(app, { updater, isDocker: () => process.env.DOCKER === "1", changed: () => { pushStatus(); refreshSettings(); } });
@@ -11924,7 +11828,7 @@ mountQueue(app, { core: () => core, native: () => roonDirect.queueRead, history:
 const nativeFirst = createNativeFirst({ official: () => (core ? core.services.RoonApiTransport : null), native: () => roonDirect.transport });
 // Random Album Radio's own sends, written above it: native first as every transport control is (§19.24).
 function transportFirst() { return nativeFirst; }
-mountTransport(app, { connected: () => connection.connected(), zones: () => zones, outputs: () => outputs, transport: nativeFirst });
+mountTransport(app, { connected: () => connection.reachable(), zones: () => zones, outputs: () => outputs, transport: nativeFirst });
 // Grouping, transfer, pause and mute all, standby and the convenience switch (lib/routes/devices-first.js, 2.0.10-t9):
 // through your server itself, the official API otherwise and as the fallback (native-remote.md §19.8).
 const devicesFirst = createDevicesFirst({ official: () => (core ? core.services.RoonApiTransport : null), native: () => roonDirect.devices });
@@ -11937,12 +11841,12 @@ const away = mountAway(app, { root: __dirname, port: PORT, version: pkg.version,
   downloads: { dirOf: albumDirOf, readdir: filesIn, parseFile: wfParseFile, size: (f) => fs.statSync(f).size } });
 phoneFormats.of = away.devices.formatFor;
 // Shuffle / repeat / Roon Radio for a zone: lib/routes/zone-settings.js (moved out in v1.9.72-t27, unchanged).
-mountZoneSettings(app, { connected: () => connection.connected(), zones: () => zones, outputs: () => outputs, transport: nativeFirst, applyAccepted: applyAcceptedZoneSettings,
+mountZoneSettings(app, { connected: () => connection.reachable(), zones: () => zones, outputs: () => outputs, transport: nativeFirst, applyAccepted: applyAcceptedZoneSettings,
   radio: { toTurnOff: radioToTurnOff, isOn: (id) => radioZones.has(id), report: radioReport,
     stop: (id) => { radioZones.delete(id); forgetRadioZone(id); persistRadio(); } } });
 
 // Group outputs into one synchronised zone: lib/routes/group-outputs.js (moved out in 2.0.9-t12, unchanged).
-mountGroupOutputs(app, { connected: () => connection.connected(), outputs: () => outputs, transport: devicesFirst });
+mountGroupOutputs(app, { connected: () => connection.reachable(), outputs: () => outputs, transport: devicesFirst });
 
 // Roon's transport errors arrive as bare names ("SourceControlNotFound"). Those
 // are useful in a log and useless in a toast, so the ones a user can actually
@@ -12013,17 +11917,17 @@ function roonErrorPayload(err) {
 //                    with control_key omitted, and is how "all off" works.
 const STANDBY_MODES = ["toggle", "standby"];
 // POST /api/output/standby (lib/routes/output-standby.js, moved out in Rouen Lite's L1): a device's standby.
-mountOutputStandby(app, { connected: () => connection.connected(), outputs: () => outputs, transport: devicesFirst, modes: STANDBY_MODES, roonErrorPayload, shouldRetryKeyless,
+mountOutputStandby(app, { connected: () => connection.reachable(), outputs: () => outputs, transport: devicesFirst, modes: STANDBY_MODES, roonErrorPayload, shouldRetryKeyless,
   controlStatusOf, keylessStandbyFallback });
 
 // The convenience switch moved into lib/routes/output-standby.js beside standby (2.0.10-t9).
 
 // Pause all, mute all and ungroup (lib/routes/all-zones.js, moved out in v1.9.53).
-mountAllZones(app, { connected: () => connection.connected(), outputs: () => outputs, transport: devicesFirst });
+mountAllZones(app, { connected: () => connection.reachable(), outputs: () => outputs, transport: devicesFirst });
 
 
 // Transfer zone (lib/routes/transfer-zone.js, moved out in v1.9.72-t71, unchanged).
-mountTransferZone(app, { connected: () => connection.connected(), zones: () => zones, transport: devicesFirst });
+mountTransferZone(app, { connected: () => connection.reachable(), zones: () => zones, transport: devicesFirst });
 
 // Play a track from the zone's played-earlier list, NEXT.
 // body: { zone_or_output_id, track, artist, album }
