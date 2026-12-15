@@ -5,7 +5,7 @@
 // is named by its track and never pushed again. Without the official feed (Rouen not enabled in Extensions, Rouen Lite)
 // every zone then read as nothing playing: the mini bar said "Nothing playing" and a tap on it opened nothing (the
 // owner, 2026-12-15, on every screen and on Rouen Lite). The album is said as the library read kept it for the
-// connection (stage1.js knownOn). The objects are built here (a fake graph): not evidence of what a server sends.
+// connection (stage1.js keptOn). The objects are built here (a fake graph): not evidence of what a server sends.
 // ---------------------------------------------------------------------------
 
 const test = require("node:test");
@@ -15,6 +15,7 @@ const path = require("node:path");
 const { zonesOf } = require("../../lib/roon-direct/zone-feed");
 const { queueItemOf } = require("../../lib/roon-direct/queue-rows");
 const { createQueueRead } = require("../../lib/roon-direct/queue-read");
+const { createStage1 } = require("../../lib/roon-direct/stage1");
 const { createZoneLive } = require("../../lib/zone-live");
 
 const API = "Sooloos.Broker.Api.";
@@ -109,7 +110,7 @@ test("alone (no official feed): the zone's now playing is there for the mini bar
 
 test("alone, what can't be said is logged once a zone and reason, and said as nothing playing", async () => {
   const lines = [];
-  const live = createZoneLive({ debounceMs: 0, keptRetryMs: 100000, log: (l) => lines.push(l) });
+  const live = createZoneLive({ debounceMs: 0, log: (l) => lines.push(l) });
   const g = server();
   live.attach(g, () => new Map());
   assert.equal(live.map[ZID].now_playing, undefined);
@@ -120,14 +121,20 @@ test("alone, what can't be said is logged once a zone and reason, and said as no
   live.detach();
 });
 
-test("read before the library read kept anything, a paused zone is read again until it is kept", async () => {
+test("THE one (#89): a paused zone read before the library read ended is said once the read keeps it, however long it took", async () => {
   let keptNow = null;
-  const live = createZoneLive({ debounceMs: 0, keptRetryMs: 10 });
+  const live = createZoneLive({ debounceMs: 0 });
   live.attach(server({ paused: true }), () => keptNow);
   assert.equal(live.map[ZID].now_playing, undefined);
-  keptNow = kept();   // the library read finished; a paused zone pushes nothing
-  await new Promise((r) => { setTimeout(r, 60); });
-  assert.equal(live.map[ZID].now_playing.three_line.line1, "Just Found Heaven");
+  await new Promise((r) => { setTimeout(r, 30); });   // a read of thousands of albums: minutes, not a poll's five
+  keptNow = new Map();   // a read that failed before it reached the album: kept, but not it
+  live.keptMore();
+  await new Promise((r) => { setTimeout(r, 10); });
+  assert.equal(live.map[ZID].now_playing, undefined);
+  keptNow = kept();   // the next read, whole; a paused zone pushes nothing
+  live.keptMore();
+  await new Promise((r) => { setTimeout(r, 10); });
+  assert.equal(live.map[ZID].now_playing.three_line.line1, "Just Found Heaven", "THE one: Nothing playing after a read longer than the poll");
   assert.equal(live.map[ZID].state, "paused");
   live.detach();
 });
@@ -154,12 +161,14 @@ test("wired: native mode gives the zones and the queue what the library read kep
   const index = fs.readFileSync(path.join(root, "index.js"), "utf8");
   assert.equal((index.match(/zoneLive\.attach\(s\.graph, \(\) => roonDirect\.keptOn\(s\)\)/g) || []).length, 2, "both attaches pass the kept albums");
   assert.equal((index.match(/zoneLive\.attach\(/g) || []).length, 2, "no attach without them");
-  const services = fs.readFileSync(path.join(root, "lib/roon-direct/services.js"), "utf8");
-  assert.match(services, /createQueueRead\(\{[^\n]*\bknown \}\)/);
-  const { createStage1 } = require("../../lib/roon-direct/stage1");
   assert.equal(typeof createStage1, "function");
   // What the session was sent, whether or not its read ended whole (a failed read lets go what it saw too).
-  assert.match(fs.readFileSync(path.join(root, "lib/roon-direct/stage1.js"), "utf8"), /keptOn: \(\/\*\* @type \{any\} \*\/ s\) => \(sentOn === s \? sent : null\)/);
+  const stage1 = fs.readFileSync(path.join(root, "lib/roon-direct/stage1.js"), "utf8");
+  assert.match(stage1, /const kept = createKept\(\{ link, onKept: deps\.onKept \}\);/);
+  assert.match(stage1, /const keptOn = kept\.on;/);
+  assert.match(stage1, /known: knownOn, kept: keptOn,/);
+  // Each time the library read keeps more, the zones are read again (#89: not a poll that gives up).
+  assert.match(index, /\bonKept: \(\) => zoneLive\.keptMore\(\),/);
 });
 
 test("the album sent again in part after the read let it go (a heart, a rename): what it lacks is the kept one's", () => {
@@ -195,37 +204,81 @@ test("paired: the official now playing stands for one said from what was kept, a
   live.detach(); held.detach();
 });
 
-test("read again only while the album may yet be kept, and not for ever", async () => {
+test("read again only when the library read keeps more, and only while a zone waits for it", async () => {
+  const wait = () => new Promise((r) => { setTimeout(r, 20); });
+  // Nothing kept, nothing pushed: no poll; read again when more is kept.
+  const pending = createZoneLive({ debounceMs: 0 });
+  pending.attach(server(), () => null);
+  await wait();
+  assert.equal(pending.status().reads, 1, "no poll");
+  pending.keptMore();
+  pending.keptMore();
+  await wait();
+  assert.equal(pending.status().reads, 2, "one read for what was kept meanwhile");
+  pending.detach();
+  pending.keptMore();
+  await wait();
+  assert.equal(pending.status().reads, 2, "detached: nothing to read");
   // A channel (Mode 1) can't be said whatever is kept: never read again for it.
   const g = server();
   g.put(10, "Zone", { ZoneId: Buffer.from(ZID, "hex"), Name: "WPP", Endpoints: [ref(20)], State: 0, Mode: 1, NowPlaying: ref(30), Queue: ref(60) });
-  const radio = createZoneLive({ debounceMs: 0, keptRetryMs: 5 });
+  const radio = createZoneLive({ debounceMs: 0 });
   radio.attach(g, () => null);
-  await new Promise((r) => { setTimeout(r, 40); });
+  radio.keptMore();
+  await wait();
   assert.equal(radio.status().reads, 1);
   radio.detach();
-  // Its album not kept, nothing ever kept (no library read on this connection): at most KEPT_RETRIES more reads.
-  const never = createZoneLive({ debounceMs: 0, keptRetryMs: 1 });
-  never.attach(server(), () => null);
-  await new Promise((r) => { setTimeout(r, 400); });
-  assert.equal(never.status().reads, 61);
-  // A new connection: the count starts again.
-  never.attach(server(), () => null);
-  await new Promise((r) => { setTimeout(r, 400); });
-  assert.equal(never.status().reads, 122);
-  never.detach();
+  // Said already: no reason to read again.
+  const said = createZoneLive({ debounceMs: 0 });
+  said.attach(server(), () => kept());
+  said.keptMore();
+  await wait();
+  assert.equal(said.status().reads, 1);
+  said.detach();
   // The official now playing standing for it: no reason to read again.
-  const paired = createZoneLive({ debounceMs: 0, keptRetryMs: 5 });
+  const paired = createZoneLive({ debounceMs: 0 });
   paired.official("Subscribed", { zones: [{ zone_id: ZID, display_name: "WPP", state: "playing", outputs: [], now_playing: { three_line: { line1: "x", line3: "y" } } }] });
   paired.attach(server(), () => null);
-  await new Promise((r) => { setTimeout(r, 40); });
+  paired.keptMore();
+  await wait();
   assert.equal(paired.status().reads, 1);
   paired.detach();
 });
 
+test("the library read tells what it kept, failed or whole, for the session still open; the queue is given it (§19.26)", async () => {
+  const BLUE = { oid: "7", title: "Blue", artist: "Joni", contentSource: 1, imageKey: null };
+  const HEJIRA = { oid: "8", title: "Hejira", artist: "Joni", contentSource: 1, imageKey: null };
+  const results = [{ ok: false, why: "a page came short", ms: 5, seen: [BLUE] }, { ok: true, albums: [HEJIRA], count: 1, pages: 1, ms: 5 }];
+  const w = { saved: undefined, reads: 0, s: null, told: 0 };
+  const stage = createStage1({
+    settings: { load: () => w.saved, save: (v) => { w.saved = JSON.parse(JSON.stringify(v)); } },
+    cache: { read: () => null, write() {}, remove() {} }, core: () => ({ host: "10.0.0.2", coreId: "core-1", coreVersion: "2.0" }),
+    rouenVersion: "2.0.10-t32", records: () => [], keyOf: (t, a) => (t ? t + "||" + a : null), minGapMs: 0, view: () => null, log() {},
+    link: { start() {}, stop() {}, refresh() {}, cycle() {}, session: () => w.s, status: () => ({ up: !!w.s }) },
+    read: async () => { const r = results[Math.min(w.reads++, results.length - 1)]; if (w.close) w.s = { gen: 9 }; return r; },
+    onKept: () => { w.told++; },
+  });
+  stage.paired();
+  const one = { gen: 1 };
+  w.s = one; stage.linkUp(); await stage.settled();
+  assert.equal(w.told, 1, "a failed read: what it saw is kept, and told");
+  assert.equal(stage.keptOn(one).get("7").title, "Blue");
+  assert.equal(stage.knownOn(one), null, "not read whole: known has none of it, kept has (the queue's rows need kept)");
+  stage.linkUp(); await stage.settled();   // read again on the same session, whole
+  assert.equal(w.told, 2, "a whole read: told");
+  assert.deepEqual([...stage.keptOn(one).keys()], ["8"], "a whole read keeps afresh what it was sent");
+  assert.equal(stage.knownOn(one), stage.keptOn(one));
+  assert.equal(stage.keptOn({ gen: 2 }), null, "another session's: none");
+  w.close = true;
+  w.s = { gen: 3 }; stage.linkUp(); await stage.settled();
+  assert.equal(w.told, 2, "its session closed under it: nothing kept, nothing told");
+  const services = fs.readFileSync(path.join(__dirname, "..", "..", "lib/roon-direct/services.js"), "utf8");
+  assert.match(services, /createQueueRead\(\{[^\n]*\bknown: c\.kept \}\)/, "the queue's rows as now playing's: what the session kept");
+});
+
 test("the log follows the official feed too: covered by it, nothing said; it gone, said at once", () => {
   const lines = [];
-  const live = createZoneLive({ debounceMs: 0, keptRetryMs: 100000, log: (l) => lines.push(l) });
+  const live = createZoneLive({ debounceMs: 0, log: (l) => lines.push(l) });
   live.official("Subscribed", { zones: [{ zone_id: ZID, display_name: "WPP", state: "playing", outputs: [], now_playing: { three_line: { line1: "x", line3: "y" } } }] });
   live.attach(server(), () => new Map());
   assert.deepEqual(lines, []);

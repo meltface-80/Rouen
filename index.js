@@ -173,6 +173,7 @@ const { radioDecision, radioResumeDecision, radioQueueFloor,
 const { historyEntry, pushHistory, recentHistory, sendOrderFor } = require("./lib/queue-history");
 const { mountHistoryMulti } = require("./lib/routes/queue-history-multi");
 const { mountPlayFromHere } = require("./lib/routes/play-from-here");
+const { mountSimilar } = require("./lib/routes/similar");
 const { mountTimeMachine } = require("./lib/time-machine/routes");
 // What counts as a play (dev/design/listening.md, 2.0.6-t20): the store and readers, the album a play belongs to,
 // album runs, and the zone pushes recorded as plays.
@@ -1472,7 +1473,7 @@ const roonDirect = createStage1({
   rouenVersion: pkg.version, records: () => roonMatchRecords(),
   keyOf: (title, artist) => albumKeys(title, artist)[0] || null,
   onChange: () => { if (publicIndex.count) { publishLibrary(false); harvestAlbumYears("Roon's album list"); } else if (isAlone()) publishAlone(); bumpLibraryMeta(); },
-  onFacts: scheduleLibraryMetaBump,   // a heart, or a format or genre moved: the Shelf asks again (shelf-focus.md §2)
+  onFacts: scheduleLibraryMetaBump, onKept: () => zoneLive.keptMore(),   // a heart, a format or genre moved: the Shelf asks again (shelf-focus.md §2); a read kept more: zones read again (#89)
   log: (line) => { console.log("[roon-direct] " + line); },
   chosen: () => choices.native(),
   emergency: () => nativeEmergencyOff,   // ROUEN_NATIVE=off, or Lite's settings.json "native": "off" (§11)
@@ -10095,56 +10096,8 @@ function resolveLibraryAlbum(title, artist) {
   return byArtist.length ? byArtist[0] : null;
 }
 
-app.get("/api/similar", async (req, res) => {
-  const artist = String(req.query.artist || "").trim();
-  if (!artist) return res.status(400).json({ error: "artist query parameter required" });
-  try {
-    // The FIRST credited act, the same rule the links row uses: a four-act
-    // credit searched whole finds nobody at all.
-    const acts = await suggestActs(shareLinks.primaryArtist(artist));
-    /*
-     * Each suggestion is a PLACE TO GO, so every row is told where.
-     *
-     *   in the library -> its offset, and the identity to send with the queue
-     *     so a drifted offset is relocated rather than played blind (the same
-     *     contract /api/play enforces everywhere else);
-     *   not in the library -> a url per enabled service, and the CLIENT picks
-     *     which. The default service is a per-device preference in
-     *     localStorage, so sending them all means changing it costs nothing —
-     *     no round trip, and no server write for a display choice.
-     *
-     * Resolution is NOT cached with the acts: the suggestion list is about an
-     * artist and lasts a day, but whether a record is in the library changes
-     * with the library. It is an in-memory index scan over a handful of rows.
-     */
-    const st = loadPersistedSettings();
-    const enabled = enabledServices(shareLinks, st);
-    const locale = shareLinks.localeFromAcceptLanguage(req.headers["accept-language"]);
-
-    const out = acts.map(act => {
-      const inLib = act.album ? resolveLibraryAlbum(act.album, act.name) : null;
-      return Object.assign({}, act, {
-        in_library: !!inLib,
-        offset:     inLib ? inLib.offset : null,
-        // What the LIBRARY calls it, which is what the queue must be sent —
-        // Deezer's title and Roon's can differ in punctuation, and the identity
-        // check compares against Roon's.
-        library_title:    inLib ? inLib.title : null,
-        library_subtitle: inLib ? (inLib.subtitle || "") : null,
-        services: inLib ? [] : shareLinks.serviceLinks(act.name, act.album || "", {
-          locale, enabled,
-        }),
-      });
-    });
-
-    // Never cached: the draw is made afresh on every call (a different three
-    // for the same record), and whether a record is in the library changes.
-    res.set("Cache-Control", "no-store");
-    res.json({ acts: out });
-  } catch (e) {
-    res.json({ acts: [] });   // a suggestion row is never worth an error
-  }
-});
+// The "Similar artists" row (lib/routes/similar.js, moved out in 2.0.10-t32).
+mountSimilar(app, { acts: suggestActs, shareLinks, settings: loadPersistedSettings, enabledServices, resolve: resolveLibraryAlbum });
 
 // Share card links: which services and review sites appear under the card (lib/routes/share-settings.js, moved out in v1.9.54).
 mountShareSettings(app, { shareLinks, load: loadPersistedSettings, save: savePersistedSettings });

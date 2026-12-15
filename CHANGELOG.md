@@ -6,6 +6,29 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.10-t32] — 2026-12-15
+
+### Fixed
+
+- **Without the extension, a paused zone could stay "Nothing playing" after a long library read.** What plays on a
+  library album is said from what the library read kept (2.0.10-t28), and a zone read before that read ended was read
+  again every five seconds, sixty times at most, stopping at the first thing kept. A large library takes longer than
+  five minutes to read, and a read that fails keeps what it saw before the album: either way a paused zone, which
+  pushes nothing, was never read again, even once a later read kept its album. Now the zones are read again each
+  time a library read keeps more, failed or whole, for as long as a zone waits for its album: at the end of a long
+  read; after a failed one, when the next read keeps it (on the next connection or library change, as every read
+  after a failure is made). Class of error: a retry bounded by a guess at how long the thing it waits for takes, and
+  ended by a sign that only looked like it. The gate: `now-playing-kept.test.js`.
+- **The queue alone after a failed library read.** Its rows were given only what a whole read kept, where now playing
+  was given what any read kept (`dev/design/native-remote.md` §19.26 says they are the same), so after a failed read
+  a queue of library albums fell back to the extension, and alone showed nothing. It is given what was kept. Class of
+  error: two readers of one rule wired to two sources, the test of one taken for both. The gate: the stage1 test in
+  `now-playing-kept.test.js` (what a failed read kept, given to the queue).
+
+### Changed
+
+- `/api/similar` moved out of `index.js` into `lib/routes/similar.js`, and what the server sent each session out of
+  `stage1.js` into `lib/roon-direct/kept.js`, unchanged (`dev/quality.md`).
 ## [2.0.10-t31] — 2026-12-15
 
 ### Fixed

@@ -4053,9 +4053,17 @@ Rouen Lite). Both read the zone's `now_playing` (`/api/zone-state`), and it was 
   - Paired, the official now playing stands for one said from what was kept (`kept` on the zone's read), as it always
     stood for one not whole: its composers, cover and artist images as before. An album held whole is the server's own.
   - A zone whose album isn't kept yet (read before the library read ended; a paused zone pushes nothing), with no
-    official now playing for it, is read again every five seconds, sixty times at most a connection. Nothing else is
-    read again for: a channel or an input can't be said however much is kept.
-- The queue's rows (`queue-rows.js`, `queue-read.js`): the same, so a queue of library albums is read alone too.
+    official now playing for it, is read again each time the library read keeps more (2.0.10-t32): stage1.js tells
+    `onKept` after every read, failed or whole, on the session still open (kept.js), and index.js calls
+    `zoneLive.keptMore()`. After a failed read that stopped short of the album, that is the next read, made as every
+    read after a failure is (the next session, or a library change, §3.3); no read is made for the zone's sake.
+    It was a poll every five seconds, sixty times at most a connection, stopped at the first thing kept: a read of a
+    large library takes longer than five minutes, and a failed read keeps what it saw before the album, so a paused
+    zone stayed "Nothing playing" (the t28 review). Nothing else is read again for: a channel or an input can't be
+    said however much is kept.
+- The queue's rows (`queue-rows.js`, `queue-read.js`): the same, what the session kept (services.js gives the queue
+  `kept`, stage1.js `keptOn`), so a queue of library albums is read alone too. Until 2.0.10-t32 it was given `knownOn`
+  (only once read whole), so after a failed read the queue fell back where now playing did not.
 - What plays that still can't be said, with no official now playing to stand for it, is logged once a zone and
   reason: `[zones] <zone>: what plays can't be read from your server (<why>); it shows as nothing playing`. Checked
   after each read of either feed, the official gone included.
