@@ -34,7 +34,7 @@
   <h1 data-i18n="k128">Install with Docker</h1>
     <p data-i18n="k129" class="lead">Pick where you're running the app, fill in the details, and copy the generated
        command. On Linux the app uses host networking so it can <b>auto-discover your Roon Core</b>;
-       once it's running you enable it in <b>Roon&nbsp;→ Settings&nbsp;→ Extensions</b>.</p>
+       once it's running it connects by itself, and enabling it in <b>Roon&nbsp;→ Settings&nbsp;→ Extensions</b> is optional.</p>
 
     <div class="cfg">
       <div class="cfg-body">
@@ -155,7 +155,7 @@ docker run -d \
              command — what's shown is the standard Linux install. The macOS and streaming-only
              variants are in the <a href="https://github.com/meltface-80/MusicD-Remote#install-docker">README</a>.</p></noscript>
           <p class="after-note" id="after-note"></p>
-          <p data-i18n="k145" class="after-note">Installing <b id="ver-line">v2.0.9</b> <span id="ver-note">(checking for the latest release…)</span>.
+          <p data-i18n="k145" class="after-note">Installing <b id="ver-line">v2.1.0</b> <span id="ver-note">(checking for the latest release…)</span>.
              If your user isn't in the <code>docker</code> group, prefix the <code>docker</code>
              commands with <code>sudo</code>. Needs Docker 20.10 or later, the first whose
              <code>docker run</code> takes <code>--pull</code>.</p>

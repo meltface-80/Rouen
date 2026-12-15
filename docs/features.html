@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Features · Rouen</title>
-<meta name="description" content="Everything talks to your existing Roon Core through the official extension API — or, with the optional native mode, as Roon's own apps do — and the app never changes your library files. An optional read-only /music mount adds file-tag labels, release dates, local waveforms, the local-files badge and the format filters. Tap i on any feature for how to set it up and use it.">
+<meta name="description" content="Rouen talks to your Roon Core as Roon's own apps do, with the official extension API as the fallback when it is enabled, and the app never changes your library files. An optional read-only /music mount adds file-tag labels, release dates, local waveforms, the local-files badge and the format filters. Tap i on any feature for how to set it up and use it.">
 <link rel="icon" href="rouen-logo.png">
 <link rel="stylesheet" href="site.css">
 </head>
@@ -32,9 +32,8 @@
 
 <main class="wrap page">
   <h1 data-i18n="k007">Features</h1>
-    <p data-i18n="k008" class="lead">Everything talks to your existing Roon Core through the official extension
-       API — or, with the optional <a href="features.html#native">native mode</a>, as Roon's own apps do — and the app
-       never changes your library files. An optional read-only <code>/music</code> mount
+    <p data-i18n="k008" class="lead">Rouen talks to your Roon Core as Roon's own apps do (<a href="features.html#native">native mode</a>), with the
+       official extension API as the fallback when it is enabled, and the app never changes your library files. An optional read-only <code>/music</code> mount
        adds file-tag labels, release dates, local waveforms, the local-files badge and the format
        filters. Tap <b class="i-eg">i</b> on any feature for how to set it up and use it.</p>
     <div class="grid">
@@ -49,7 +48,7 @@
            music might drop out.</div></div>
       <div class="card" id="windows-card"><h3 data-i18n="k012"><span class="em">🪟</span>Native on Windows<button class="info" type="button" aria-expanded="false" aria-controls="how-windows" aria-label="How to set up and use Rouen on Windows">i</button></h3>
         <p data-i18n="k013">Since v1.9.67, Rouen runs on a Windows PC as <b>one file</b> — no Docker, no Node.js to install.
-           Download <code>Rouen-v2.0.9-windows-x64.exe</code> from the release, run it, and it unpacks itself,
+           Download <code>Rouen-v2.1.0-windows-x64.exe</code> from the release, run it, and it unpacks itself,
            opens Rouen in your browser and runs in its own window. It <b>updates at the same time as every other
            install</b>, by the same one tap, and your pairing, account and history are kept through every update.</p>
         <div data-i18n="k014" class="how" id="how-windows" hidden><b>How to set it up and use it.</b> Rouen runs in a black window on your
@@ -66,9 +65,9 @@
            settings; <b>Parametric EQ</b> bands), and <b>Edit</b> for any of Roon's smart playlists, in Rouen's
            Focus editor. A <b>status board</b> in Settings → Native mode shows a green, red or grey light for each,
            and why when one fails; the official extension API is the fallback for everything.</p>
-        <div data-i18n="k017" class="how" id="how-native" hidden><b>How to set it up and use it.</b> Native mode is chosen once,
-           at install or at the first start after updating to v1.9.65, and then stays on, with no switch: if its path fails, the official
-           extension API takes over until it works again. Its status is under Settings → Native mode. Read the notice there first: native mode is unofficial, not made or supported
+        <div data-i18n="k017" class="how" id="how-native" hidden><b>How to set it up and use it.</b> Native mode is on from the start,
+           with no switch: if its path fails, the official extension API, when it is enabled, takes over until it works again.
+           An install that said No to it when Rouen used to ask keeps it off; only a full uninstall and a fresh install change that. Its status is under Settings → Native mode. Read the notice there first: native mode is unofficial, not made or supported
            by Roon Labs, and uses the private protocol Roon's own apps use — a Roon update can break it until
            Rouen is updated. Keep port 9332 on your own network. Rouen's own playlists, Listen later and Dynamic
            Playlists move into Roon by themselves; the status board says what moved and what couldn't, and why.
@@ -197,8 +196,8 @@
            Raspberry Pi 4 or 5 on a 64-bit OS, Apple Silicon Macs. Updates stay <b>one tap</b> in the
            app, and switching an existing install needs no reinstall: remove the old container and run
            the image with the same volume, and your Roon pairing and history carry over.</p>
-        <div data-i18n="k051" class="how" id="how-image" hidden><b>How to set it up and use it.</b> Build your command with the <a href="install.html">configurator below</a> and run it. In Roon, go to
-           Settings → Extensions and click <b>Enable</b> on <b>Rouen</b>, then open
+        <div data-i18n="k051" class="how" id="how-image" hidden><b>How to set it up and use it.</b> Build your command with the <a href="install.html">configurator below</a> and run it. Rouen finds Roon by itself; enabling <b>Rouen</b> in
+           Roon → Settings → Extensions is optional. Then open
            <code>http://&lt;server-ip&gt;:3399</code> on any device. The image and the data volume keep their
            <code>musicd-remote</code> names, so an existing install carries on unchanged.</div></div>
       <div class="card"><h3 data-i18n="k052"><span class="em">🔄</span>Your library, followed in seconds<button class="info" type="button" aria-expanded="false" aria-controls="how-follow" aria-label="How to set up and use Your library, followed in seconds">i</button></h3>
@@ -207,7 +206,8 @@
            is looking) with three tiny calls that cost the Core almost nothing, follows a change until
            Roon settles, then reads the library once — so a big import costs one pass, not one per
            album. The side menu says when the library was last checked.</p>
-        <div data-i18n="k054" class="how" id="how-follow" hidden><b>How to set it up and use it.</b> Nothing to switch on. To force a fresh read, open the side menu (☰) and tap the
+        <div data-i18n="k054" class="how" id="how-follow" hidden><b>How to set it up and use it.</b> This needs the extension, enabled in Roon → Settings → Extensions. Without it, albums added in Roon
+           appear the next time Rouen connects to Roon (when it starts, and every night at 04:00), and Rescan library needs it too. To force a fresh read, open the side menu (☰) and tap the
            <b>Rescan library</b> line at the bottom — it also shows the album count and when Roon was last checked.</div></div>
       <div class="card"><h3 data-i18n="k055"><span class="em">🧭</span>Simpler navigation<button class="info" type="button" aria-expanded="false" aria-controls="how-settings" aria-label="How to set up and use Simpler navigation and Settings grouped">i</button></h3>
         <p data-i18n="k056">On a phone or tablet, <b>Menu</b>, first on the bar along the bottom, opens the side menu from every screen; a desktop keeps the ☰ at the top. The brass <b>‹</b> goes back

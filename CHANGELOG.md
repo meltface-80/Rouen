@@ -6,20 +6,52 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
-## [2.0.11-t1] — 2026-12-15
+## [2.1.0] — 2026-12-15
+
+Rouen is now an unofficial Roon remote: it talks to your Roon Server itself, as Roon's own apps do, with no extension
+to enable. Everything since v2.0.9.
+
+### New
+
+- **No extension needed.** Rouen finds your Roon Server itself and opens as soon as it reaches it: zones, Now playing,
+  the queue, the Library, Home, plays, playlists, search, grouping and devices all answer from your server. The
+  extension is optional; when it is enabled, it is the fallback.
+- **The apps show what they have shown before at once:** an album's track list (the last 300 opened) and the Library's
+  first page appear straight away, while Roon is asked again.
+- **Rouen for Android keeps covers on the phone** (Settings → Downloads & Offline → Cover cache, 250 MB to 2 GB), and
+  keeps the screen you are on when Rouen can't be reached, then carries on without reloading.
+- **The Shelf's Formats tab has Format · Quality · Channels**, counted as Roon's own Focus counts them.
+
+### Changed
+
+- **More comes straight from Roon:** album, artist and playlist pages and plays, the queue, grouping, transfer and
+  standby, genres and tags, TIDAL and Qobuz, Roon's search, Start Radio and Play Artist.
+- **Plays go as your Roon profile:** a Rouen profile linked to a Roon profile plays as it, so the play is in that
+  profile's history in Roon (#650).
+- **Hidden albums are shown as Roon's "Show hidden" shows them**, each duplicate its own tile; Settings → Roon says how
+  many are hidden.
+- **No bounce or stretch** at the top or bottom of any screen, in the apps and in the browser.
+- **The mini player is docked** in Rouen Lite and on a tablet's browser, as in Rouen for Android.
+- **Settings:** the Audio Time Machine is on the first page; Native mode opens with its status board.
 
 ### Fixed
 
-- **A Smart Pick whose title carries its edition couldn't be added to the library, or to Listen later:** "Satyricon
-  (Deluxe)" was refused as "Your server's search didn't find this album on TIDAL or Qobuz" while its album view opened
-  and played it. Your server's search finds nothing for a title with its edition ("Pink Flag (2006 Remastered
-  Version) Wire") and finds the album for the title without it, so the add now searches again without the edition
-  when the whole title finds nothing. The album added is still the one of the whole title: the Deluxe, never the
-  plain edition found beside it (`dev/design/native-remote.md` §9.2). An add with nothing to add now logs what the
-  search gave, so a title your server writes otherwise shows in the log. Class of error: one rule (2.0.8-t11's search
-  without the edition) put into some of the places that search your server by title and not the others. The gate:
-  the fake server now searches as yours does (`editionBlind`), in `test/unit/roon-direct-add.test.js` and
-  `test/unit/roon-direct-later.test.js`.
+- **Native mode no longer turns itself off** while albums are being imported into Roon.
+- **A skip, a play or a search no longer fails with "Your server was busy"** while Rouen reads your library.
+- **The Shelf's and the Library's format counts now match Roon's Focus.**
+- **A Smart Pick whose title carries its edition, such as "Satyricon (Deluxe)", can now be added** to the library and
+  to Listen later.
+
+### Good to know
+
+- Rouen is not Roon's app, nor a one-for-one replacement for it: your Roon account, subscription and Roon Server's own
+  settings stay in Roon.
+- It is unofficial: Roon Labs didn't make it and doesn't support it, and a Roon update can break parts of it until
+  Rouen is updated. Please report problems on [GitHub](https://github.com/meltface-80/Rouen/issues).
+- Without the extension, albums added in Roon appear in Rouen the next time it connects to Roon (when it starts, and
+  every night at 04:00), and Rescan library needs the extension.
+- An install that said No to native mode when Rouen asked keeps it off. To change that, uninstall Rouen completely,
+  its data included, and install it again.
 
 ## [2.0.10] — 2026-12-15
 
