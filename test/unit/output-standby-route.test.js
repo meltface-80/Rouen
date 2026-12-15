@@ -76,7 +76,7 @@ test("the convenience switch: keyed first; keyless after Roon's SourceControlNot
 
 test("index.js mounts it with its Core, outputs, the devices' native-first transport, modes and helpers; its own copy gone", () => {
   const src = indexSource();
-  assert.match(src, /\nmountOutputStandby\(app, \{ connected: \(\) => connection\.connected\(\), outputs: \(\) => outputs, transport: devicesFirst, modes: STANDBY_MODES, roonErrorPayload, shouldRetryKeyless,\n {2}controlStatusOf, keylessStandbyFallback \}\);\n/);
+  assert.match(src, /\nmountOutputStandby\(app, \{ connected: \(\) => connection\.reachable\(\), outputs: \(\) => outputs, transport: devicesFirst, modes: STANDBY_MODES, roonErrorPayload, shouldRetryKeyless,\n {2}controlStatusOf, keylessStandbyFallback \}\);\n/);
   assert.doesNotMatch(src, /app\.post\("\/api\/output\/convenience-switch"/);
 });
 

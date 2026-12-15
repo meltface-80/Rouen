@@ -92,6 +92,19 @@ test("neither search can answer: nothing, never a throw; no Albums section: cove
     [{ album: "Kid A", artist: "Radiohead", service: "tidal", album_id: "7", image_key: null }]);
 });
 
+test("2.0.10-t31: an answer neither search gave is not kept; the next search asks again", async () => {
+  const r = rig({ native: false, browseThrows: true });
+  assert.deepEqual(await r.s.search("radiohead"), []);
+  await new Promise((resolve) => { setImmediate(resolve); });
+  assert.deepEqual(await r.s.search("radiohead"), []);
+  assert.equal(r.off.calls.filter((c) => c[0] === "browse").length, 2, "asked again, not the empty answer kept");
+  const one = rig({ native: false, albums: [] });
+  await one.s.search("radiohead");
+  await new Promise((resolve) => { setImmediate(resolve); });
+  await one.s.search("radiohead");
+  assert.equal(one.off.calls.filter((c) => c[0] === "browse" && c[1].input).length, 1, "an answer of nothing is kept as any other");
+});
+
 test("under two characters, Roon is not asked; a query is kept five minutes, case aside", async () => {
   const r = rig({ hits: [H("Kid A", "Radiohead", 128)] });
   assert.deepEqual(await r.s.search(" r "), []);
