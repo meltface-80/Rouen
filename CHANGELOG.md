@@ -6,6 +6,18 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.1.1-t5] — 2026-12-15
+
+### Fixed
+
+- **Editing one of your server's smart playlists could have cleared its description, or taken it out of its folder.**
+  Rouen's save sends the playlist's name, profile and filters, and leaves out its description and folder; whether your
+  server then keeps the playlist's own or clears them has never been seen. Now a smart playlist with a description, or
+  in a folder, is not opened in Rouen's editor, nor saved: "This smart playlist has a description or sits in a folder
+  in Roon, and Rouen's save hasn't been shown to keep them: edit it in Roon." Nothing is sent
+  (`dev/design/native-remote.md` §12.18). Class of error: a write sent in a form not shown to keep what it leaves out.
+  The gate is the description and folder test in `test/unit/roon-direct-smart-edit.test.js`.
+
 ## [2.1.1-t4] — 2026-12-15
 
 ### Fixed

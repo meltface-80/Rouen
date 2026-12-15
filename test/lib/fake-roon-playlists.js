@@ -42,7 +42,10 @@ const PLAYLIST_TYPES = [
     // v1.9.59 (§12.14): its cover art, a DataList of Images by reference, as an album's list members are.
     ["Sooloos.Broker.Api.DataList<Sooloos.Broker.Api.Image> Sooloos.Broker.Api.Playlist::Images", 23],
     // v1.9.66-t16: its Profile, by reference, once faults.recordProfile has an update record the one it was sent.
-    ["Sooloos.Broker.Api.Profile Sooloos.Broker.Api.Playlist::Profile", 23]]],
+    ["Sooloos.Broker.Api.Profile Sooloos.Broker.Api.Playlist::Profile", 23],
+    // 2.1.1-t5 (§12.18): its Description and the folder it sits in, as upstream's struct schema names them (unseen on the
+    // owner's server): given only when a test gives them, a folder null as the server writes "none".
+    ["string Sooloos.Broker.Api.Playlist::Description", 20], ["System.Sooid? Sooloos.Broker.Api.Playlist::PlaylistFolderId", 14]]],
   [P.Criteria, "Sooloos.Broker.Api.AlbumQueryCriteria", [["string Sooloos.Broker.Api.AlbumQueryCriteria::UiLanguage", 20],
     ["bool Sooloos.Broker.Api.AlbumQueryCriteria::RequireIsFavorite", 2],
     // v1.9.52 (N2e-2a): its lists, LengthPrefixed as the owner's server sent them (§12.2) — a count, then the items.
@@ -145,6 +148,8 @@ function pushOne(p, obj) {
     w.flexInt(8).long(30000n + BigInt(p.n));
   }
   if (p.profile) w.flexInt(9).long(BigInt(p.profile));
+  if (p.description !== undefined) w.flexInt(10).string(p.description);
+  if (p.folder !== undefined) { w.flexInt(11); if (p.folder === null) w.integer(-1); else w.sooid(p.folder); }
   obj(oidOf(p), P.Playlist, w.flexInt(0).toBuffer());
 }
 
