@@ -38,7 +38,8 @@ Each label the scan finds for the first time is also looked up on MusicBrainz fo
 scan runs at start, every twelve hours, and on Rescan; it waits while Roon imports.
 
 **Roon.** In native mode the edit-facts walk (`lib/roon-direct/edit-facts.js`, `Library::GetMultiAlbumEditInfo`,
-forty albums a call, 1.5 s apart, on connections of its own) reads every album's `Labels`: the file's own where it
+forty albums a call, paced by how fast the Core answers (at least 1.5 s apart, `catalogue.md` §4, 2.1.1-t6), on
+connections of its own) reads every album's `Labels`: the file's own where it
 has one, else Roon's metadata service's. The owner's run (2026-10-26) found labels on all ten albums tried, one the
 scan had none for. `lib/roon-releases.js` keeps the first that is plainly a label, **only for an album Rouen has
 no label for** (the owner, 2026-10-26: "never over a label known").
