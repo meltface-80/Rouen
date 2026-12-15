@@ -6,6 +6,29 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.10-t28] — 2026-12-15
+
+### Fixed
+
+- **Without the extension, the mini bar said "Nothing playing" while music played, and a tap on it opened nothing**
+  (native mode, `dev/design/native-remote.md` §19.26), on every screen, the Rouen app, the web pages and Rouen Lite.
+  Rouen reads your library at the start and lets each album go once read, and your server sends an album only once a
+  connection: a track of a library album, playing, named an album Rouen no longer held, so what plays couldn't be said
+  from your server, and with the extension not enabled nothing else said it. It is now said from what the library read
+  kept (its title, genres and cover), for Now playing, the mini bar and the Queue tab alike, and stays said after a
+  heart or a rename sends the album again in part. A zone read before your library had been read is read again every
+  few seconds until it is (for five minutes at most). With the extension enabled, its now playing still stands for
+  these, as before.
+- Switching zones offers to move what plays without the extension too (`/api/album/now-playing` answers with the
+  zone's own album).
+- What plays that still can't be read is logged once a zone and reason: `[zones] <zone>: what plays can't be read
+  from your server (…); it shows as nothing playing`.
+- **Class of error:** a fallback (the extension's own zone feed) hid that the server's own feed never said a library
+  album playing; t25's working without the extension removed the fallback. `test/unit/now-playing-kept.test.js`
+  reproduces it and pins the wiring.
+- `POST /api/labels/merge` and `DELETE /api/labels/merge/:sourceKey` moved out of `index.js` into
+  `lib/routes/label-merge.js`, behaviour unchanged.
+
 ## [2.0.10-t27] — 2026-12-15
 
 ### Changed

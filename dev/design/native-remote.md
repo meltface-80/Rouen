@@ -3057,6 +3057,10 @@ shortcuts, HQPlayer's zones, native transport's belief) reads what it always rea
   zone's, whole, never a mix of the two. A track is named-and-never-pushed when its `TransportItem`, its
   `TransportTrack`, its `TrackLite` or `AlbumLite`, a `PerformerLite` that would be on line 2, the album's `Genres`
   list (whether composers count) or its `Image` is. Nothing playing natively is nothing playing.
+  A library album is the exception (2.0.10-t28, §19.26): the library read lets each `AlbumLite` go once read and the
+  server sends an album once a connection (v1.9.28), so a library album playing is named and never pushed again. It
+  is said as the read kept it for the connection (stage1.js `keptOn`: its title, genres and cover), the same for
+  the queue's rows. With the official feed, its now playing stands for one said from what was kept, as before.
 - The zones are the official feed's and the Transport's own list (when held whole); a zone goes when neither has it.
   Not the graph's every `Zone`: a zone remade is a new object with the same id and the old is never forgotten (§15.5).
 - The per-zone handling runs from hooks as it did from the official feed: a zone first seen (never a Radio start), a
@@ -4018,9 +4022,50 @@ either, "Not paired" as before.
   - nothing proven tells Rouen that the server's library changed or is importing;
   - alone, the server's list is read again at each connection (the start, after a drop, the nightly reconnect at 04:00);
   - a Rescan alone needs its own answer in the app, which is `public/app.js`'s to give (dev/quality.md: moved out first);
-- the now-playing album page;
+- the now-playing album page's tracks (alone it answers the zone's own album since t28, §19.26);
 - a play from a filtered list (§19.24);
 - the debug routes.
 
 **Believed when** alone, a smart playlist lists its tracks, albums added to a Rouen playlist land with their tracks, and
 a playlist tile with no cached mosaic gets one.
+
+### 19.26 What plays, without the extension (§18.3, §19.24, 2.0.10-t28)
+
+**The fault.** Alone (Rouen not enabled in Extensions, and Rouen Lite), the mini bar said "Nothing playing" while music
+played, on every screen, and a tap on it opened nothing (the owner, 2026-12-15, on the Rouen app, the web pages and
+Rouen Lite). Both read the zone's `now_playing` (`/api/zone-state`), and it was never there:
+- the library read (§9.1, albums.js) lets each `AlbumLite` go from the graph once read, and the server sends an album
+  once a connection (v1.9.28): a track of a library album, playing, names an album the graph no longer holds;
+- so §18.3 took what plays as not whole and gave the official zone's, and alone there is none: nothing playing.
+- Paired, the official feed had always stood in for it, unnoticed.
+
+**The fix.** What the read kept for the connection is used where the graph has let the album go:
+- `zone-feed.js` `albumOf`: the album a track names, held, else as kept (stage1.js `keptOn(session)`: what the
+  session was sent of each library album, by object id, whether or not its read ended whole; a failed read has let go
+  what it saw too): its title for line 3, its genres for whether composers count (Zone.cs), its cover's key.
+  - Held but sent again in part after the read let it go (a heart, a rename: only what changed comes, and objects.js
+    holds it as loaded), each member it lacks is the kept one's.
+  - Kept genres that didn't come count as none: no composers rather than nothing playing.
+  - An album neither held nor kept is still not whole.
+- `zone-live.js`:
+  - `attach(graph, kept)`: each read of the zones takes what is kept for that graph's connection (index.js passes
+    `roonDirect.keptOn(session)` at the link's start and when the zones are read again unpaired).
+  - Paired, the official now playing stands for one said from what was kept (`kept` on the zone's read), as it always
+    stood for one not whole: its composers, cover and artist images as before. An album held whole is the server's own.
+  - A zone whose album isn't kept yet (read before the library read ended; a paused zone pushes nothing), with no
+    official now playing for it, is read again every five seconds, sixty times at most a connection. Nothing else is
+    read again for: a channel or an input can't be said however much is kept.
+- The queue's rows (`queue-rows.js`, `queue-read.js`): the same, so a queue of library albums is read alone too.
+- What plays that still can't be said, with no official now playing to stand for it, is logged once a zone and
+  reason: `[zones] <zone>: what plays can't be read from your server (<why>); it shows as nothing playing`. Checked
+  after each read of either feed, the official gone included.
+- `/api/album/now-playing` answers while connected (§19.24): alone, the zone's own album (title, artist, cover, no
+  tracks), as when the browse finds nothing, so the zone switch still offers to move what plays (public/zone-move.js).
+  Paired, the browse as before.
+
+**Class of error.** A feed's fallback hid that the feed itself never worked for the common case; removing the fallback
+(§19.24) made it visible. The gate: `test/unit/now-playing-kept.test.js` reproduces it (a library album let go, no
+official feed) and pins the wiring.
+
+**Believed when** alone, the mini bar shows the track playing (a library album and a streaming one), a tap opens Now
+playing, the Queue tab lists what's next, and switching zones offers to move what plays.
