@@ -39,7 +39,7 @@ const { readCriteria, importAhead, ordered } = require("./fake-roon-criteria");
 const { handlePlaylists, handlePlaylistItems, pushItemsPage, pushPlaylists, PLAYLIST_TYPES, LIBRARY_MEMBER, SERVICE_OID } = require("./fake-roon-playlists");
 
 const ROOT = "bcd36e8478a3e111b2725b4a6188709b";
-const T = { Profile: 1, Library: 2, Location: 3, Query: 4, TrackLite: 5, AlbumLite: 6, AlbumQuery: 7, Row: 8, Image: 9, Broker: 10, TrackRow: 11, Format: 14, Genre: 15, GenreList: 16 };
+const T = { Profile: 1, Library: 2, Location: 3, Query: 4, TrackLite: 5, AlbumLite: 6, AlbumQuery: 7, Row: 8, Image: 9, Broker: 10, TrackRow: 11, Format: 14, Genre: 15, GenreList: 16, Tidal: 20, Qobuz: 21 };
 // MediaSource (the catalogue's enum): an album's ContentSource.
 const MEDIA = { local: 1, tidal: 128, qobuz: 256 };
 // The Locations: one per source, and one holding no albums. Categories as the
@@ -71,7 +71,8 @@ const TYPES = [
   [T.Genre, "Sooloos.Broker.Api.GenreLite", [["string Sooloos.Broker.Api.GenreLite::Name", 20]]],
   [T.GenreList, "Sooloos.Broker.Api.DataList<Sooloos.Broker.Api.GenreLite>", []],
   [T.Image, "Sooloos.Broker.Api.Image", [["string Sooloos.Broker.Api.Image::Url", 20]]],
-  [T.Broker, "Sooloos.Broker.Api.Broker", [["string Sooloos.Broker.Api.Broker::Name", 20]]],
+  [T.Broker, "Sooloos.Broker.Api.Broker", [["string Sooloos.Broker.Api.Broker::Name", 20], ["Sooloos.Broker.Api.Tidal Sooloos.Broker.Api.Broker::Tidal", 23], ["Sooloos.Broker.Api.Qobuz Sooloos.Broker.Api.Broker::Qobuz", 23]]],
+  ...["Tidal", "Qobuz"].map((n) => [T[n], `Sooloos.Broker.Api.${n}`, [[`Sooloos.Broker.Api.LoginStatus Sooloos.Broker.Api.${n}::LoginStatus`, 9], [`string Sooloos.Broker.Api.${n}::Username`, 20]]]),
   [T.TrackRow, "Sooloos.Broker.Api.VirtualQueryElement<Sooloos.Broker.Api.TrackLite>", [["Sooloos.Broker.Api.TrackLite Sooloos.Broker.Api.VirtualQueryElement<Sooloos.Broker.Api.TrackLite>::Data", 23]]],
   [T.AlbumQuery, "Sooloos.Broker.Api.VirtualAlbumLiteQuery", [["int Sooloos.Broker.Api.VirtualAlbumLiteQuery::Count", 0]]],
   [T.Row, "Sooloos.Broker.Api.VirtualQueryElement<Sooloos.Broker.Api.AlbumLite>", [["Sooloos.Broker.Api.AlbumLite Sooloos.Broker.Api.VirtualQueryElement<Sooloos.Broker.Api.AlbumLite>::Data", 23]]],
@@ -90,6 +91,7 @@ const TYPES = [
  *            silentTrackPages?: boolean, extraRow?: boolean, sparseCount?: boolean, sentOnce?: boolean,
  *            wholeUpdates?: boolean, albumHeartPushed?: boolean | "first", sharedFormats?: boolean, sharedGenres?: boolean,
  *            inlineGenres?: boolean, ownLists?: boolean }} [o.faults]  sharedFormats, sharedGenres, inlineGenres, ownLists: fake-roon-facts.js
+ * @param {{ tidal?: number, qobuz?: number }} [o.services]  each service's LoginStatus (2.0.10-t39); none: the Broker names none
  * @param {Array<{ title: string, artist: string, source: "tidal"|"qobuz", noAlbumId?: boolean }>} [o.catalog]
  *   the streaming catalogue the search finds (N2b-1, fake-roon-search.js): albums not in the library;
  *   faults refuseSearch, lateSearch (objects after the answer), incompleteSearch (the album list never comes)
@@ -320,7 +322,11 @@ function startFakeCore(o) {
         if (!(o.faults && o.faults.noTransport)) pushTransport(o.zones, push);
         obj(3n, T.Library, [[1, (w) => w.integer(o.albums.length)], [2, (w) => w.integer(total)],
           ...(o.faults && o.faults.noPlaylists ? [] : [[3, (w) => w.long(SERVICE_OID)]])]);
-        if (!(o.faults && o.faults.noBroker)) obj(BROKER_OID, T.Broker, [[1, (w) => w.string("Broker")]]);
+        // services (2.0.10-t39): each service's LoginStatus, its object sent as the Broker's adapter does (left out while NotSupported 0).
+        const sv = Object.entries(o.services || {}).map(([n, st]) => { const m = ["tidal", "qobuz"].indexOf(n) + 2, id = 36000n + BigInt(m);
+          if (m < 2) throw new Error(`services: ${n}?`);
+          obj(id, T[m === 2 ? "Tidal" : "Qobuz"], [...(st ? [[1, (w) => w.integer(st)]] : []), [2, (w) => w.string("owner@example.com")]]); return [m, (w) => w.long(id)]; });
+        if (!(o.faults && o.faults.noBroker)) obj(BROKER_OID, T.Broker, [[1, (w) => w.string("Broker")], ...sv]);
         const location = (l) => obj(l.oid, T.Location, [[1, (w) => w.string(l.name)], [2, (w) => w.flexInt(l.category)], [3, (w) => w.flexInt(l.type)]]);
         for (const l of (o.faults && o.faults.noLocations) ? [] : locs) {
           if (l.name === "Music" && o.faults && o.faults.lateLocationMs) setTimeout(() => { if (!sock.destroyed) location(l); }, o.faults.lateLocationMs);

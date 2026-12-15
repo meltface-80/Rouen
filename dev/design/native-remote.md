@@ -4264,7 +4264,9 @@ the wall's order), in an order Roon's own album query has, each ascending (1) or
 
 Random, Most played, Last played and Label & catalogue № are not read so (Roon's `Random` draws afresh for each query,
 so pages read on two would repeat and skip; the others have no `AlbumOrdering`, §12's table), nor is a filtered view:
-those still say "Reading your library…". The order is Roon's, as its own remote shows it (a title's articles and
+those still say "Reading your library…". Home's Random albums row stays Rouen's draw of the day, made from the library
+read (the owner, 2026-12-15, asked whether to fill it from Roon's `Random` while the library is read: "Keep the day's
+draw"), so it waits for that read as before. The order is Roon's, as its own remote shows it (a title's articles and
 punctuation as Roon compares them), so an album may move a little when the list is published.
 
 **A page of the wall** (`lib/roon-direct/live-albums.js`) waits for what its tiles' pages and plays wait for: native
@@ -4335,3 +4337,59 @@ performer (§19.22), and `IncludeHidden` on the unfiltered query (§19.6). The t
 right after a restart, the Library opens within seconds in Roon's order with the server's count, each of the four
 orders both ways shows what Roon's own remote shows, a tile opens and plays before the read ends, and once it ends the
 wall redraws in Rouen's order; the log says `[live] … albums N–M of K from your server`.
+
+### 19.31 Which services the server offers, without the extension (§19.24, 2.0.10-t39)
+
+**The fault**, in the owner's log sent with their screenshots (2026-12-15, the extension not enabled):
+`GET /api/streaming/services` answered 503 every 30 s. The app's menu asks which of TIDAL and Qobuz the server offers
+(`public/streaming.js` `offered()`) and shows their entries only once answered; unanswered, it asks again 30 s later.
+The route asked only the official browse (`streaming.js` `services()`: its root's "TIDAL" and "Qobuz" lists), so without
+the extension it never answered: the menu's TIDAL and Qobuz entries stayed hidden, though everything under them is read
+from the server itself (§19.12–19.19), and the log took a line every 30 s.
+
+**What the server does** (Roon Server 2.75, decompiled):
+- Its browse root (`Universe.cs`) lists "TIDAL" while `Tidal.IsLoggedIn` and "Qobuz" while `Qobuz.IsLoggedIn`. Qobuz's
+  is its status LoginSucceeded; TIDAL's is LoginSucceeded or StartupWithCredentials (`Roon.Broker.Tidal/Module.cs`).
+- The Broker's adapter sends each service's object as it sends the Library (`_cx.PutObject`; the type directory's
+  `Broker::Tidal`, member 21, and `Broker::Qobuz`, 22), and leaves a member out only when it is null. It never is on a
+  running server: the members are the server's `_state.Tidal` and `_state.Qobuz` (`ApiRoot.cs`), which the browse root
+  reads without a check.
+- Each service's adapter writes its `LoginStatus` as member 1, an enum written as an integer, left out while
+  NotSupported; member 2 is its `Username`. The status written is the external one: Qobuz's own, and TIDAL's with
+  StartupWithCredentials written as LoginSucceeded (`_ToExternalStatus`). So for both, `IsLoggedIn` is exactly
+  "`LoginStatus` is LoginSucceeded".
+- `LoginStatus`'s values, read from the metadata of `Roon.Broker.Api.dll`: NotSupported 0, Disabled 1,
+  NoAccountConfigured 2, AttemptingLogin 3, LoginSucceeded 4, LoginFailed 5, InvalidSubscription 6, Suspended 7,
+  AttemptExpired 8.
+
+**The change.**
+- `roon-direct/streaming-offered.js` `offered()` reads what the connection already holds: the Broker, each service's
+  object it names, that object's `LoginStatus`. A service is offered when it is LoginSucceeded (4). Nothing is sent
+  and nothing waited for. The `Username` is never read.
+- It says nothing ("not sent", with why) while native mode is off or checking the server after an update, with no
+  connection or one being checked, before the Broker has come, while the Broker leaves a service out or names it as
+  none (not yet sent whole, as above), or while a service's object it names hasn't come (a stub included). It never
+  guesses from part of the answer.
+- `services()` takes the server's own answer first, as `level()` does (§19.12), with or without the extension. Not
+  sent, the official browse answers as before, or 503 without the extension. **None offered, with the extension
+  enabled, is the official browse's answer too** (the review): until the server's reading has been seen on a real
+  server, an empty answer, the one a misread would give, never hides what the official browse lists; without the
+  extension it is the answer. A passing reason is not logged (the app asks every 30 s); any other is, once while it
+  lasts.
+- A change of `LoginStatus` comes as the object's update, so a sign-in or a suspension at the server is what the next
+  ask reads. The app asks once each time it is opened, as before: a service signed into later shows the next time the
+  app is opened. An update that left `LoginStatus` out (NotSupported) would keep the value before it (`objects.js`
+  keeps a member an update leaves out); NotSupported is a service Roon can't offer at all, never a state it moves into.
+
+**Class of error.** A screen's gate asked only of the official API after everything behind it had moved to the server
+itself. The gate: `test/unit/roon-direct-streaming-offered.test.js`: alone, TIDAL signed in and Qobuz without an
+account, TIDAL is offered (before: 503); every other status, NotSupported included, is not; an update to LoginSucceeded
+offers it at the next ask and a suspension withdraws it; nothing is said before the Broker names both services and their
+objects have come, nor while native mode is off, the connection down or being checked; the Username is never read nor
+logged; with the extension, the server's answer is taken and the official browse not asked, and the official browse
+answers when the server's isn't sent or offers none; a reason is logged once while it lasts, a passing one never; and,
+through the fake server's connection, the Broker and each service's own object read off the wire answer the route
+alone.
+
+**Believed when**, without the extension, the menu shows TIDAL (and Qobuz, when signed in at the server) as Roon's own
+apps do, and the owner's log no longer shows `/api/streaming/services` answered 503 every 30 s.
