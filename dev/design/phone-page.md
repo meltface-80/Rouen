@@ -103,7 +103,8 @@ and that is what costs:
 
 - **The data is always Rouen's, live.** Every `/api` answer that is not an image goes to Rouen each time, so a heart,
   the queue, Now playing and the library are never shown stale. Keeping the big lists (the library's albums, the
-  artists) on the phone to show at once and refresh behind is a later step, not in these builds.
+  artists) on the phone to show at once and refresh behind is a later step, not in these builds: taken up by
+  `device-cache.md` (2026-12-15) for track lists and the Library wall, which also puts S3 in order with them.
 - **Rouen in a browser, and the home-screen shortcut,** are unchanged.
 - **Rouen Lite** runs Rouen on the phone itself: its page and covers are on the phone already. Unchanged.
 - **The way to Rouen** (§4.15, §4.16): the relay stays, for `/api`; the page keeps its one address.
