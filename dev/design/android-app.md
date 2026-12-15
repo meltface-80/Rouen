@@ -1686,3 +1686,22 @@ one press; and a static test that every id, class and attribute the steps name i
      and how much, is to be found out when the browser player is built.
    - The browser's format is to be settled then, by what each browser plays. iOS Safari plays FLAC, but Ogg Opus only
      in recent versions.
+
+### 4.26 No bounce or stretch at a screen's edge (owner, 2026-12-14)
+
+The owner: "Stop the app bounce/stretch effect when reaching top or bottom of screens with Android app and webpages if
+possible". Two things drew it, and each is turned off where it is drawn:
+
+- **The page's scrollers.** The page itself already said `overscroll-behavior: none` (`html`, `body`, `main`), but the
+  sheets, lists and panels said `contain`. That stops the scroll passing on to the page behind, but keeps each one's
+  own rubber band (iOS) and stretch (Android). `public/no-overscroll.css`, loaded last by every page (`index.html`,
+  `shelf.html`, `display.html`), sets `none !important` on every element, so one rule overrides them all and a new
+  panel needs nothing of its own.
+- **The WebView's own edge effect.** Android draws it outside the page, where CSS cannot reach. Both apps set
+  `overScrollMode = View.OVER_SCROLL_NEVER`: Rouen's in `PageView.configure`, Rouen Lite's where its WebView is made.
+
+A browser honours the CSS: iOS Safari 16 and later, and Chrome. An older browser keeps its own bounce. Pinned by
+`test/static/no-overscroll.test.js`; how a device draws an edge is not testable here.
+
+**Believed when** the owner scrolls past the top and bottom of Home, an album and a sheet in both apps and in a browser,
+and nothing bounces or stretches.

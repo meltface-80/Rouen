@@ -1,0 +1,10 @@
+/*
+ * no-overscroll.css — no bounce and no stretch at the top or bottom of any screen (the owner, 2026-12-14;
+ * dev/design/android-app.md §4.26). Loaded last by every page (index.html, shelf.html, display.html).
+ *
+ * `none` on every scroller, not only the page's: the sheets, lists and panels that said `contain` stopped the scroll
+ * passing on to the page behind, but kept their own rubber band on iOS and their own stretch on Android. `!important`
+ * so one rule overrides each of those without a file of exceptions; nothing in Rouen wants an edge to bounce.
+ * The Android apps also turn off the WebView's own edge effect (overScrollMode NEVER), which CSS cannot reach.
+ */
+*, *::before, *::after { overscroll-behavior: none !important; }
