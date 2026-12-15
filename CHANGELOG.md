@@ -6,6 +6,18 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.1.1-t1] — 2026-12-15
+
+### Fixed
+
+- **Every start told you to enable the extension, though Rouen no longer needs it.** The log's startup lines said
+  "Make sure to authorise the extension in Roon → Settings → Extensions." at every start. Since 2.1.0 Rouen finds your
+  Roon server by itself, so the line now says "Rouen finds your Roon server by itself; enabling Rouen in Roon →
+  Settings → Extensions is optional." It asks for the extension only while native mode is off (No was chosen at
+  setup, or the container runs with `ROUEN_NATIVE=off`), and says why. Class of error: a message written when the
+  extension was required, left as it was when the extension became optional. The gate is
+  `test/unit/startup-lines.test.js`, which also checks that `index.js` prints no extension line of its own.
+
 ## [2.1.0] — 2026-12-15
 
 Rouen is now an unofficial Roon remote: it talks to your Roon Server itself, as Roon's own apps do, with no extension
