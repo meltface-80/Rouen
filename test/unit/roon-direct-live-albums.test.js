@@ -398,7 +398,7 @@ test("kept: what the live wall was sent while a read ran stays kept once it ends
 
 test("index.js gives the live wall to the Library's route, the plays and the album page, and isLive to their routes", () => {
   const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "..", "index.js"), "utf8");
-  assert.match(src, /const \{ playAlbumByOffset, oneByOne, recordAt, isLive \} = createAlbumPlay\(\{[^}]*live: \(\) => roonDirect\.live,/);
+  assert.match(src, /const \{ playAlbumByOffset: playLibraryAlbum, oneByOne, recordAt, isLive \} = createAlbumPlay\(\{[^}]*live: \(\) => roonDirect\.live,/);
   assert.match(src, /createNativeAlbumPage\(\{[^}]*recordAt, isLive,/);
   assert.match(src, /mountLibraryAlbums\(app, \{[^}]*live: \(\) => roonDirect\.live \}\);/);
   assert.match(src, /mountAlbum\(app, \{[^}]*isLive \}\);/);

@@ -4393,3 +4393,67 @@ alone.
 
 **Believed when**, without the extension, the menu shows TIDAL (and Qobuz, when signed in at the server) as Roon's own
 apps do, and the owner's log no longer shows `/api/streaming/services` answered 503 every 30 s.
+
+### 19.32 A suggestion's album, without the extension (§19.24, §19.19, 2.0.10-t40)
+
+**The fault**, found reading the routes for what still needed the extension (§19.24's list missed it; not yet reported
+by the owner): a suggestion not in the library (Smart Picks, the share card's "If you like this", Discover's new
+releases) opens THE album view at `UNLISTED` (999,999, `public/streaming.js` find) with its title and artist. The
+server's own album page (§19.5) and play (§19.4) find no record there and go the official way, whose ladder
+(`index.js` loadAlbumSession) relocates the album by its name in the official list, else finds it through the official
+browse's search (`lib/provider/public/album-search.js`). Without the extension every step of it is the official API's:
+the view said "Not paired with a Roon Core yet" under the suggestion's cover, with no tracks and no way to play, and
+offered "Search Roon for it ›". Its plays failed the same way.
+
+**What the server does.** Nothing new: Roon's search as §19.18 and §19.19 read and play it (`UnifiedSearch`, its level
+and its Albums list as the server's own browse makes them; an album's versions, one alone entered at once; a version's
+page by `GetAlbum`; its Play Now, Add Next, Queue and Start Radio, and its tracks' plays, sent only from what is kept,
+at its place).
+
+**The change** (`lib/suggested-album.js`, wrapping `lib/album-page.js` openAlbum and invokeTrackAction and
+`lib/album-play.js` playAlbumByOffset, for `/api/album`, `/api/play`, `/api/play-track` and everything that plays by
+them):
+- **When.** An album named (a title) at a place of the whole library (no filter, or a decade's, whose places are the
+  whole library's) that holds nothing; never a live place (§19.30). While no library is read yet, nothing says which
+  places it holds: with the extension the place is the official way's (it knows its own list), without it this
+  module's, as the official way can't answer (the review). Every other place passes straight through, as before: one
+  the library holds, however stale (the server's own page checks the name, and the official ladder takes any other),
+  a genre's, a tag's or a label's.
+- **The library first.** The album of that name the library holds (`albumIdentityMatches`), at its own place: its own
+  page and plays (§19.4, §19.5), and the answer carries that place, as the official ladder relocates. A suggestion
+  since added to the library opens as the library's (its ⋯ then offers no "Add to library", `album-actions.js`).
+- **Else Roon's search**, as the official way finds it (`album-search.js`): the terms are the title and the artist,
+  then, found nowhere, the title without its edition (`withoutEdition`); the level's Albums list (the last item so
+  titled: a top hit of that title comes before the lists); the album chosen by the official rules (the whole title,
+  normalized, with the artist credited by name; else a title holding the other, so credited; with no artist asked for,
+  the title alone); opened: one version entered at once, of several the first, the one the search's item shows.
+- **The page.** The version's title, credit (as names) and cover; its tracks without the number the page writes before
+  each ("N. ", or "M-N " on a set, whose discs are then said as "Disc N"); its actions the page's (Play Now, Add Next,
+  Queue, Start Radio); the place asked for kept, so a suggestion stays one (its ⋯ still adds it to the library).
+- **The plays.** The same lookup (the search and the page are kept a minute, so nothing is asked again within it), then
+  the page's own play (`searchPlay`), or a track's (`searchPlayTrack`): the track at its place when its title is the
+  one tapped, else the one track of that title. A play the page doesn't make (Shuffle; a track's Start Radio) is the
+  official way's at once, nothing searched (the review: a lookup first only to fall back, or to say "not found" for it).
+- **Not answered here.** Native mode off or checking the server: the official way, unsaid. The search, the page or a
+  play not sent (busy, not whole), or a throw before the search answers (the review): the official way, and the log
+  says why. A play sent and unanswered is an error, never sent again the official way. **Found nowhere by the server's
+  search** (or the track tapped gone from the page): without the extension, "not found", the client's 409 ("Roon's
+  search didn't find this album by its title and artist." with its "Search Roon for it ›"; for a track, "Track list
+  changed — close and reopen the album"); with it, the official way, whose search is asked as before: until the
+  server's search has been seen choosing on a real server, an answer of none, the one a misread would give, never hides
+  what the official way finds (§19.31's rule).
+
+**Class of error.** A view's way to an album left asking only the official API once its pages and plays had moved to
+the server (§19.19 made the search's albums the server's own; the album view's way to the same albums stayed the
+official ladder's). The gate: `test/unit/suggested-album.test.js`: alone, a suggestion not in the library opens from
+the server's search with its tracks and actions and plays (Play Now, a track's Queue) with one search, the official
+way never asked (before: "Not paired"); the library's album of that name first, at its place; every other place
+passes straight through, and with no library read yet the official way's with the extension; the album chosen as the
+official search chooses (the whole title before a loose one, never
+another artist's, the title alone with no artist); without its edition next; found nowhere: 409 alone, the official way
+paired; a top hit titled as the list is not the list; a set's discs; not sent, or a throw: the official way, said why
+(native mode off or checking, unsaid); a play the page doesn't make never searched for; a play unanswered never sent
+again; and `index.js` wires the routes to it.
+
+**Believed when**, without the extension, a Smart Pick not in the library opens its album view with its tracks and
+plays as Roon's own apps play it, and the log says `[suggested] "…": Roon's search, "…" (N tracks) from your server`.
