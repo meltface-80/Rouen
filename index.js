@@ -154,6 +154,7 @@ const { mountPlugins } = require("./lib/plugins-mount");
 const { mountQueue } = require("./lib/routes/queue");
 const { mountNowPlayingAlbum } = require("./lib/routes/now-playing-album");
 const { mountLabelMerge } = require("./lib/routes/label-merge");
+const { mountLabelLogos } = require("./lib/routes/label-logos");
 const { mountOutputStandby } = require("./lib/routes/output-standby");
 const { mountLabelAlbums } = require("./lib/routes/label-albums");
 const { mountLabelsList } = require("./lib/routes/labels-list");
@@ -5008,11 +5009,11 @@ const albumIndex = {
 const libraryGenres = createLibraryGenres({ albums: () => albumIndex.albums, parentOf: genreParentOf, yearOf: (al) => albumYearOf(al) });
 
 // A library album played by the server's own PlayAlbum first, else the official way (lib/album-play.js, 2.0.10-t4).
-const { playAlbumByOffset, oneByOne, recordAt } = createAlbumPlay({ official: openAlbumByOffset, play: () => roonDirect.play,
-  albums: () => albumIndex.albums, matches: albumIdentityMatches, log: (line) => console.log(line) });
+const { playAlbumByOffset, oneByOne, recordAt, isLive } = createAlbumPlay({ official: openAlbumByOffset, play: () => roonDirect.play,
+  albums: () => albumIndex.albums, matches: albumIdentityMatches, live: () => roonDirect.live, log: (line) => console.log(line) });
 // A library album's page and its tracks played, from the server's own album first (lib/album-page.js, 2.0.10-t5).
 const { openAlbum, invokeTrackAction, nativeAlbum } = createNativeAlbumPage({ official: openAlbumByOffset, officialTrack: officialTrackAction,
-  page: () => roonDirect.albumPage, play: () => roonDirect.play, recordAt, normalize, remember: rememberAlbumTracks,
+  page: () => roonDirect.albumPage, play: () => roonDirect.play, recordAt, isLive, normalize, remember: rememberAlbumTracks,
   log: (line) => console.log(line) });
 // The same, for what is wired before it (the scrobbler's track lists): a declaration, so it may be named above.
 function openNativeAlbum(offset, filter, expect) { return openAlbum(offset, filter, expect); }
@@ -7186,7 +7187,7 @@ function countWithAny(defs, id) {
 
 // The Library wall's pages: lib/routes/library-albums.js (moved out in 2.0.10-t31).
 mountLibraryAlbums(app, { connected: () => connection.connected(), built: isIndexBuilt, ensureIndex: ensureAlbumIndex, view: libraryView,
-  kickYearFill: kickReleaseDayFill, withSource });
+  kickYearFill: kickReleaseDayFill, withSource, live: () => roonDirect.live });
 
 // The Shelf screen's routes — the page and the whole library it flicks
 // through — live in lib/shelf-routes.js (moved out in v1.9.10). It reads the
@@ -7428,67 +7429,9 @@ app.post("/api/labels/rescan-force", (req, res) => {
   res.json({ ok: true });
 });
 
-// Serve locally cached label logo images (downloaded at save time).
-app.get("/api/labels/logo-image/:filename", (req, res) => {
-  const filename = path.basename(req.params.filename);
-  const filepath = path.join(__dirname, "data", "cache", "logos", filename);
-  if (!fs.existsSync(filepath)) return res.status(404).end();
-  res.sendFile(filepath);
-});
-
-// Return Discogs logo candidates for the logo picker UI.
-// First searches by name (per_page=25). If none of those have usable images,
-// falls back to fetching full label data from the Discogs Labels API for the
-// best name match, which has a proper images[] array even when search results don't.
-app.get("/api/labels/logo-candidates", async (req, res) => {
-  const name = (req.query.label || "").trim();
-  if (!name) return res.status(400).json({ error: "label required" });
-  if (!discogsToken) return res.status(400).json({ error: "Discogs token not configured — add it in Settings" });
-  const headers = {
-    "Authorization": `Discogs token=${discogsToken}`,
-    "User-Agent": MB_USER_AGENT
-  };
-  const BAD = /no[-_]image|no[-_]label|spacer|avatar|default[-_]label/i;
-  const normTarget = labelGroupKey(name);
-  try {
-    await discogsWait();
-    const searchTerm = sanitizeDiscogsSearchTerm(name);
-    const json = await httpJson(
-      `https://api.discogs.com/database/search?type=label&q=${encodeURIComponent(searchTerm)}&per_page=25`,
-      headers, 10000
-    );
-    const results = (json && json.results) || [];
-
-    // First pass — use whatever images search results include
-    const withImages = results
-      .map(r => ({ id: r.id, title: r.title || "", img: r.cover_image || r.thumb || null }))
-      .filter(c => c.img && !c.img.endsWith(".gif") && !BAD.test(c.img));
-    if (withImages.length) return res.json({ candidates: withImages.slice(0, 6) });
-
-    // No usable images in search results — fetch full label data for best name match.
-    // The Labels API images[] array has URIs even when search cover_image is absent.
-    const bestMatch = results.find(r => labelGroupKey(r.title || "") === normTarget)
-      || results.find(r => labelGroupKey(r.title || "").includes(normTarget))
-      || results[0];
-    if (bestMatch && bestMatch.id) {
-      await discogsWait();
-      const labelData = await httpJson(
-        `https://api.discogs.com/labels/${bestMatch.id}`,
-        headers, 10000
-      );
-      const images = Array.isArray(labelData && labelData.images) ? labelData.images : [];
-      const candidates = images
-        .filter(i => i.uri && !i.uri.endsWith(".gif") && !BAD.test(i.uri))
-        .slice(0, 6)
-        .map(i => ({ title: bestMatch.title, img: i.uri }));
-      return res.json({ candidates });
-    }
-
-    res.json({ candidates: [] });
-  } catch (e) {
-    res.status(500).json({ error: e.message });
-  }
-});
+// GET /api/labels/logo-image/:filename, GET /api/labels/logo-candidates: lib/routes/label-logos.js since 2.0.10-t38.
+mountLabelLogos(app, { dir: path.join(__dirname, "data", "cache", "logos"), token: () => discogsToken, userAgent: MB_USER_AGENT,
+  wait: discogsWait, http: httpJson, groupKey: labelGroupKey, searchTerm: sanitizeDiscogsSearchTerm });
 
 // Manually set (or override) the logo URL for a label tile.
 // Downloads and caches the image locally so any URL (including Discogs page
@@ -8982,7 +8925,7 @@ mountRoonPlaylist(app, { core: () => core, connected: () => connection.reachable
 
 // A library album's page, from the server's own album first (lib/routes/album.js, moved out in 2.0.10-t5).
 mountAlbum(app, { connected: () => connection.connected(), parseFilter, openAlbum, withSource, splitCredit: splitCreditIntoArtists,
-  onListenLater: (title, subtitle) => listenLater.has(title, subtitle) });
+  onListenLater: (title, subtitle) => listenLater.has(title, subtitle), isLive });
 
 // Library stats and the music mount (lib/routes/library-stats.js; moved out unchanged in v1.9.67-t6).
 mountLibraryStats(app, { paired: () => connection.connected(), index: () => albumIndex, mounted: musicDirMounted, musicDir: MUSIC_DIR });
@@ -11761,7 +11704,7 @@ app.get("/api/debug/label-scan", async (req, res) => {
 });
 
 // Playing library albums: /api/play, /api/play-track, /api/play-multi (lib/routes/play.js, moved out in 2.0.10-t4).
-mountPlay(app, { connected: () => connection.connected(), parseFilter, playAlbumByOffset, invokeTrackAction, sendOrderFor, oneByOne });
+mountPlay(app, { connected: () => connection.connected(), parseFilter, playAlbumByOffset, invokeTrackAction, sendOrderFor, oneByOne, isLive });
 
 // ---------------------------------------------------------------------------
 // Mini-transport: live now-playing for a zone + playback / volume control

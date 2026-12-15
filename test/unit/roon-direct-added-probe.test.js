@@ -209,9 +209,9 @@ test("the route: nothing asked without run=1; max_pages checked; the probe's ans
 });
 
 // 2.0.6-t7: the owner's run (2026-11-23) showed AlbumLite declares ImportDate; its form isn't known. The library read
-// keeps it raw (albums.js importOf), and the probe reads it every way it may be written, for the owner to compare with
+// keeps it raw (album-record.js importOf), and the probe reads it every way it may be written, for the owner to compare with
 // Roon's own dates.
-const { importOf } = require("../../lib/roon-direct/albums");
+const { importOf } = require("../../lib/roon-direct/album-record");
 
 test("importOf: an album's ImportDate kept raw, whatever its form; null when it didn't come", () => {
   const obj = (v) => ({ fields: v === undefined ? {} : { "System.DateTime Sooloos.Broker.Api.AlbumLite::ImportDate": v } });

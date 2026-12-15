@@ -35,7 +35,7 @@ const { handleLater, handleSetLater, LATER_TYPES } = require("./fake-roon-later"
 const { handleEditInfo, handleTrackEditInfo, EDIT_TYPES } = require("./fake-roon-edit-info");
 const { handleAdd } = require("./fake-roon-add");
 const { createFacts, typesFor, nullDate } = require("./fake-roon-facts");
-const { readCriteria, importAhead } = require("./fake-roon-criteria");
+const { readCriteria, importAhead, ordered } = require("./fake-roon-criteria");
 const { handlePlaylists, handlePlaylistItems, pushItemsPage, pushPlaylists, PLAYLIST_TYPES, LIBRARY_MEMBER, SERVICE_OID } = require("./fake-roon-playlists");
 
 const ROOT = "bcd36e8478a3e111b2725b4a6188709b";
@@ -80,7 +80,7 @@ const TYPES = [
 /**
  * @param {object} o
  * @param {Buffer} o.brokerId                       the only id it accepts
- * @param {Array<{ title: string, artist: string, source: "local"|"tidal"|"qobuz", tracks: number }>} o.albums
+ * @param {Array<{ title: string, artist: string, source: "local"|"tidal"|"qobuz", tracks: number, noAlbumId?: boolean }>} o.albums
  * @param {{ refuseQuery?: boolean, silentPages?: boolean, lateLocationMs?: number, slowRetainMs?: number,
  *            prePushSource?: string, pingOnClose?: boolean, ignoreLocations?: boolean,
  *            refuseAlbumQuery?: string, noAlbumQueryObject?: boolean | string, noLocations?: boolean,
@@ -206,7 +206,7 @@ function startFakeCore(o) {
       obj(albumOid(i), T.AlbumLite, [...(a.title ? [[1, (w) => w.string(a.title)]] : []), [2, (w) => w.string(a.artist)],
         ...(f.noContentSource ? [] : [[3, (w) => w.flexInt(cs)]]), [4, (w) => w.flexInt(1)],
         [5, (w) => w.long(1).flexInt(T.Image).flexInt(cover.length).bytes(cover)],
-        [6, (w) => w.long(albumIdOf(i))],
+        ...(a.noAlbumId ? [] : [[6, (w) => w.long(albumIdOf(i))]]),   // noAlbumId: one sent without (live-albums.js)
         // sparseFavorites: an IsFavorite nobody has set is left out, as a sparse struct leaves out a default.
         ...(f.noFavorites || ((f.sparseFavorites || f.wholeUpdates) && !a.favorite && a.favOther !== true) ? [] : [[7, (w) => { const pd = profileData(!!a.favorite, a.favOther); w.integer(pd.length).bytes(pd); }]]),
         ...(fmOid !== null ? [[8, (w) => w.long(fmOid)]] : []),
@@ -363,13 +363,14 @@ function startFakeCore(o) {
         refuse: (rid, why) => sock.write(encodeResponse(rid, new BinaryWriter().string(why).toBuffer())) })) return;
       if (sig.includes("Library::VirtualAlbumQuery")) {
         r.sooid();
-        const { locations, hidden } = readCriteria(r, clientTypes);   // hidden: IncludeHidden sent (§19.6)
+        const { locations, hidden, order } = readCriteria(r, clientTypes);   // hidden: IncludeHidden sent (§19.6)
+        if (order) (rec.albumOrders || (rec.albumOrders = [])).push(Object.assign({ hidden }, order));   // §19.30
         const names = locations ? locations.map((l) => (locs.find((x) => x.oid === l) || { name: `?${l}` }).name) : null;
         rec.albumQueries.push(names || "all");
         const refuse = o.faults && o.faults.refuseAlbumQuery;
         if (refuse === "all" || (refuse === "filtered" && locations) || (refuse === "again" && rec.albumQueries.length > 1)) { sock.write(encodeResponse(f.rid, new BinaryWriter().string("Refused").toBuffer())); return; }
-        const members = (!locations || (o.faults && o.faults.ignoreLocations) ? o.albums.map((a, i) => i)
-          : [...new Set(locs.filter((l) => locations.includes(l.oid)).flatMap(holds))].sort((a, b) => a - b)).filter((i) => (hidden || !o.albums[i].hidden) && !o.albums[i].removed);
+        const members = ordered((!locations || (o.faults && o.faults.ignoreLocations) ? o.albums.map((a, i) => i)
+          : [...new Set(locs.filter((l) => locations.includes(l.oid)).flatMap(holds))].sort((a, b) => a - b)).filter((i) => (hidden || !o.albums[i].hidden) && !o.albums[i].removed), o.albums, order);
         const count = members.length;
         const answer = () => {
           if (sock.destroyed) return;

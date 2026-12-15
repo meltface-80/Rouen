@@ -245,7 +245,7 @@ test("an album's ImportDate and release dates are kept, and read as dates, on a 
 // other as known on this connection, never as the album's only date — a remaster's ReleaseDate pushed alone must not
 // become the album's date over its known original.
 test("an update carrying one release date alone is read with the other as known", () => {
-  const { datesOf } = require("../../lib/roon-direct/albums");
+  const { datesOf } = require("../../lib/roon-direct/album-record");
   const { BinaryWriter } = require("../../lib/roon-direct/wire");
   const nd = (y, m, d) => new BinaryWriter().integer((y << 16) | (m << 8) | d).toBuffer();
   const known = { originalRelease: "1973-03-28", releaseDate: "1973-03-28", released: "1973-03-28" };

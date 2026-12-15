@@ -64,6 +64,6 @@ test("not connected and no list: 503 before anything; the list built meanwhile s
 
 test("index.js mounts it, and serves no copy of its own", () => {
   const src = fs.readFileSync(path.join(__dirname, "..", "..", "index.js"), "utf8");
-  assert.match(src, /\nmountLibraryAlbums\(app, \{ connected: \(\) => connection\.connected\(\), built: isIndexBuilt, ensureIndex: ensureAlbumIndex, view: libraryView,\n {2}kickYearFill: kickReleaseDayFill, withSource \}\);/);
+  assert.match(src, /\nmountLibraryAlbums\(app, \{ connected: \(\) => connection\.connected\(\), built: isIndexBuilt, ensureIndex: ensureAlbumIndex, view: libraryView,\n {2}kickYearFill: kickReleaseDayFill, withSource, live: \(\) => roonDirect\.live \}\);/, "the live wall given (native-remote.md §19.30)");
   assert.doesNotMatch(src, /app\.get\("\/api\/library\/albums"/);
 });

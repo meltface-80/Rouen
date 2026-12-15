@@ -23,22 +23,24 @@ const more = (albums) => { for (let i = 0; i < 250; i++) albums.push({ title: `F
 /**
  * The hearts rig with 253 albums, the first read done; then each RetainPage answered `ms` late, the connection dropped
  * and a second read begun on the next one, waited for until its second page is asked for (its first read and let go).
+ * `from`: what the fake had recorded of pages when the first connection was dropped. Only the second's are counted: the
+ * first read's last ReleasePage, sent as it ended, can still be on its way when the drop cuts it off, never recorded.
  */
 async function midRead(t, faults, ms) {
   const w = await rig(t, faults, undefined, more);
-  const before = w.core.rec.retained.length;
+  const from = { retained: w.core.rec.retained.length, released: w.core.rec.released.length };
   w.faults.slowRetainMs = ms;
   w.core.drop();
-  assert.ok(await until(() => w.core.rec.retained.length - before >= 2 && w.reads() === 1), "the second read never got to its second page");
-  return w;
+  assert.ok(await until(() => w.core.rec.retained.length - from.retained >= 2 && w.reads() === 1), "the second read never got to its second page");
+  return Object.assign(w, { from });
 }
 
 test("THE one: a heart asked for while the library is read is answered before the read ends, not after it", async (t) => {
   const w = await midRead(t, {}, 300);
-  // Pages asked for and let go by the time the heart reached the fake (one socket: in the order sent).
+  // The second read's pages asked for and let go by the time the heart reached the fake (one socket: in the order sent).
   const rec = w.core.rec, at = [];
   const push = rec.hearts.push.bind(rec.hearts);
-  rec.hearts.push = (...x) => { at.push([rec.retained.length, rec.released.length]); return push(...x); };
+  rec.hearts.push = (...x) => { at.push([rec.retained.length - w.from.retained, rec.released.length - w.from.released]); return push(...x); };
   const r = await w.marks.setAlbum("Blue", "Joni Mitchell", true);
   assert.deepEqual(r, { ok: true, favorite: true });
   assert.equal(w.reads(), 1, "THE one: the heart waited for the whole read (a play or a page waited 4 s and gave up)");
