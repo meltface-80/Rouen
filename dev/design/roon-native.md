@@ -114,6 +114,13 @@ methods catalogued; typed wrappers generated for all of them.
   its connection closes. That assumption is unverified; it is why stage 0 is a one-off by hand and
   not a connection Rouen keeps open.
 - **Reads before writes.** No mutating call ships until the read path has run on the owner's Core.
+- **A write that threw is said as maybe done** (2.1.1-t3; gap 6 of the risk analysis of Rouen's writes, the owner,
+  2026-12-15). A write route whose calls threw can't tell what your server did: the call may have gone out and got
+  no answer in time, the connection may have dropped while it waited, or an earlier call of the same change (a batch
+  of tracks, a move of several) or the write before a read-back may already have been taken. So it never says "That
+  didn't reach your server"; it says "That didn't finish (…), so Rouen can't tell whether your server did it. Look in
+  Roon before trying again." Nothing is sent again. One helper says it (`lib/roon-direct/unanswered.js`); reads keep
+  their wording, since a read that threw changed nothing.
 - **Checked after every update, closed on any failure** (owner, 2026-10-14, §8.5). After a Rouen or
   a Roon Core update, nothing read before it is used until a read-only check has passed; a failure
   of that check, or of anything else, turns the feature off and says why. It does not retry in a

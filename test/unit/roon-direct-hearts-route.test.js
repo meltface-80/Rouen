@@ -41,10 +41,13 @@ test("the hearts routes: what they take, what they refuse", async () => {
   assert.deepEqual(calls.map((c) => c[0]), ["state", "album", "tracks"], "a refused body reached marks");
 });
 
-test("a Core call that throws is a 502 with why, not a crash", async () => {
-  const call = rig(Object.assign({}, MARKS, { setAlbum: async () => { throw new Error("the Core did not answer in 15000 ms"); } }));
+test("a Core call that throws is a 502 with why, not a crash; a heart may have been set, so it says where to look", async () => {
+  const call = rig(Object.assign({}, MARKS, { setAlbum: async () => { throw new Error("the Core did not answer call 4 within 15000 ms"); },
+    setTracks: async () => { throw new Error("call 5 failed: the connection closed"); } }));
   const r = await call("POST", "/api/hearts/album", { body: { title: "Blue", artist: "", on: true } });
-  assert.deepEqual([r.code, r.body], [502, { error: "That didn't reach your server: the Core did not answer in 15000 ms" }]);
+  assert.deepEqual([r.code, r.body], [502, { error: "That didn't finish (the Core did not answer call 4 within 15000 ms), so Rouen can't tell whether your server did it. Look in Roon before trying again." }]);
+  const t = await call("POST", "/api/hearts/tracks", { body: { title: "Blue", artist: "", titles: ["a"], picks: [0], on: true } });
+  assert.deepEqual([t.code, t.body.error], [502, "That didn't finish (call 5 failed: the connection closed), so Rouen can't tell whether your server did it. Look in Roon before trying again."]);
 });
 
 // N2b-1's check (v1.9.32, native-remote.md §9.1): what it takes, and that it passes on only that;
@@ -105,4 +108,31 @@ test("THE one for v1.9.63 and §13.2: no route turns hearts off, and none choose
   assert.deepEqual(await get({ record: "start", minutes: "3" }), [503, { error: "Native mode is off." }]);
   assert.deepEqual(await get({ record: "1" }), [200, { recording: true, updates: 2 }]);
   assert.deepEqual(started, [10, 3]);
+});
+
+// Gap 6 (2.1.1-t3, roon-native.md §3): every route here that changes something says a throw as maybe done; a read
+// that threw changed nothing and still says it didn't reach.
+test("the zone's settings and DSP: a change that threw may have been made, a read that threw didn't reach", async () => {
+  const late = async () => { throw new Error("the Core did not answer call 8 within 10000 ms"); };
+  const routes = {};
+  const app = { get: (p, h) => { routes["GET " + p] = h; }, post: (p, h) => { routes["POST " + p] = h; } };
+  mountRoonDirect(app, { status: () => ({}), unmatched: () => [], turnOn() {}, turnOff() {}, marks: MARKS,
+    zoneControls: { set: late }, zoneDsp: { set: late, read: late }, dspSettings: { set: late }, peq: { set: late, read: late } });
+  const call = async (k, o) => {
+    const res = { code: 200, body: null, headersSent: false, set() {}, status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; } };
+    await routes[k]({ query: o.query || {}, body: o.body }, res);
+    return res;
+  };
+  const MAYBE = "That didn't finish (the Core did not answer call 8 within 10000 ms), so Rouen can't tell whether your server did it. Look in Roon before trying again.";
+  const z = "ab12";
+  for (const [k, body] of [["POST /api/roon/zone-settings", { zone_id: z, crossfade: 2 }], ["POST /api/roon/zone-dsp", { zone_id: z, item: "3", on: true }],
+    ["POST /api/roon/zone-dsp/setting", { zone_id: z, item: "3", setting: "gain", value: 1 }],
+    ["POST /api/roon/zone-dsp/peq", { zone_id: z, item: "3", band: 1, setting: "gain", value: 1 }]]) {
+    const r = await call(k, { body });
+    assert.deepEqual([r.code, r.body], [502, { error: MAYBE }], k);
+  }
+  for (const [k, query] of [["GET /api/roon/zone-dsp", { zone_id: z }], ["GET /api/roon/zone-dsp/peq", { zone_id: z, item: "3" }]]) {
+    const r = await call(k, { query });
+    assert.deepEqual([r.code, r.body], [502, { error: "That didn't reach your server: the Core did not answer call 8 within 10000 ms" }], k);
+  }
 });

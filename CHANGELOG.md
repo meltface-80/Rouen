@@ -6,6 +6,20 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.1.1-t3] — 2026-12-15
+
+### Fixed
+
+- **A change that failed said it "didn't reach your server", though it may have been made.** Adding to a playlist,
+  renaming or deleting one, editing its rows or the queue, a heart, adding an album to your library, and a zone's
+  settings or DSP all said "That didn't reach your server: …" whenever a call to your server threw, including when it
+  went out and no answer came in time, or when an earlier part of the change had already been taken. Trying again
+  could then do it twice (the same tracks added twice). Now each says "That didn't finish (…), so Rouen can't tell
+  whether your server did it. Look in Roon before trying again." Reading something keeps the old words, since a
+  read changes nothing (`dev/design/roon-native.md` §3). Class of error: a write that may have been taken reported as
+  never sent. The gates are `test/unit/roon-direct-unanswered.test.js` and a failed change on every such route, in
+  the tests of the playlist, queue, hearts, library-add and DSP routes.
+
 ## [2.1.1-t2] — 2026-12-15
 
 ### Fixed
