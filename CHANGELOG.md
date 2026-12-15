@@ -6,6 +6,15 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.10-t36] — 2026-12-15
+
+### Changed
+
+- **Settings → Native mode: the status board first.** Top to bottom, the page now shows its status board (a row for
+  each thing native mode does, green, red or grey), then "Native mode: always on" with its note and status line, and
+  last the "Read this first" notice, which used to open the page (the owner, 2026-12-15; `dev/design/roon-native.md`
+  §11.1). The page's test now reads every ⓘ on it for the name only the notice may carry, not just the first.
+
 ## [2.0.10-t35] — 2026-12-15
 
 ### Changed

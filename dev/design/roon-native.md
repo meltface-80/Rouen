@@ -562,8 +562,10 @@ This replaces §3's "Optional, and off until proven", §8.5's "it turns off and 
 
 ### 11.1 What the user sees
 
-- **Settings → Native mode** keeps its page, its notice ("Read this first", above the status as before) and its status
-  board. The switch's row becomes "Native mode: always on" with its ⓘ, and no switch. The status line reads, in turn:
+- **Settings → Native mode** keeps its page, its notice ("Read this first") and its status board. The switch's row
+  becomes "Native mode: always on" with its ⓘ, and no switch. Top to bottom (the owner, 2026-12-15; 2.0.10-t36): the
+  status board, then "Native mode: always on" with its note and status line, then the notice, last. Until then the
+  notice came first, above the status. The status line reads, in turn:
   - in use: the connection, what was matched and the last read, as before;
   - "Checking after an update (…)…" after an update, or "Trying native mode again (…)…" for a try (§11.2);
   - "Not in use since <when>: <why>" and "Rouen is using the official extension API for everything. It tries native
