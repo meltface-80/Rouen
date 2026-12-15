@@ -7,7 +7,7 @@
   var NAME  = "musicd-remote";                              // the container's name
   var IMAGE = "ghcr.io/meltface-80/musicd-remote:latest";   // the release marked Latest
   var REPO  = "meltface-80/MusicD-Remote";
-  var FALLBACK_VERSION = "2.0.9";     // latest published release when this page was built
+  var FALLBACK_VERSION = "2.1.0";     // latest published release when this page was built
 
   var els = {
     modes:      document.getElementById("modes"),

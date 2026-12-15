@@ -271,8 +271,21 @@ places in each `i18n/<lang>.json`. `grep -rn "<old version>" docs` finds every o
 - **The README points to the docs site and repeats nothing (the owner, 2026-11-03: "For the readme.md point users to
   the GitHub.io site. No point repeating everything").** Its title line carries the version; its links go to the
   site's sections (Features, Install, Windows, Unraid, Rouen for Android, Rouen + HQPWeb, Uninstall). The Windows
-  steps and the hqpweb usage live on the site only; the README keeps the hqpweb credit and its link.
-- Current version in the README: **v2.0.9**, at the owner's word (2026-12-12: "look for anything obviously wrong and
+  steps and the hqpweb usage live on the site only; the README keeps the hqpweb credit and its link. One exception,
+  since v2.1.0 (the owner, 2026-12-15, of the README and the site: "they need to state [what] this does and also what
+  it doesn't do short hooked concise"): a short **What it does / What it doesn't**, the same bullets as the site's
+  contents page (`about.*` in `docs/index.html` and each `i18n/<lang>.json`). A change to what Rouen does or doesn't
+  moves all three.
+- Current version in the README: **v2.1.0**, at the owner's word (2026-12-15: "Merged to Dev do another release run but
+  this will be a promotion to version 2.1 for both apps and the docker installer … leave it for me to [mark] latest").
+  An unofficial Roon remote with no extension needed; one short entry (New, Changed, Fixed, Good to know) for everything
+  since v2.0.9, the last Latest (v2.0.10 was released and set back to pre-release; its own entry stays), with
+  2.0.11-t1 folded in. Its release branch into `dev` bumped 2.0.11-t1 to 2.1.0 and carried the promotion (the README's
+  title and its What it does / What it doesn't, the docs site's badge, fallback, version lines, "What's new" line and
+  Windows file names in all nine languages, the site's new "What Rouen is, and isn't", the pages that said the
+  extension must be enabled, this note, `dev/history.md`). Claude merges it into `dev`, then `dev` into `main`, at that
+  word; the owner marks it Latest.
+- Before that the README pointed at **v2.0.9**, at the owner's word (2026-12-12: "look for anything obviously wrong and
   then fix it before I want you to update to 2.0.9"). The Audio Time Machine, a queue that follows the phone, labels
   from Roon first and the Shelf as rows or off; one short entry (New, Changed, Fixed) for everything since v2.0.8, with
   2.0.9-t1 to t29 folded into it. Its release branch into `dev` bumped 2.0.9-t29 to 2.0.9 and carried the promotion

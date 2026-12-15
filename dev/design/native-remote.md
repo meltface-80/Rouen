@@ -500,7 +500,17 @@ now through the same call: a native add shows "✓ Added — waiting for your se
 
 **How it adds, native mode on** (`lib/roon-direct/adder.js`), in its turn with reads, hearts and
 searches (`stage1.js` `inTurn`):
-1. Roon's own search (§9.1's call and walk, `find.js` `locate`) for "title artist".
+1. Roon's own search (§9.1's call and walk, `find.js` `locate`) for "title artist". **Then, no album of that
+   title and artist found, for the title without its edition (2.0.11-t1):** the owner's server finds nothing for a
+   title that carries one ("Pink Flag (2006 Remastered Version) Wire", 2.0.8-t11's `lib/album-edition.js`) and finds
+   the album for the title without it, so a Smart Pick named "Satyricon (Deluxe)" was refused as "didn't find this
+   album on TIDAL or Qobuz" while its album view, which already searched again (§19.32), opened and played it. The
+   album found is still the one of the whole title (step 2), never the bare title's edition beside it. One search in
+   `find.js` `searchOne`, so Listen later (§10.4) and §9.1's check search the same way. The second search is asked
+   only while the graph has room (§9.1's `noRoom`, as the first stays in it); else the add says why, not "not
+   found". Accepted: a title with its edition that neither search finds holds the turn for two searches, up to
+   twice `settleMs`. An add with nothing to add logs the first five albums the last search gave, so a title your
+   server writes otherwise ("Deluxe Edition" for "Deluxe") shows in the next report.
 2. The album to add: of the search's albums with the same title and artist (`keyOf`), one already in
    the library means "already in your library", and nothing is sent; else those on the service
    asked (ContentSource 128 TIDAL, 256 Qobuz) with an `AlbumId`, the first in the order the search
