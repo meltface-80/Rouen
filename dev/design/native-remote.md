@@ -4138,3 +4138,43 @@ remote does, so nothing waits for the whole read; the whole read stays, in the b
 
 **Believed when** alone, after a restart with 16,000 albums, the app opens on Home within seconds of the server
 answering, with its zones and Now playing, Home's library rows saying "Reading your library…" until they fill.
+
+### 19.28 A list sent inline (§19.26, 2.0.10-t34)
+
+**The fault.** The owner, 2026-12-15, on the docker server (2.0.10-t32) without the extension: the mini bar said nothing
+playing on every client, and a tap opened nothing; with the extension enabled it showed what played (the official now
+playing stands in for one not whole, §18.3). The server's log, each time:
+`[zones] WPP: what plays can't be read from your server (its album's genres couldn't be read whole)`, at 06:57, 07:01
+and 07:08, the last straight after Play Now "Getz/Gilberto".
+
+**The root cause.** The server writes an `AlbumLite`'s `Genres` (an Object member) as an inline value: marker 1, the
+type `DataList<string>`, its body's length, then the body count-first, as a pushed DataList's is (a count, then the
+strings). Upstream recorded it live (arthursoares/roon-api-reverse-engineering v0.2.0, `objects.ts` and its test: every
+AlbumLite in a UnifiedSearch result on Roon 2.74 build 1719); the AlbumLite a zone's track names is the same type.
+`objects.js`, ported from upstream before that finding (8b67208), read every inline value as sparse members: the count
+taken for a member's index the list type doesn't have, so the list came as `{ $type }` with no items, and
+`zone-feed.js` took it for a list that can't be read whole. So what plays was never the server's own for an album the
+connection held: the one playing, pushed with its zone on a new connection until the library read reached it (and from
+then until the read ended, the window 2.0.10-t33 closes, merged before this), or pushed again whole. One the read had let go was said as
+kept (§19.26), so it came and went. No test saw it: the fake server sends an AlbumLite's `GenreObjects` by reference,
+and the zone tests' graphs wrote `Genres` as an array; neither had the inline form.
+
+**The fix.**
+- `objects.js` `readValue`: an inline value whose type is a DataList is read count-first (`readDataList`, shared with
+  a pushed one): `{ $type, $count, $items }`, `$count` -1 when it came cut short, as a pushed one's. An inline struct
+  is its sparse members, as before.
+- `inlineList(v)` reads one: its items and whether all came. `zone-feed.js` `itemsOf` (what plays, the queue's rows)
+  takes its items when whole; `album-facts.js` `itemsOf` (an album's genres, when it has only `Genres`) too, and none
+  for one cut short (kept, partial genres would be taken as whole).
+- Every other DataList the server sends inline (an AlbumLite's `Labels` in a search result) now carries its items,
+  where it carried none. The other readers of a list member (the streaming search's `listIn`, `find.js`, `edit-facts.js`)
+  still take one by reference or as an array only: whether those members come inline is not known, so they are
+  unchanged.
+
+**Class of error.** A decoder ported from a snapshot, without the protocol's later finding that a list inline is
+count-first, and fakes built from the decoder's own reading, which agreed with it. The gate:
+`test/unit/roon-direct-inline-list.test.js`, frames in upstream's recorded layout, through the real decoder to what
+plays.
+
+**Believed when** alone (the extension not enabled), the mini bar shows what plays straight after a reconnect and
+after Play Now, a tap opens Now playing, and the server's log has no "genres couldn't be read whole".

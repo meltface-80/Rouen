@@ -6,6 +6,20 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.10-t34] — 2026-12-15
+
+### Fixed
+
+- **Without the extension, the mini bar said nothing playing, and a tap on it opened nothing, on every client.** Your
+  server's log said why: `what plays can't be read from your server (its album's genres couldn't be read whole)`. Your
+  server sends an album's genres as a list written into the album itself, its count first, and Rouen read every such
+  value as if it were a record of named fields, so the list came with nothing in it. Rouen then couldn't tell whether
+  composers belong on the artist line, and said nothing playing for any album it held, such as the one playing just
+  after a reconnect or a Play Now. With the extension enabled, Roon's public API stood in for it, which is why it worked
+  then. Such a list is now read as a list (`dev/design/native-remote.md` §19.28). Class of error: a decoder ported
+  before the protocol finding it needed, with fakes built from its own reading. The gate:
+  `test/unit/roon-direct-inline-list.test.js`.
+
 ## [2.0.10-t33] — 2026-12-15
 
 ### Fixed
