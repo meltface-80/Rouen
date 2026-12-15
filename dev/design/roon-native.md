@@ -121,6 +121,27 @@ methods catalogued; typed wrappers generated for all of them.
   didn't reach your server"; it says "That didn't finish (…), so Rouen can't tell whether your server did it. Look in
   Roon before trying again." Nothing is sent again. One helper says it (`lib/roon-direct/unanswered.js`); reads keep
   their wording, since a read that threw changed nothing.
+- **A write tried by hand waits for a switch** (2.1.1-t9; gap 8 of the risk analysis of Rouen's writes, the owner,
+  2026-12-15: "Switch, off after 1 h"). The links that try a write by hand are plain GET links: the profile probe
+  (`/api/debug/roon-profile-probe?run=1`), the playlist-edit probe (`roon-playlist-edit?run=1`), the queue-edit probe
+  (`roon-queue-edit?run=1`, but not its read-only `&ids=1`), a Dynamic Playlist made in Roon
+  (`roon-smart-make?…&make=1`), a smart playlist updated (`roon-smart-update?…&update=1`) and a Parametric EQ band sent
+  (`roon-peq?…&send=1`). A link opened by mistake, or one a browser loaded ahead, used to write. Now each of those
+  writes runs only while Settings → Updates' **Allow write tests** is on (Updates & Logging in the app), and answers 403
+  with what to turn on while it is off. The switch turns itself off an hour after it is turned on (turning it on again
+  starts the hour again) and is off at every start of Rouen: it is kept in memory only. What the links read, and their
+  previews and "how" answers, are unchanged, but a write link asks the switch first: while it is off the link answers
+  403 before it looks at its own input, so a link with a mistake in it says only to turn the switch on, and says the
+  mistake once it is. The guard wraps the objects the links reach, where services.js hands them out
+  (`lib/roon-direct/write-tests.js`), not the routes, so what else holds the same objects keeps them unguarded: the
+  Dynamic Playlists' move uses the same maker, and Rouen's own writes (hearts, playlists, the queue tab, a zone's
+  settings) are not tests and never wait for it. The page shows the switch with one note, and "On until <time>." while
+  it is on, and reads the switch again when the server says the hour is up (the answer carries the time left by the
+  server's clock as well as the time it ends, so a phone whose clock is wrong still turns it off on time). If Rouen
+  can't be reached, the page says whether write tests are allowed isn't known and the switch can't be flipped; a flip
+  that fails is put back, saying whether Rouen refused it or wasn't reached. It is the one addition to the Updates page
+  Mandarin's look otherwise keeps to its version rows (`test/dom/updates-like-mandarin.test.js`). A server without the
+  switch shows no block.
 - **Checked after every update, closed on any failure** (owner, 2026-10-14, §8.5). After a Rouen or
   a Roon Core update, nothing read before it is used until a read-only check has passed; a failure
   of that check, or of anything else, turns the feature off and says why. It does not retry in a
