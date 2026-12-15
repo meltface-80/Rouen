@@ -18,7 +18,7 @@ const nd = (/** @type {number} */ y, /** @type {number} */ m, /** @type {number}
 test("ImportDate: the owner's server's own values read as the times they were added", () => {
   // Zero 7's "When It Falls" and Hermanos Gutiérrez's "Los Ojos Del Cóndor", as the probe reported them.
   assert.equal(iso(addedOf(5250997338147387904n)), "2026-11-24T15:46:12.000Z", "a bigint, as the connection reads it");
-  assert.equal(iso(addedOf("5250997041277387904")), "2026-11-24T07:31:25.000Z", "its digits, as albums.js importOf keeps it");
+  assert.equal(iso(addedOf("5250997041277387904")), "2026-11-24T07:31:25.000Z", "its digits, as album-record.js importOf keeps it");
   // The oldest of the library's: LCD Soundsystem's first album.
   assert.equal(iso(addedOf("5250936962177387904")), "2026-09-15T18:39:35.000Z");
 });

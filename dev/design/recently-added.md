@@ -76,7 +76,7 @@ declares it (`schemas.js`), so the library read's declaration is unchanged.
 
 ### 3.2 The second run (2.0.6-t7): the form of `ImportDate`
 
-The library read keeps each album's `ImportDate` as it comes (`albums.js` `importOf`: a long or an integer as its
+The library read keeps each album's `ImportDate` as it comes (`album-record.js` `importOf`: a long or an integer as its
 digits, bytes as hex), and the probe adds, for each date-like member, its declaration and property type, and for each
 album it lists, its `ImportDate` raw and read every way it may be written: .NET ticks (and a `DateTime`'s `ToBinary`,
 its kind in the top two bits), Unix milliseconds, Unix seconds, and a `NullDate`'s integer (`native-remote.md` §12.12);
@@ -151,4 +151,4 @@ the Decade facet and the random-by-decade picks, which all read Rouen's one date
   album's date, and MusicBrainz is not asked for it; its date line was already the stored date. The share card reads
   the same answer (2.0.6-t13), so the two show Roon's date together.
 - An update the server pushes may carry one of the two release dates alone: it is read with the other as known on the
-  connection (`albums.js` `datesOf`), so a remaster's `ReleaseDate` pushed alone never becomes the album's date.
+  connection (`album-record.js` `datesOf`), so a remaster's `ReleaseDate` pushed alone never becomes the album's date.

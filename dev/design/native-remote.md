@@ -4139,7 +4139,7 @@ asking is in its silent catch; what follows once the server answers fails as its
 
 **Next, open for the owner.** The Library and Home read straight from Roon's own queries, a page at a time as Roon's
 remote does, so nothing waits for the whole read; the whole read stays, in the background, for what needs every album
-(random, Time Machine, Smart Picks, labels, stats). Which screens, and in what order, is the owner's to say first.
+(random, Time Machine, Smart Picks, labels, stats). The owner chose the Library and Home together (2026-12-15): §19.30.
 
 **Believed when** alone, after a restart with 16,000 albums, the app opens on Home within seconds of the server
 answering, with its zones and Now playing, Home's library rows saying "Reading your library…" until they fill.
@@ -4237,3 +4237,101 @@ a restart of Rouen's container, a skip, Now playing's controls, a playlist's pla
 (an album's play and its page still wait for that first read: an album goes by its object id only when the list in
 force was read on the connection up now, §19.4); and while the library is read again on a connection that read it
 already (after an import, roon-native.md §10.2), Play Now on an album, its page and a heart work at once too.
+
+### 19.30 The Library and Home's Library row from Roon while the library is read (§19.27's next, 2.0.10-t38)
+
+**Why.** §19.27 left one thing open for the owner: which screens read straight from Roon's own queries first. The
+owner, 2026-12-15: "Both together, Library and Home." Until now the Library wall and Home's Library row said "Reading
+your library…" until the whole library had been read on this run: about a minute and a half for 13,000 albums, after
+every start, update and reconnect (Rouen Lite back from the background, the 04:00 reconnect, a drop), while Roon's own
+remote shows its albums at once.
+
+**When.** Only while Rouen reaches the server and no list answers: its library not read (§19.27: reached, not
+connected) and Rouen's list not built from an earlier read either. That is Rouen alone: paired with the extension, the
+official list is in force from the start and nothing here applies. Once
+the list is published, every view is Rouen's list again: the wall and the row re-read on the library revision (§19.27),
+so each redraws in Rouen's order.
+
+**Which views.** A wall with no Focus filter, played "any" and no letter jump, and Home's Library row (its head, in
+the wall's order), in an order Roon's own album query has, each ascending (1) or descending (2):
+
+| Rouen's sort | `AlbumOrdering` |
+|---|---|
+| Album | `Title` 4 |
+| Artist | `MainPerformerName` 0 |
+| Release date | `Date` 2 |
+| Recently added | `ImportDate` 1 |
+
+Random, Most played, Last played and Label & catalogue № are not read so (Roon's `Random` draws afresh for each query,
+so pages read on two would repeat and skip; the others have no `AlbumOrdering`, §12's table), nor is a filtered view:
+those still say "Reading your library…". The order is Roon's, as its own remote shows it (a title's articles and
+punctuation as Roon compares them), so an album may move a little when the list is published.
+
+**A page of the wall** (`lib/roon-direct/live-albums.js`) waits for what its tiles' pages and plays wait for: native
+mode on and not checking the server after an update (services.js `playlistOff`, §19.10); otherwise nothing is asked
+and the log says why. In one of the connection's turns, waited for at most as long as a play (4 s), one
+`Library::VirtualAlbumQuery` with the order and direction, `UiLanguage` "en" and `IncludeHidden`, the background
+read's own criteria (§19.6), so the wall counts what the read will, and its `Count`; then the pages that hold the range
+asked (100 a page, retained and released one at a time as `paging.js` does, from the first that holds it), each in a
+turn of its own as the read's are (§19.29), so a play waits a page, not the range; no page after native mode goes off
+or a call goes unanswered; disposed as it ends, in no turn, as the read's is. A query is never held between requests,
+and a page that throws answers why, logged.
+
+- **Its albums** in the order their rows were pushed, as §19.22's artist page takes them (rows carry no `Index`,
+  recently-added.md §3.1). Each is made exactly as the background read makes it (its maker moved out of `albums.js`
+  into `album-record.js`, for the household's profile, §13.2), and kept for the connection (`kept.js`) before its page
+  lets it go, as the read lets its own go. The server sends an album's details once a connection, so the background
+  read, given what was kept (`known`), takes such an album from there; an album the read or an earlier page already
+  had comes as a row alone and is named from there too. A read holds what is kept from the moment it begins
+  (`kept.begin`), so an album the wall is sent while it runs is one it is given; once it ends whole, what it read is
+  kept afresh with what the wall was sent since it began that it lacks (`kept.renew`: an album imported after its
+  query counted); one that ends on a connection closed under it lets go what that connection held. A row whose album
+  never comes is let go and nothing is kept of it. A page that doesn't come whole within its wait answers as before
+  ("Reading your library…"), and the log says why.
+- **Kept a minute** per connection, order and direction: the ranges read, so the Home row and scrolling back ask
+  nothing. A connection that changes forgets them.
+- **The answer** is the wall's: `{ albums, offset, total }`, `total` Roon's `Count`.
+
+**A tile and its identity.** `{ offset, title, subtitle, image_key }` as every wall tile: the server's own cover key
+(alone, every cover is). Its `offset` is not a place in Rouen's list (those are under `PAST_END` plus the library's
+size, `library.js`) but a live one, from `LIVE_BASE` (1,000,000,000) up: one per album by its `AlbumId`, which never
+changes (one without, by its title, artist and whether it is hidden), for as long as the process runs (the oldest let
+go past 50,000). Each run numbers from a place of its own (the second it began, of a million, a million numbers
+apart), so a tile drawn before a restart never names an album the new run numbered the same.
+
+**Opening and playing one** (`/api/album`, `/api/play`, `/api/play-track`; `lib/album-play.js` `recordAt`, which both
+the album page and the plays ask): a live offset is the album this run numbered at it when the title and artist the request
+carries are its own, else (a tile drawn before a restart) the one of the title and artist the request carries, as the
+stale-offset defense checks them; by name, the visible copy when a hidden one shares them (§19.6, `hidden.js`), and a
+hidden copy's own tile the hidden copy:
+- the list read and in force: that album's record, at its own offset, which `/api/album` gives back (`offset`) so the
+  page adopts it, as it does when the defense relocates;
+- before: the album as kept for this connection, its page by `Library::GetAlbum` and its plays by `PlayAlbum` and
+  `PlayTrack` (§19.4, §19.5), which take it as they take an album of the list in force: one the connection was sent,
+  by its object id there and the same `AlbumId`. Such an album waits for nothing but native mode (on, and not checking
+  the server after an update), as a playlist's play does (§19.10), not for the read (`readsOff`, §19.4: the list in
+  force read on this connection), which is what it stands in for. None kept on this connection (it reconnected since):
+  "That album hasn't been sent on this connection to your server yet; open the Library again." The official way is
+  never taken for a live offset: the official list has no such place.
+
+Those three routes answer a live offset while reached; every other offset, and everything else that needs the list
+(hearts, Listen later, an album's extras, the Shelf), still says "Reading your library…" until it is read.
+
+**Class of error.** A screen made to wait for the whole library when the server answers for the part it shows. The
+gate, `test/unit/roon-direct-live-albums.test.js` with the fake server: the wall's first page while unread is the
+server's in its order, with its `Count`; its albums are kept, and the background read after it comes whole, given them
+as rows alone; an album the read had comes as a row and is named as kept; a page whose albums never come answers
+why and keeps nothing; only the pages holding the range are read, and each range once a minute; a filtered, Random or
+Most played view still answers 503; a live tile opens and plays before the read, and after it resolves to its record
+and offset; one turn per page asked, every page released and the query disposed; the route as before once connected,
+and the list's answer once it is built; a tile from an earlier run is its own album, never one this run numbered the
+same; nothing asked while native mode is off or checking, and no page after it goes; a turn not come in 4 s and a
+throw each answer why; by name the visible copy, and a hidden copy's own tile the hidden copy; a read ending on a
+closed connection lets go what it held.
+
+**Proof.** An ordered `VirtualAlbumQuery` is proven by `ImportDate` (recently-added.md §3.1) and by `Title` with a
+performer (§19.22), and `IncludeHidden` on the unfiltered query (§19.6). The two together, and `MainPerformerName` and
+`Date` on a query Rouen reads (both written in a Dynamic Playlist's Focus, §12.7), are new. **Believed when** alone,
+right after a restart, the Library opens within seconds in Roon's order with the server's count, each of the four
+orders both ways shows what Roon's own remote shows, a tile opens and plays before the read ends, and once it ends the
+wall redraws in Rouen's order; the log says `[live] … albums N–M of K from your server`.

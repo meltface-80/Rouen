@@ -6,6 +6,22 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.10-t38] — 2026-12-15
+
+### Changed
+
+- **Without the extension, the Library and Home's Library row show your albums within seconds of a restart or
+  reconnect, not once the whole library has been read.** Until now both said "Reading your library…" for the whole
+  read: about a minute and a half for 13,000 albums, after every start, update and reconnect (Rouen Lite back from
+  the background, the nightly reconnect, a drop). While the library is read, the wall now comes from your server's
+  own album query, as Roon's own remote shows it. It is in Roon's order, with the server's count, and only the pages
+  that hold what is on screen are read. This works for Album, Artist, Release date and Recently added, each way up.
+  An album there opens, and its Play Now, Add Next, Queue, Shuffle and track plays work, before the read ends. Once
+  the read ends, the wall redraws in Rouen's order. Random, Most played, Last played, Label and any filter still wait
+  for the read, as do hearts, Listen later and the Shelf (`dev/design/native-remote.md` §19.30). Class of error: a
+  screen made to wait for the whole library when the server answers for the part it shows. The gate:
+  `test/unit/roon-direct-live-albums.test.js`.
+
 ## [2.0.10-t37] — 2026-12-15
 
 ### Fixed
