@@ -13,8 +13,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 /**
  * Rouen's page served from the phone (dev/design/phone-page.md §3.1, 2.0.9-t24): the WebView's requests to the page's
  * own address ([PageRelay.BASE]) for anything not under /api/ are answered from the [PageStore] folder chosen when the
- * page began to load, with no trip to Rouen; everything under /api/, and any file not in that folder, goes on to Rouen
- * through the relay as before.
+ * page began to load, with no trip to Rouen; under /api/, its images from the [PageImages] cache (§3.3, 2.0.10-t43);
+ * everything else under /api/, and any file not in that folder, goes on to Rouen through the relay as before.
  *
  * Rouen's list (`GET /api/page/files`) is asked as the app starts, whenever the way to Rouen changes, when the app comes
  * back on screen, and when the page is loaded; a new version is fetched behind ([PageStore.sync]) and used from the
@@ -41,6 +41,7 @@ object PageFiles {
         val a = c.applicationContext
         app = a
         store = PageStore(File(a.filesDir, "page"))
+        PageImages.start(a)
         Away.listen { w ->
             val way = "${w.server} ${w.base} ${w.reach}"
             if (way != lastWay) { lastWay = way; ask(a) }
@@ -72,7 +73,8 @@ object PageFiles {
         val url = request.url
         if (request.method != "GET" || url.scheme != "http" || "${url.host}:${url.port}" != PageRelay.ADDRESS) return null
         val path = url.path?.ifEmpty { "/" } ?: "/"
-        if (path.equals("/api", ignoreCase = true) || path.startsWith("/api/", ignoreCase = true)) return null
+        if (path.equals("/api", ignoreCase = true)) return null
+        if (path.startsWith("/api/", ignoreCase = true)) return PageImages.answer(a, request, path)   // its images: S3, §3.3
         val offline = PageRelay.offline
         if (request.isForMainFrame) {
             // Rouen's version for this load: one short answer with the ETag (offline: the APK's copy, as before).

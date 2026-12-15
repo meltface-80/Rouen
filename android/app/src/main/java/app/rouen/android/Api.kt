@@ -66,6 +66,30 @@ class Api(val base: String, private val cookies: CookieManager, private val logi
         }
     }
 
+    class Image(val type: String?, val cacheControl: String?, val body: ByteArray)
+
+    /**
+     * An image the page shows ([PageImages], phone-page.md §3.3): its type, its Cache-Control and its bytes, or null for
+     * anything but a 200. Logged only when it fails: the page shows hundreds.
+     */
+    fun image(path: String, timeoutMs: Int): Image? {
+        try {
+            val conn = open("GET", path, timeoutMs)
+            try {
+                if (conn.responseCode != 200) {
+                    if (AppLog.on) AppLog.line("NET", "GET ${path.take(200)} (an image) → HTTP ${conn.responseCode}", anomaly = true)
+                    return null
+                }
+                return Image(conn.contentType, conn.getHeaderField("Cache-Control"), conn.inputStream.use { it.readBytes() })
+            } finally {
+                conn.disconnect()
+            }
+        } catch (e: IOException) {
+            if (AppLog.on) AppLog.line("NET", "GET ${path.take(200)} (an image) → ${e.javaClass.simpleName}: ${e.message}", anomaly = true)
+            throw e
+        }
+    }
+
     /**
      * A file Rouen sends ([Downloader], §4.19), asking for [range] when a track resumes: the connection, for the
      * caller to read and disconnect.
