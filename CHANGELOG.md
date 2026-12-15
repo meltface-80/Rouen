@@ -6,6 +6,20 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.10-t37] — 2026-12-15
+
+### Fixed
+
+- **While Rouen read your library from your server, a skip, a playlist's play or a search could fail with "Your server
+  was busy (a library read)", and, while it read it again after an import, an album's play, its page or a heart too.** Found in the code. The read held Rouen's one connection to your server for the
+  whole of it, about a minute and a half for 13,000 albums, and every other call waited 4 seconds for it, then gave
+  up. Without the extension nothing stood in. A new connection reads afresh: Rouen Lite each time it comes back, the
+  nightly reconnect, any drop. The read now gives the connection back between pages, so the rest waits for one page,
+  not the whole read. It stops if a call between its pages goes unanswered. A heart set while it runs is checked by the
+  next read, not this one, which may have read that album before the heart was set (`dev/design/native-remote.md`
+  §19.29). Class of error: one reader holding a shared resource for a long job while everyone else gives up after a
+  few seconds. The gate: `test/unit/roon-direct-read-gives-way.test.js`.
+
 ## [2.0.10-t36] — 2026-12-15
 
 ### Changed
