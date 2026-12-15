@@ -121,10 +121,11 @@ test("the allowlist: the signatures, and a guard that refuses the rest", async (
   // 2.0.4-t12 (playlist-edit.md §2-3): a playlist's items moved and removed, the catalogue's strings, by the probe first.
   const PLAYLIST_EDIT = [SIG.moveItems, SIG.removeItems];
   // P3-probe (profiles.md §13.5): a Roon profile made and renamed, the catalogue's strings, by the probe first; never a delete.
-  // 2.0.8-t7 (the owner, 2026-11-26: "When deleting from Rouen it must delete from Roon"): Delete, the probe's own first.
-  const PROFILES = [SIG.createProfile, SIG.editProfile, SIG.deleteProfile];
+  // 2.1.1-t8 (the owner, 2026-12-15, profiles.md "Deleting, both ways"): never a delete. 2.0.8-t7's Profile::Delete is
+  // gone, the probe's included: a Roon profile deleted can't be got back. Refused below.
+  const PROFILES = [SIG.createProfile, SIG.editProfile];
   assert.deepEqual(PROFILES.map((x) => x.replace(/Sooloos\.Broker\.Api\./g, "")), ["Account::CreateProfile(ProfileCreate, Base.ResultCallback<Profile>)",
-    "Profile::Edit(ProfileEdit, Base.ResultCallback)", "Profile::Delete(Base.ResultCallback)"]);
+    "Profile::Edit(ProfileEdit, Base.ResultCallback)"]);
   // 2.0.9-t10 (queue-select.md §2): a queue's tracks moved and removed, the catalogue's strings, by the probe first.
   const QUEUE_EDIT = [SIG.queueMoveItems, SIG.queueRemoveItems];
   assert.deepEqual(QUEUE_EDIT.map((x) => x.replace(/Sooloos\.Broker\.Api\.|System\.Collections\.Generic\./g, "")), [
@@ -204,7 +205,7 @@ test("the allowlist: the signatures, and a guard that refuses the rest", async (
   assert.deepEqual(writes.sort(), [SIG.favoriteAlbums, SIG.favoriteTrack, SIG.addToLibrary, SIG.createPlaylist, SIG.insertTracks, SIG.insertAlbums,
     SIG.renamePlaylist, SIG.deletePlaylist, SIG.setListenLater, SIG.playPlaylist, SIG.playAlbum, SIG.playTrack, SIG.createSmartPlaylist, SIG.updateSmartPlaylist, ...PLAYLIST_EDIT, ...QUEUE_EDIT, ...QUEUE_PLAY, ...PROFILES, ...ZONE_SETTINGS,
     ...DSP_ITEMS, ...DSP_SETTINGS, ...DSP_PEQ, ...SWIM].sort(),
-  "the only writes beside transport are the two hearts, the add, the five playlist calls, Listen Later's, a playlist's play, an album version's play (album-versions.md §4), a track's play (native-remote.md §19.5), a smart playlist made and updated, a playlist's items moved and removed (playlist-edit.md §2), a queue's tracks moved and removed (queue-select.md §2), a play from a queue item on (native-remote.md §19.7), Start Radio and an artist's Shuffle (native-remote.md §19.23), a Roon profile made, renamed and deleted (profiles.md §13.5), N3-3c's four zone settings, N3-4's DSP item, N3-5a's nine settings and N3-5b's Parametric EQ");
+  "the only writes beside transport are the two hearts, the add, the five playlist calls, Listen Later's, a playlist's play, an album version's play (album-versions.md §4), a track's play (native-remote.md §19.5), a smart playlist made and updated, a playlist's items moved and removed (playlist-edit.md §2), a queue's tracks moved and removed (queue-select.md §2), a play from a queue item on (native-remote.md §19.7), Start Radio and an artist's Shuffle (native-remote.md §19.23), a Roon profile made and renamed, never deleted (profiles.md §13.5, 2.1.1-t8), N3-3c's four zone settings, N3-4's DSP item, N3-5a's nine settings and N3-5b's Parametric EQ");
   assert.equal(SIG.playAlbum, "Sooloos.Broker.Api.Transport::PlayAlbum(Sooloos.Broker.Api.Zone, System.Sooid, Sooloos.Broker.Api.PlayParameters, Sooloos.Broker.Api.AlbumBase, bool, bool, Base.ResultCallback<Sooloos.Broker.Api.PlayFeedback>)",
     "the catalogue's string (8b67208): PlayAlbum(zone, profileid, parameters, album, favoritesonly, includehidden, cb)");
   assert.equal(SIG.setListenLater, "Sooloos.Broker.Api.Library::SetListenLaterState(System.Sooid, System.Collections.Generic.IEnumerable<Sooloos.Broker.Api.AlbumBase>, Sooloos.Broker.Api.ListenLaterState, Base.ResultCallback)");
@@ -225,6 +226,8 @@ test("the allowlist: the signatures, and a guard that refuses the rest", async (
   assert.throws(() => g.callNoReply(1n, "Sooloos.Broker.Api.Endpoint::ToggleStandby()", Buffer.alloc(0)), /not on the allowlist/);
   assert.throws(() => g.callNoReply(1n, "Sooloos.Broker.Api.Endpoint::SetName(string)", Buffer.alloc(0)), /not on the allowlist/);
   assert.throws(() => g.callNoReply(1n, "Sooloos.Broker.Api.RaatAudioDevice::SetMaxBitsPerSample(int?)", Buffer.alloc(0)), /not on the allowlist/);
+  // A Roon profile is never deleted (2.1.1-t8, the owner, 2026-12-15).
+  assert.throws(() => g.call(1n, "Sooloos.Broker.Api.Profile::Delete(Base.ResultCallback)", Buffer.alloc(0)), /not on the allowlist/);
   assert.throws(() => g.getService(Buffer.alloc(16)), /only the root service/);
   await g.getService(ROOT_SERVICE);
   assert.deepEqual(sent, [SIG.retainPage], "nothing refused reached the Core");
