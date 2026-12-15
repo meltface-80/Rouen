@@ -151,6 +151,7 @@ const qobuzDeep  = require("./lib/qobuz-deeplink");
 const { mountPlugins } = require("./lib/plugins-mount");
 const { mountQueue } = require("./lib/routes/queue");
 const { mountNowPlayingAlbum } = require("./lib/routes/now-playing-album");
+const { mountLabelMerge } = require("./lib/routes/label-merge");
 const { mountOutputStandby } = require("./lib/routes/output-standby");
 const { mountLabelAlbums } = require("./lib/routes/label-albums");
 const { mountLabelsList } = require("./lib/routes/labels-list");
@@ -1489,9 +1490,9 @@ function roonDirectPaired() { roonFinder.compare(); roonDirect.paired(); }
 const connection = createConnected({ core: () => core, native: () => roonDirect.albums() !== null, found: () => roonFinder.core() });
 function isAlone() { return connection.alone(); }
 // The zones read from the server's own objects while its connection is open (lib/zone-live.js, §18.3).
-function roonDirectLinkUp() { roonDirect.linkUp(); const s = roonLink.session(); if (s && s.graph) zoneLive.attach(s.graph); }
+function roonDirectLinkUp() { roonDirect.linkUp(); const s = roonLink.session(); if (s && s.graph) zoneLive.attach(s.graph, () => roonDirect.keptOn(s)); }
 // Unpaired: the server's own zones read again at once, not at its next push: never an empty map while the link is up (§19.24).
-function roonDirectZonesAgain() { const s = roonLink.session(); if (s && s.graph) { zoneLive.detach(); zoneLive.attach(s.graph); } }
+function roonDirectZonesAgain() { const s = roonLink.session(); if (s && s.graph) { zoneLive.detach(); zoneLive.attach(s.graph, () => roonDirect.keptOn(s)); } }
 function roonDirectLinkDown(why, planned) { zoneLive.detach(); roonDirect.linkDown(why, planned); }
 function roonDirectLinkBroken(why) { zoneLive.detach(); roonDirect.linkBroken(why); }
 
@@ -7568,39 +7569,9 @@ app.post("/api/labels/logo", async (req, res) => {
   }
 });
 
-// Merge two or more label tiles into one.
-// Body: { items: [{key, display}, ...] } — first item is the merge target (canonical name).
-// All subsequent items become sources whose albums are redirected to the target.
-app.post("/api/labels/merge", (req, res) => {
-  if (!labelsEnabled) return res.status(409).json({ error: "Labels is off in Settings" });
-  const { items } = req.body || {};
-  if (!Array.isArray(items) || items.length < 2) {
-    return res.status(400).json({ error: "Need at least 2 labels" });
-  }
-  const [target, ...sources] = items;
-  if (!target.key || !target.display) return res.status(400).json({ error: "Invalid target" });
-  for (const src of sources) {
-    if (!src.key || src.key === target.key) continue;
-    if (labelsDb) stmtInsertMerge.run(src.key, src.display || src.key, target.key, target.display);
-    labelMerges.set(src.key, { targetKey: target.key, targetDisplay: target.display, sourceDisplay: src.display || src.key });
-    labelEditsVersion++;
-  }
-  rebuildLabelsMap();
-  appendLabelsLog("[labels] merged " + sources.length + " label(s) into '" + target.display + "'");
-  res.json({ ok: true });
-});
-
-// Remove a single source label from a merge group.
-app.delete("/api/labels/merge/:sourceKey", (req, res) => {
-  if (!labelsEnabled) return res.status(409).json({ error: "Labels is off in Settings" });
-  const { sourceKey } = req.params;
-  if (labelsDb) stmtDeleteMerge.run(sourceKey);
-  labelMerges.delete(sourceKey);
-  labelEditsVersion++;
-  rebuildLabelsMap();
-  appendLabelsLog("[labels] unmerged key '" + sourceKey + "'");
-  res.json({ ok: true });
-});
+// POST /api/labels/merge, DELETE /api/labels/merge/:sourceKey: lib/routes/label-merge.js since 2.0.10-t28.
+mountLabelMerge(app, { enabled: () => labelsEnabled, db: () => labelsDb, insert: () => stmtInsertMerge, remove: () => stmtDeleteMerge,
+  merges: labelMerges, edited: () => { labelEditsVersion++; }, rebuild: rebuildLabelsMap, log: appendLabelsLog });
 
 // Debug: what the Release date sort knows, album by album (v1.8.61): lib/routes/debug-dates.js since v1.9.70-t9.
 mountDatesDebug(app, {
@@ -10920,25 +10891,7 @@ mountQobuzOAuth(app, { qoa: QOA, displayName: () => qobuzDisplayName,
 // /api/debug/qobuz-probe (which Qobuz credentials sign): lib/wave/routes.js and lib/wave/debug-routes.js.
 waveforms.mountRoutes(app);
 
-/*
- * GET /api/debug/zone-dump?zone=<id>
- *
- * Everything Roon sends about a zone, and about the next few queue items,
- * exactly as it arrives — plus a sorted listing of every field path in it.
- *
- * WHY: /api/zone-state hand-picks the fields this app knows about, so a field
- * the Core sends that nobody here has looked at is invisible from inside the
- * app. Before the streaming waveform is built on an INFERENCE about where the
- * audio comes from (albumSource, which really answers "is this album in your
- * favourites"), this answers whether Roon states it outright.
- *
- * Read-only, and it starts no subscription it does not immediately close. The
- * zone comes from the cache the transport subscription already maintains, so
- * asking costs the Core nothing; the queue read is the same one-shot
- * subscribe/read/unsubscribe the waveform prefetch uses.
- */
-
-// /api/debug/zone-dump (v1.8.1): lib/routes/zone-dump.js since v1.9.72-t1.
+// /api/debug/zone-dump (v1.8.1): lib/routes/zone-dump.js since v1.9.72-t1, its notes with it since 2.0.10-t28.
 mountZoneDump(app, { connected: () => connection.connected(), zones: () => zones, peekQueueRaw, identityReport, samples: () => npSamples,
   qobuz: () => ({ album_keys: qobuzAlbumKeys.size, album_ids: qobuzAlbumIds.size, secret_set: !!String(qobuzAppSecret || "").trim(),
     sign_app_id: qobuzSignAppId || "(module default)", sign_token_set: !!qobuzSignToken, connected: qobuzReady() }) });
@@ -11959,7 +11912,7 @@ mountPlay(app, { connected: () => connection.connected(), parseFilter, playAlbum
 
 // The album playing in a zone, with its tracks: lib/routes/now-playing-album.js (moved out in 2.0.9-t29; nothing
 // playing is a 404 there, not a 500).
-mountNowPlayingAlbum(app, { core: () => core, zones: () => zones, withBrowseSession, browse, load, normalize, creditHasArtist, debug: DEBUG });
+mountNowPlayingAlbum(app, { core: () => core, connected: () => connection.connected(), zones: () => zones, withBrowseSession, browse, load, normalize, creditHasArtist, debug: DEBUG });
 
 // GET /api/queue (lib/routes/queue.js, moved out in 2.0.6-t2): a zone's queue, through your server first (§19.7), and
 // what it already played (capped at 50: lib/queue-history.js).
