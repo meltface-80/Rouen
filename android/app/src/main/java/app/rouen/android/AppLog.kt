@@ -195,7 +195,8 @@ object AppLog {
      * The log saved to Downloads/Rouen as rouen-log-<when>.txt: the app's, then Rouen's side (the phone's trail, Rouen's
      * built-in Tailscale and what the last share cards waited on (v2.0.3-t5), fetched now with the page's login, each line
      * through LogRedact.jsonLine: keys kept, names hidden),
-     * then this phone's own Tailscale: its state and its own log (v1.9.72-t19), redacted the same way.
+     * then this phone's own Tailscale: its state and its own log (v1.9.72-t19), redacted the same way,
+     * then Rouen's own log, the lines `docker logs` shows (2.1.1-t10), each through LogRedact.line.
      */
     fun save(a: Activity, base: String?) {
         if (saving) return
@@ -210,7 +211,7 @@ object AppLog {
         line("APP", "log saved from Settings → Setup → Logging")
         io.execute {
             val all = ByteArrayOutputStream()
-            all.write("Rouen for Android's log: the app's, then Rouen's side. It is made without personal data; please look through it before you send it.\n\n— The app —\n".toByteArray())
+            all.write("Rouen for Android's log: the app's, then Rouen's side, then Rouen's own log. It is made without personal data; please look through it before you send it.\n\n— The app —\n".toByteArray())
             dir?.let { d -> for (f in listOf(File(d, "previous.log"), File(d, "current.log"))) if (f.exists()) f.inputStream().use { it.copyTo(all) } }
             all.write("\n— Rouen (the server) —\n".toByteArray())
             for (path in listOf("/api/debug/phones", "/api/tailscale", "/api/debug/share-card")) {
@@ -234,6 +235,20 @@ object AppLog {
             }
             all.write(engine.toByteArray())
             all.write("\n".toByteArray())
+            // Rouen's own log (2.1.1-t10; the owner: "Make it so the logs in the app capture the docker container logs as
+            // well"): the lines `docker logs` shows, its last day from the log files on Rouen's data volume, so a
+            // container restarted since keeps them. Text, not JSON: a line at a time through LogRedact.line. Last, being
+            // the longest.
+            all.write("\n— Rouen's own log —\n".toByteArray())
+            val own = if (base == null) "(no way to Rouen now)" else try {
+                val r = Api(base, CookieManager.getInstance()).get(SERVER_LOG, 30_000)
+                if (r.code == 200) r.text.lines().joinToString("\n") { LogRedact.line(it) } else "HTTP ${r.code}"
+            } catch (e: IOException) {
+                "(Rouen couldn't be reached: ${e.javaClass.simpleName})"
+            }
+            all.write("\n$SERVER_LOG\n".toByteArray())
+            all.write(own.toByteArray())
+            all.write("\n".toByteArray())
             val name = "rouen-log-" + SimpleDateFormat("yyyy-MM-dd-HHmmss", Locale.UK).format(Date()) + ".txt"
             val ok = toDownloads(a, all.toByteArray(), name)
             saving = false
@@ -241,6 +256,9 @@ object AppLog {
             a.runOnUiThread { changed?.invoke() }
         }
     }
+
+    /** Rouen's own log, its last day (lib/server-log.js). */
+    private const val SERVER_LOG = "/api/debug/server-log"
 
     /** One JSON value to a line (so each line is redacted with its own key in sight); any other text as it is. */
     private fun pretty(text: String): String = try { JSONObject(text).toString(1) } catch (e: org.json.JSONException) { text }

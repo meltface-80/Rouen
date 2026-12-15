@@ -48,5 +48,5 @@ test("the rest of the banner, as before, in its order", () => {
 test("index.js prints the banner from startupLines, with native mode as it stands", () => {
   const src = fs.readFileSync(path.join(__dirname, "..", "..", "index.js"), "utf8");
   assert.ok(!/Make sure to authorise the extension/.test(src), "index.js still prints its own extension line");
-  assert.match(src, /for \(const line of startupLines\(\{ version: pkg\.version, debug: DEBUG, docker: process\.env\.DOCKER === "1", logFile: LOG_FILE,\n\s+logMaxFiles: LOG_MAX_FILES, logDead: _logDead, nativeOff: nativeEmergencyOff, declined: choices\.native\(\) === false \}\)\) console\.log\(line\);/);
+  assert.match(src, /for \(const line of startupLines\(\{ version: pkg\.version, debug: DEBUG, docker: process\.env\.DOCKER === "1", logFile: logFiles\.file,\n\s+logMaxFiles: logFiles\.maxFiles, logDead: logFiles\.dead\(\), nativeOff: nativeEmergencyOff, declined: choices\.native\(\) === false \}\)\) console\.log\(line\);/);
 });

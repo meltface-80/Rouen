@@ -6,6 +6,23 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.1.1-t10] — 2026-12-15
+
+### Changed
+
+- **The app's Save log carries Rouen's own log, the lines `docker logs` shows.** The queue's "Queue is empty." of 15
+  December was in the app's log as Rouen's 503s, but why Rouen answered them was only in `docker logs`, and the
+  container restarted since no longer had it. Save log now ends with Rouen's own log, its last 24 hours and at most
+  3 MB, read from the log files on Rouen's data volume (`data/logs`), so a restart or a new image keeps it. The files
+  now also hold the launcher's own lines and a crash's trace, which reached only `docker logs` before. Each line goes
+  through the app's redaction: addresses, ids, file paths and anything quoted are hidden, and the few lines of Rouen's
+  that named an artist or album bare now quote it. Two redaction fixes came with it. An apostrophe inside a word
+  ("couldn't", "the album's") is no longer read as a quote mark, which hid half of Rouen's reasons. A crash's place in
+  Rouen's own code (`/app/…`) is no longer hidden as if it were a user's file. The log-file writer moved out of
+  `index.js` into `lib/server-log.js` unchanged. Class of error: a diagnosis that needs a log the saved log left out.
+  The gates: `test/unit/server-log.test.js` and `LogRedactTest`'s case for Rouen's own lines
+  (`dev/design/android-app.md` §4.13). The Rouen app needs this version for it.
+
 ## [2.1.1-t9] — 2026-12-15
 
 ### Changed

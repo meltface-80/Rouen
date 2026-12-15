@@ -14,10 +14,20 @@
 // between two runs is in lib/relaunch.js.
 
 // Timestamp the launcher's own few lines the same way index.js stamps its
-// output (the child runs with inherited stdio and stamps itself).
+// output (the child runs with inherited stdio and stamps itself), and since
+// 2.1.1-t10 write them to Rouen's log files too, so the files hold what
+// `docker logs` holds (lib/server-log.js). The launcher writes only while
+// index.js is not running, so the files have one writer at a time.
+const path = require("path");
+const util = require("util");
+const { appendLine } = require("./lib/server-log");
+const LOG_DIR = path.join(__dirname, "data", "logs");
 for (const _level of ["log", "warn", "error"]) {
   const _orig = console[_level].bind(console);
-  console[_level] = (...args) => _orig(new Date().toISOString(), ...args);
+  console[_level] = (...args) => {
+    _orig(new Date().toISOString(), ...args);
+    appendLine(LOG_DIR, util.format(...args));
+  };
 }
 
 const { spawn } = require("child_process");

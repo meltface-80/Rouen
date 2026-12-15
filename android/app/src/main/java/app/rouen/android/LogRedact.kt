@@ -10,10 +10,11 @@ package app.rouen.android
  *   ([email]);
  * - devices: a phone's id (32 hex characters, [id] or […]), any UUID ([id]);
  * - what is listened to and searched for: a request's values ("?title=[…]"), all but numbers and the few words that only
- *   say how something is asked for; anything quoted;
+ *   say how something is asked for; anything quoted (an apostrophe inside a word is no quote mark, 2.1.1-t10);
  * - files and folders ([path]); keys, tokens, cookies and passwords ([…]).
  *
- * What a log is for is kept: the app's own words, times, Rouen's routes (/api/…), numbers.
+ * What a log is for is kept: the app's own words, times, Rouen's routes (/api/…), numbers, and since 2.1.1-t10 Rouen's
+ * own log's words and a crash's place in Rouen's code (/app/…, inside its image).
  */
 object LogRedact {
     const val HIDDEN = "[…]"
@@ -27,8 +28,14 @@ object LogRedact {
     private val EMAIL = Regex("""[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}""")
     private val SECRET = Regex("""(?i)\b(token|password|passwd|secret|api[_-]?key|authorization|cookie|rouen_session|auth_?key)(\s*[=:]\s*)[^\s&,;]+|\b(Bearer|Basic)\s+[^\s&,;]+""")
     private val QUERY = Regex("""([?&])([A-Za-z_][\w.-]*)=([^&\s#'"]*)""")
-    private val QUOTED = Regex("""'[^'\n]{1,200}'|"[^"\n]{1,200}"|‘[^’\n]{1,200}’|“[^”\n]{1,200}”""")
-    private val PATH = Regex("""(?<![\w.:/])/(?!api/|stream/|icons/)[^\s'"/:]+/.*?(?=: |'|"| \(| →|$)""")
+    /**
+     * Quoted text. A single quote opens only where no letter is before it and closes only where none is after it (2.1.1-t10):
+     * an apostrophe inside a word ("couldn't", "the album's") is not a quote mark, and Rouen's own lines are full of them.
+     * Inside the quotes one may stand before a letter ('Don't Stop', 'Rock'n'Roll').
+     */
+    private val QUOTED = Regex("""(?<![\p{L}\d])'(?:[^'\n]|'(?=[\p{L}\d])){1,200}'(?![\p{L}\d])|"[^"\n]{1,200}"|‘[^’\n]{1,200}’|“[^”\n]{1,200}”""")
+    /** A file or folder; not Rouen's routes, nor /app/, Rouen's own code in its image (a crash's place, 2.1.1-t10). */
+    private val PATH = Regex("""(?<![\w.:/])/(?!api/|stream/|icons/|app/)[^\s'"/:]+/.*?(?=: |'|"| \(| →|$)""")
     private val UUID = Regex("""\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b""")
     private val MAC = Regex("""\b[0-9A-Fa-f]{2}(?:[:-][0-9A-Fa-f]{2}){5}\b""")
     private val IPV4 = Regex("""(?<![\w.])(?:\d{1,3}\.){3}\d{1,3}(?:/\d{1,2})?(?![\w.])""")
