@@ -16,6 +16,7 @@ class PhoneChoicesTest {
         assertEquals("phone", PhoneChoices.DEFAULTS[PhoneChoices.DOWNLOAD_LOCATION])
         assertEquals(true, PhoneChoices.DEFAULTS[PhoneChoices.DOWNLOAD_WIFI_ONLY])
         assertEquals(0, PhoneChoices.DEFAULTS[PhoneChoices.DOWNLOAD_LIMIT_GB])
+        assertEquals(500, PhoneChoices.DEFAULTS[PhoneChoices.COVER_CACHE_MB])
         assertEquals(PhoneChoices.KEYS.toSet(), PhoneChoices.DEFAULTS.keys)
     }
 
@@ -40,6 +41,10 @@ class PhoneChoicesTest {
         assertEquals(64, PhoneChoices.parse(PhoneChoices.DOWNLOAD_LIMIT_GB, "64", phoneOnly))
         assertEquals(0, PhoneChoices.parse(PhoneChoices.DOWNLOAD_LIMIT_GB, "0", phoneOnly))
         assertNull(PhoneChoices.parse(PhoneChoices.DOWNLOAD_LIMIT_GB, "10", phoneOnly))
+        assertEquals(1000, PhoneChoices.parse(PhoneChoices.COVER_CACHE_MB, "1000", phoneOnly))
+        assertEquals(250, PhoneChoices.parse(PhoneChoices.COVER_CACHE_MB, " 250", phoneOnly))
+        assertNull(PhoneChoices.parse(PhoneChoices.COVER_CACHE_MB, "0", phoneOnly))
+        assertNull(PhoneChoices.parse(PhoneChoices.COVER_CACHE_MB, "4000", phoneOnly))
         assertNull(PhoneChoices.parse(PhoneChoices.DOWNLOAD_LIMIT_GB, "lots", phoneOnly))
     }
 

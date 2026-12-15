@@ -6,6 +6,24 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.10-t43] — 2026-12-15
+
+### Changed
+
+- **Rouen for Android keeps the covers it is shown** (`dev/design/device-cache.md` §3.3, `phone-page.md` §3.3, S3).
+  The covers Rouen sends (every cover on the walls, rows and album, playlist and queue screens) are answered from the
+  phone once seen, on Wi-Fi and on mobile data alike, instead of being fetched from Rouen again each time the app's
+  own web cache let them go. Artist photos, which come from their own sites, stay with that web cache.
+  - **Settings → Downloads & Offline → Cover cache** chooses the room: 250 MB, 500 MB (the default), 1 GB or 2 GB,
+    with how much it holds and **Clear**. Over the room, the covers shown longest ago go first. A smaller room trims at
+    once. The row is shown only in Rouen for Android.
+  - A cover is kept for as long as Rouen's answer says it may be: a cover until room is needed, the wall display's
+    photo a day, and nothing Rouen does not say may be kept.
+  - A cover the phone does not hold is fetched once by the app, with the login, through the way in use. One Rouen
+    does not send, or cannot be reached for, is asked through the page as before, so nothing shows less than it did.
+  - The app's log says, every 200 images, how many came from the phone and how many from Rouen.
+- Rouen Lite and a browser are unchanged: their covers are kept by the browser's own cache as before.
+
 ## [2.0.10-t42] — 2026-12-15
 
 ### Changed

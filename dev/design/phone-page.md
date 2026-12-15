@@ -1,6 +1,6 @@
 # Rouen's screens on the phone, and the phone's cache (Rouen for Android)
 
-**Status: designed (2026-12-12); builds S1 to S3 below, in order. S1 built in 2.0.9-t24.** It changes `android-app.md` §4.16 (the page's one
+**Status: designed (2026-12-12); builds S1 to S3 below, in order. S1 built in 2.0.9-t24; S3 in 2.0.10-t43, ahead of S2, as `device-cache.md`'s D3.** It changes `android-app.md` §4.16 (the page's one
 address) and §4.19 (the page carried in the app), which point here.
 
 ## 1. The owner's words (2026-12-12)
@@ -98,6 +98,19 @@ and that is what costs:
   250 MB, 500 MB (the default), 1 GB or 2 GB, with how much it holds and **Clear**. It lives in the app's cache folder,
   which Android may empty itself when the phone is short of room; nothing is lost but the time to fetch again.
 - **Downloaded albums' covers** stay where they are (with the album, §4.19).
+- **As built (2.0.10-t43, `CoverCache.kt`, `PageImages.kt`):**
+  - **Which requests:** an image request (its Accept names an image: an `<img>`, a CSS background) to an `/api/`
+    address of the page's own. A miss is fetched by the app itself (`Api.image`); one Rouen does not answer with a 200,
+    or cannot be reached for, goes on through the page's address as before, so the page never shows less than it did.
+    Offline, the phone's copy answers a hit, and a miss goes to the app's own copy (§4.19), as before.
+  - **Kept as Rouen says:** "immutable" with a max-age, until room is needed; a max-age alone, that long; no-store,
+    no-cache, private, no max-age or max-age 0, not kept. An image bigger than a tenth of the room is not kept.
+  - **Room:** an image's time is when it was kept or last shown, touched at most every ten minutes (showing a cover is
+    not a write each time). Over the room, the images shown longest ago go until the cache is at 90% of it. A smaller
+    room chosen trims at once. One file per image in the app's cache folder (`cache/covers`), named by a hash of its
+    address.
+  - **The app's log** says, every 200 images, how many came from the phone and how many from Rouen, and what the cache
+    holds.
 
 ### 3.4 What stays as it is
 

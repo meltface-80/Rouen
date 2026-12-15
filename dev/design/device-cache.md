@@ -1,6 +1,6 @@
 # What the apps keep on the phone: track lists, the Library wall, covers
 
-**Status: designed (2026-12-15); builds D1 to D3 below, in order. D1 built in 2.0.10-t41, D2 in 2.0.10-t42.** It takes up
+**Status: designed (2026-12-15); builds D1 to D3 below, in order. D1 built in 2.0.10-t41, D2 in 2.0.10-t42, D3 in 2.0.10-t43.** It takes up
 `phone-page.md` §3.4's "a later step" (keeping the screens' data on the phone), and puts that design's S3 (the cover
 cache) in order with it.
 
@@ -73,9 +73,9 @@ cache) in order with it.
   page is dropped with Home's kept rows when this device switches profile, or its own profile is removed
   (`profiles.js`).
 
-### 3.3 Covers on the phone (D3)
+### 3.3 Covers on the phone (D3, 2.0.10-t43)
 
-As `phone-page.md` §3.3 (S3): Rouen for Android keeps every cover it is sent, for as long as Rouen says it may,
+As `phone-page.md` §3.3 (S3, with what was settled as it was built): Rouen for Android keeps every cover it is sent, for as long as Rouen says it may,
 within the size chosen under **Settings → Downloads & Offline → Cover cache** (500 MB unless chosen). It answers the
 page's cover requests from the phone, on Wi-Fi and on mobile data alike.
 
@@ -96,7 +96,9 @@ Each build is tried on the owner's phone before the next.
    same-rows check), and `app.js` calls them.
 2. **D2, the Library wall:** `public/lib-wall-pages.js`. The wall's page reads (`fetchLibraryPage`,
    `refreshLibraryWall`) are moved out of `app.js` into it, with the first page kept and drawn at once.
-3. **D3, the cover cache:** `phone-page.md` §4's S3.
+3. **D3, the cover cache:** `phone-page.md` §4's S3: `CoverCache.kt` (keeping, room, Rouen's headers), `PageImages.kt`
+   (the page's image requests answered from it, beside `PageFiles`), `Api.image`, the `coverCacheMb` setting
+   (`PhoneChoices`, `RouenPhone`: what it holds, Clear), and `public/cover-cache-setting.js` (the row).
 
 ## 5. Tests
 
@@ -122,7 +124,16 @@ Each build is tried on the owner's phone before the next.
   painted over it (the same elements stay, the changed one drawn anew); a "Starts with…" filter cleared: the kept page
   at once; a kept tile tapped before the live page comes opens its album by title and artist; a profile switch,
   and this device's profile removed, drop the kept page (`profiles.test.js`).
-- **D3:** its own tests, written with its build.
+- **D3 (JVM, `CoverCacheTest.kt`):** a cover kept and answered, across restarts, never dropped with time; an image
+  with a day kept a day, then dropped; kept only as Rouen's headers say (immutable, max-age, no-store, no-cache,
+  private, none, 0), only images, none empty or over a tenth of the room; the room (the image shown longest ago out
+  first, one shown again kept, trimmed to 90%); showing not a write each time; a smaller room and Clear; what it holds
+  counted once and kept up (a replaced image not counted twice, a file being written not counted); an unreadable file
+  dropped; a folder that cannot be written. `PhoneChoicesTest.kt`: the room's values and its 500 MB default.
+- **D3 (DOM, `cover-cache-setting.test.js`):** the row in Downloads & Offline with its room and what it holds; a
+  smaller room sent to the app and what it holds read again; Clear; no row in a browser or an older app.
+- **Not testable here:** the WebView's interception itself on a phone; the owner's trial, and the app's log line, are
+  the evidence.
 
 ## 6. Settled here rather than asked
 
