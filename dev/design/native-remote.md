@@ -312,8 +312,9 @@ this section is it, recorded in its §4; `AddToLibrary` comes with N2b.
   leaves its default out, as a Count of 0 is); one that is there but cannot be read is no answer,
   and that album offers no heart.
 - **An album heart** is believed on the call's "Success" — the album objects are dropped from the
-  session once read, so no update of one is expected — and checked at the next library read, which
-  must show it. A refusal, or a read that shows otherwise, turns album hearts off for the rest of
+  session once read, so no update of one is expected — and checked at the next library read begun
+  after it was answered, which must show it (2.0.10-t37, §19.29: one begun before it may have read the
+  album first; it shows the heart as asked, and leaves it to the next). A refusal, or a read that shows otherwise, turns album hearts off for the rest of
   the connection, with the reason in Settings → Native mode; the next connection tries again.
 - **A track heart** needs the tracks themselves, which the album view still takes from the official
   API (N5 moves them): a track query filtered by the album's title and artist
@@ -329,7 +330,8 @@ this section is it, recorded in its §4; `AddToLibrary` comes with N2b.
   connection, as above. The page is released and the query disposed whatever happens, and what it
   brought is let go from the graph.
 - **One at a time:** a heart and a library read each watch what the Core pushes on the one session;
-  they take turns (`stage1.js`), so a heart waits for a read running, and the next read for it.
+  they take turns (`stage1.js`): a heart waits for the page being read (2.0.10-t37, §19.29; until then for the
+  whole read), and the read's next page for it.
 - **Not written** on a connection with a call left unanswered (the link is about to replace it).
 
 Add to library (N2b) sends no answer at all, so it will be believed only when the album appears in
@@ -4181,3 +4183,57 @@ plays.
 
 **Believed when** alone (the extension not enabled), the mini bar shows what plays straight after a reconnect and
 after Play Now, a tap opens Now playing, and the server's log has no "genres couldn't be read whole".
+
+### 19.29 The library read gives way between pages (§19.24, roon-native.md §10, 2.0.10-t37)
+
+**The fault, found in the code** while the owner's "Roon is the database" (2026-12-15: screens straight from the
+server, no wait for Rouen's reading of the library) was worked through. A library read took the connection's one turn
+(`turns.js`) for the whole of it: its query opened and counted, every page, a recount. A read of 12,968 albums is 130
+pages, a minute and a half (the owner's server, `ms: 95000` in Settings → Native mode). Every other call on the
+connection takes the same turn: a play (`play.js`), a transport control, an album, playlist, artist or search page, a
+heart. Each waits 4 s for it (`TURN_WAIT_MS`) and then gives up, "Your server was busy (a library read) for longer than a
+play waits": with the extension enabled the official API stands in, but without it nothing does. A new connection reads
+the library afresh (Rouen Lite's each time it comes back, the nightly 04:00 reconnect, any drop), so a play or a page
+asked for in that minute and a half failed. No report of the owner's has been put down to this.
+
+**The fix.** The read takes a turn for each step and gives it back in between:
+- `albums.js` `readAlbumsOn` is given the connection's turns (`turn`). The query is opened and counted in one turn, each
+  page in one (`paging.js`: its RetainPage, the wait for its rows and albums, its ReleasePage and what is read of it,
+  `afterPage`), and a recount in one. The query's dispose, a call nothing answers or watches for, is sent as the read
+  ends, in no turn. A play, a control or a page now waits for the page being read, not the read: under a second as a
+  rule (95 s for 130 pages on the owner's server), but a page whose rows come slowly holds its turn up to its wait
+  (10 s), and what queued behind it still gives up after 4 s. `format-sets.js` already holds a query open across turns
+  this way.
+- **Its watch.** `paging.js` sets `graph.onObject` as each page is asked for and puts back what it found as the page is
+  let go, inside the page's turn: the read never holds the watch between pages, so a call there sets and puts back its
+  own as it always has, and what is pushed between pages (another call's, or one passed on, as `album-tracks.js`
+  passes what it sees) is not a row of this read.
+- **Between pages the connection may change under the read.** A call there may go unanswered (the connection is then
+  no longer trusted: `remoting.js` marks it, and the link reconnects), or fill Rouen's copy of the graph. Each page's
+  turn asks first (`cut`, as `format-sets.js` does each turn): either, and no page is asked for after it, nor the
+  library counted again; the read fails, saying why, with what it read kept, and the next connection reads afresh.
+- **Stage 1** (`stage1.js`) no longer runs the read in one turn. What it does with a read's result (favourites pushed
+  while it ran laid over it, what it was sent kept, the hearts checked, the list put in force) runs in a turn of its
+  own once the read returns, so no heart is answered between the list and the screens.
+- **Hearts set while the read goes on** (`marks.js`). A heart is believed on the server's "Success", and the next read
+  must show it (§8, v1.9.27); one that shows otherwise drops album hearts back. A heart can now be answered between two
+  pages, after its album's page was read: the read shows the album as it was. So a read judges only the hearts answered
+  before its query opened (`marks.mark()`, taken in its first turn; `afterRead(list, upTo)`). One answered while it ran
+  is shown as asked on the read's list (as the screens showed it), and is judged by the next read. A favourite the
+  server pushes meanwhile confirms it as before (`observed`).
+- An album added to or removed from the library between two pages (Add to library, another client) moves the rows
+  that follow, as an import does: the read counts again and is judged as §10.2 (2.0.10-t30) says.
+
+**Class of error.** One reader holding a shared resource for the whole of a long job, where everyone else waits a few
+seconds and gives up. The gate: `test/unit/roon-direct-read-gives-way.test.js`, against the fake server: a heart asked
+for during a read of three pages is sent between two of them, never while one is held, and answered before the read
+ends; the read takes a turn for its query, each page and a recount, and asks for no page once a call between pages went
+unanswered; what is pushed between pages is not taken as a row, and the watch found is put back; a heart answered
+between pages is neither judged by that read nor lost from its list, and the next read judges it; one still unanswered
+as the read ends is waited for, not laid on its list.
+
+**Believed when**, without the extension, while Settings → Native mode says the library is being read straight after
+a restart of Rouen's container, a skip, Now playing's controls, a playlist's play and Roon's search each work at once
+(an album's play and its page still wait for that first read: an album goes by its object id only when the list in
+force was read on the connection up now, §19.4); and while the library is read again on a connection that read it
+already (after an import, roon-native.md §10.2), Play Now on an album, its page and a heart work at once too.
