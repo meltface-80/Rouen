@@ -72,6 +72,7 @@ const { emergencyOff } = require("./lib/roon-direct/always-on");
 const { createDiscovery } = require("./lib/roon-direct/discovery");
 const { createConnected, aloneStart, readingWords } = require("./lib/roon-direct/unpaired");
 const { mountStatus } = require("./lib/routes/status");
+const { startupLines } = require("./lib/startup-lines");
 const { mountHomeHistory } = require("./lib/routes/home-history");
 const { mountHomeUnplayed } = require("./lib/routes/home-unplayed");
 const { coreAddress } = require("./lib/core-address");
@@ -11878,11 +11879,7 @@ mountTimeMachine(app, { connected: () => connection.connected(), albums: () => a
 app.listen(PORT, () => {
   console.log("Rouen UI listening on http://0.0.0.0:" + PORT);
   away.tailscale.start().catch((e) => console.log("[tailscale] couldn't start: " + e.message));
-  console.log("Rouen v" + pkg.version +
-              " — debug logging " + (DEBUG ? "ON" : "off") +
-              (process.env.DOCKER === "1" ? " (Docker default; RRA_DEBUG=0 to quiet)" : ""));
-  console.log("Log files: " + LOG_FILE + " (rotates at 8 MB, keeps " + LOG_MAX_FILES + " numbered files)" +
-              (_logDead ? " — UNAVAILABLE, stdout only" : ""));
-  console.log("Make sure to authorise the extension in Roon → Settings → Extensions.");
-  if (DEBUG) console.log("Debug logging enabled (RRA_DEBUG=1).");
+  // The rest of the banner: lib/startup-lines.js (2.1.1-t1), the extension asked for only while native mode is off.
+  for (const line of startupLines({ version: pkg.version, debug: DEBUG, docker: process.env.DOCKER === "1", logFile: LOG_FILE,
+    logMaxFiles: LOG_MAX_FILES, logDead: _logDead, nativeOff: nativeEmergencyOff, declined: choices.native() === false })) console.log(line);
 });
