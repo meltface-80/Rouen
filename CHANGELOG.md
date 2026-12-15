@@ -6,6 +6,26 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.10-t40] — 2026-12-15
+
+### Fixed
+
+- **Without the extension, a suggestion not in your library (Smart Picks, the share card's "If you like this",
+  Discover's new releases) opened an album view that said "Not paired with a Roon Core yet", with no tracks and no way
+  to play it.** Found reading what still needed the extension; it had not been reported. The album view finds such an
+  album by its title and artist, and only the extension's browse did that. Rouen now asks your server itself: the album
+  of that name in your library first, at its own place; else Roon's own search, the album chosen exactly as before (the
+  whole title by its artist, never another artist's; then the title without its edition), its tracks, its Play Now, Add
+  Next, Queue and Start Radio, and each track's play, as the streaming screen's search already sends them. Found
+  nowhere, the view says Roon's search didn't find it and offers that search; with the extension, its browse is asked
+  as before (`dev/design/native-remote.md` §19.32). Class of error: a view's way to an album left asking only the
+  official API after the album's page and plays had moved to your server. The gate: `test/unit/suggested-album.test.js`.
+
+### Changed
+
+- POST /api/labels/logo moved out of `index.js` into `lib/routes/label-logos.js`, unchanged, with its tests
+  (`dev/quality.md`'s order, the label pipeline).
+
 ## [2.0.10-t39] — 2026-12-15
 
 ### Fixed

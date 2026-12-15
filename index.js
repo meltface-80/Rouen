@@ -95,6 +95,7 @@ const { createAlbumPlay } = require("./lib/album-play");
 const { createPlaylistPlay } = require("./lib/playlist-play");
 const { createPlaylistPages } = require("./lib/playlist-pages");
 const { createNativeAlbumPage } = require("./lib/album-page");
+const { createSuggestedAlbum } = require("./lib/suggested-album");
 const { mountAlbum } = require("./lib/routes/album");
 const { mountQobuzLink } = require("./lib/routes/qobuz-link");
 const { createPitchfork } = require("./lib/routes/pitchfork");
@@ -5009,12 +5010,17 @@ const albumIndex = {
 const libraryGenres = createLibraryGenres({ albums: () => albumIndex.albums, parentOf: genreParentOf, yearOf: (al) => albumYearOf(al) });
 
 // A library album played by the server's own PlayAlbum first, else the official way (lib/album-play.js, 2.0.10-t4).
-const { playAlbumByOffset, oneByOne, recordAt, isLive } = createAlbumPlay({ official: openAlbumByOffset, play: () => roonDirect.play,
+const { playAlbumByOffset: playLibraryAlbum, oneByOne, recordAt, isLive } = createAlbumPlay({ official: openAlbumByOffset, play: () => roonDirect.play,
   albums: () => albumIndex.albums, matches: albumIdentityMatches, live: () => roonDirect.live, log: (line) => console.log(line) });
 // A library album's page and its tracks played, from the server's own album first (lib/album-page.js, 2.0.10-t5).
-const { openAlbum, invokeTrackAction, nativeAlbum } = createNativeAlbumPage({ official: openAlbumByOffset, officialTrack: officialTrackAction,
-  page: () => roonDirect.albumPage, play: () => roonDirect.play, recordAt, isLive, normalize, remember: rememberAlbumTracks,
-  log: (line) => console.log(line) });
+const { openAlbum: openLibraryAlbum, invokeTrackAction: libraryTrackAction, nativeAlbum } = createNativeAlbumPage({ official: openAlbumByOffset,
+  officialTrack: officialTrackAction, page: () => roonDirect.albumPage, play: () => roonDirect.play, recordAt, isLive, normalize,
+  remember: rememberAlbumTracks, log: (line) => console.log(line) });
+// Both, for a place the library holds nothing at, by the album's name: the library's, else the server's own search
+// (a suggestion not in the library; lib/suggested-album.js, native-remote.md §19.32, 2.0.10-t40).
+const { openAlbum, invokeTrackAction, playAlbumByOffset } = createSuggestedAlbum({ open: openLibraryAlbum, track: libraryTrackAction,
+  play: playLibraryAlbum, albums: () => albumIndex.albums, matches: albumIdentityMatches, isLive, search: () => roonDirect.streamingLevels,
+  paired: () => !!core, normalize, creditHasArtist, log: (line) => console.log(line) });
 // The same, for what is wired before it (the scrobbler's track lists): a declaration, so it may be named above.
 function openNativeAlbum(offset, filter, expect) { return openAlbum(offset, filter, expect); }
 // An album's tracks as rows, the server's own first (lib/album-tracks.js, §19.25); the official read as it always was.
@@ -7429,77 +7435,11 @@ app.post("/api/labels/rescan-force", (req, res) => {
   res.json({ ok: true });
 });
 
-// GET /api/labels/logo-image/:filename, GET /api/labels/logo-candidates: lib/routes/label-logos.js since 2.0.10-t38.
+// GET /api/labels/logo-image/:filename, GET /api/labels/logo-candidates: lib/routes/label-logos.js since 2.0.10-t38;
+// POST /api/labels/logo since 2.0.10-t40.
 mountLabelLogos(app, { dir: path.join(__dirname, "data", "cache", "logos"), token: () => discogsToken, userAgent: MB_USER_AGENT,
-  wait: discogsWait, http: httpJson, groupKey: labelGroupKey, searchTerm: sanitizeDiscogsSearchTerm });
-
-// Manually set (or override) the logo URL for a label tile.
-// Downloads and caches the image locally so any URL (including Discogs page
-// URLs that aren't direct image links) works reliably on mobile.
-// Body: { label: displayName, url: imageUrl }
-app.post("/api/labels/logo", async (req, res) => {
-  const { label, url } = req.body || {};
-  if (!label) return res.status(400).json({ error: "label required" });
-  if (!url)   return res.status(400).json({ error: "url required" });
-  const groupKey = labelGroupKey(label);
-  if (!groupKey) return res.status(400).json({ error: "invalid label name" });
-
-  let imageUrl = url;
-
-  // If the URL is a Discogs label page (or image viewer), extract the label ID
-  // and use the Discogs API to get a real i.discogs.com CDN image URL.
-  // Handles: discogs.com/label/1495-~scape  and  discogs.com/label/1495-~scape/image/…
-  const discogsIdMatch = url.match(/discogs\.com\/label\/(\d+)/i);
-  if (discogsIdMatch) {
-    try {
-      await discogsWait();
-      const BAD = /no[-_]image|no[-_]label|spacer|avatar|default[-_]label/i;
-      const labelData = await httpJson(
-        `https://api.discogs.com/labels/${discogsIdMatch[1]}`,
-        { "Authorization": `Discogs token=${discogsToken}`, "User-Agent": MB_USER_AGENT },
-        10000
-      );
-      const images = Array.isArray(labelData && labelData.images) ? labelData.images : [];
-      const img = images.find(i => i.uri && !i.uri.endsWith(".gif") && !BAD.test(i.uri));
-      if (img && img.uri) imageUrl = img.uri;
-    } catch (_) { /* Discogs API unavailable — fall through to download the CDN URL directly */ }
-  }
-
-  let storedUrl = imageUrl;
-  try {
-    const ctl = new AbortController();
-    const tid = setTimeout(() => ctl.abort(), 15000);
-    const resp = await fetch(imageUrl, {
-      redirect: "follow",
-      signal: ctl.signal,
-      headers: { "User-Agent": MB_USER_AGENT, "Accept": "image/*,*/*;q=0.8" }
-    });
-    clearTimeout(tid);
-    const ct = (resp.headers.get("content-type") || "").toLowerCase();
-    if (ct.startsWith("image/")) {
-      const ext = ct.includes("png") ? "png" : ct.includes("gif") ? "gif" : ct.includes("webp") ? "webp" : "jpg";
-      const logosDir = path.join(__dirname, "data", "cache", "logos");
-      fs.mkdirSync(logosDir, { recursive: true });
-      fs.writeFileSync(path.join(logosDir, groupKey + "." + ext), Buffer.from(await resp.arrayBuffer()));
-      storedUrl = `/api/labels/logo-image/${groupKey}.${ext}`;
-    } else {
-      // Non-image response — could be a Discogs auth redirect (login page HTML).
-      // Do NOT store resp.url: it may be a Discogs login page URL which would render as broken.
-      // Keep storedUrl as the original imageUrl and let the tile fail gracefully.
-      if (DEBUG) console.warn("[labels:logo] unexpected content-type:", ct.slice(0, 40), "for", imageUrl.slice(0, 80));
-    }
-  } catch (_) { /* timeout or network error — storedUrl stays as imageUrl, tile fails gracefully */ }
-
-  try {
-    setLabelLogo(groupKey, storedUrl);
-    const entry = labelsIndex.map.get(groupKey);
-    if (entry) entry.logo_url = storedUrl;
-    discogsLogoTried.delete(groupKey);
-    res.json({ ok: true, storedUrl });
-  } catch (e) {
-    res.status(500).json({ error: e.message });
-  }
-});
+  wait: discogsWait, http: httpJson, groupKey: labelGroupKey, searchTerm: sanitizeDiscogsSearchTerm,
+  setLogo: setLabelLogo, entries: () => labelsIndex.map, tried: discogsLogoTried, debug: DEBUG });
 
 // POST /api/labels/merge, DELETE /api/labels/merge/:sourceKey: lib/routes/label-merge.js since 2.0.10-t28.
 mountLabelMerge(app, { enabled: () => labelsEnabled, db: () => labelsDb, insert: () => stmtInsertMerge, remove: () => stmtDeleteMerge,
