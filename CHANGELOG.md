@@ -6,6 +6,18 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.10-t29] — 2026-12-15
+
+### Fixed
+
+- **Scrolling in the apps and web pages after t27.** A scroll that started on a Home row, a cover or a card moved
+  nothing; the screen scrolled only from the gaps between them. t27 turned off the bounce and stretch on every element
+  at once, and Chrome then stops a scroll at any box that clips or scrolls sideways. Now only the panels that scroll
+  up and down on their own are named: no bounce or stretch still, and every other box passes the scroll on to the
+  screen as before (`dev/design/android-app.md` §4.26). Class of error: a style meant for scrollers set on every
+  element, where it also changes the boxes that only look like scrollers to the browser. The gate added:
+  `test/dom/scroll-chain.test.js` (on Home, nothing that no finger scrolls up or down stops a vertical scroll) and a
+  static test that names each panel and no more.
 ## [2.0.10-t28] — 2026-12-15
 
 ### Fixed

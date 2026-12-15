@@ -1695,13 +1695,21 @@ possible". Two things drew it, and each is turned off where it is drawn:
 - **The page's scrollers.** The page itself already said `overscroll-behavior: none` (`html`, `body`, `main`), but the
   sheets, lists and panels said `contain`. That stops the scroll passing on to the page behind, but keeps each one's
   own rubber band (iOS) and stretch (Android). `public/no-overscroll.css`, loaded last by every page (`index.html`,
-  `shelf.html`, `display.html`), sets `none !important` on every element, so one rule overrides them all and a new
-  panel needs nothing of its own.
+  `shelf.html`, `display.html`), names each of those panels, with its own selector and media query, and sets
+  `none !important` on it. `!important` because two of their stylesheets (`signal-path.css`, `album-versions.css`) are
+  added by their scripts after it. A new panel that says `contain` is named there too; a static test fails until it is.
+- **Never on every element** (2.0.10-t29). t27 first set `none` on `*`. The owner, 2026-12-15: "Scrolling in the Rouen
+  apps (both) is awful since the bounce/stretch fix". Chrome stops a scroll at any scroll container whose
+  overscroll-behavior on that axis is not `auto`, whether or not it can scroll that way. A Home row scrolls sideways
+  and a cover or card clips with `overflow: hidden`, and both are scroll containers, so a finger that started on one
+  moved nothing: Home scrolled only from the gaps. Whatever no finger scrolls up or down keeps `auto`
+  (`test/dom/scroll-chain.test.js`).
 - **The WebView's own edge effect.** Android draws it outside the page, where CSS cannot reach. Both apps set
   `overScrollMode = View.OVER_SCROLL_NEVER`: Rouen's in `PageView.configure`, Rouen Lite's where its WebView is made.
 
 A browser honours the CSS: iOS Safari 16 and later, and Chrome. An older browser keeps its own bounce. Pinned by
-`test/static/no-overscroll.test.js`; how a device draws an edge is not testable here.
+`test/static/no-overscroll.test.js` and `test/dom/scroll-chain.test.js`; how a device draws an edge is not testable here.
 
 **Believed when** the owner scrolls past the top and bottom of Home, an album and a sheet in both apps and in a browser,
-and nothing bounces or stretches.
+and nothing bounces or stretches; and a scroll that starts on a Home row, a cover or a card moves the screen as before
+t27.
