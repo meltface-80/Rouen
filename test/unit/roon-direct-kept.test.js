@@ -24,6 +24,8 @@ test("kept for the session it was sent on, added to by each read there, and told
   w.k.keep(one, [HEJIRA]);
   assert.deepEqual([...w.k.on(one).keys()], ["7", "8"]);
   assert.equal(w.told, 2);
+  w.k.keep(one, []);   // a page that let nothing go (2.0.10-t33)
+  assert.equal(w.told, 2, "nothing kept tells no one");
   assert.equal(w.k.on({ gen: 2 }), null, "another session's: none");
 });
 

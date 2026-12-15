@@ -6,6 +6,21 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.10-t33] — 2026-12-15
+
+### Fixed
+
+- **Without the extension, the mini bar could say nothing playing for minutes after a reconnect.** Found in the code
+  while the owner's report (Rouen Lite, left playing on the phone's home screen and opened again: the mini bar said
+  nothing playing and a tap opened nothing) was traced; it is one of two windows of that symptom, and not the one
+  your server's log showed (that is the next build's: the album's genres). A new connection reads the library afresh,
+  and the album playing comes with its zone (your server sends an album once a connection); the read's page found it,
+  read it and let it go, and what the read was sent was kept only once the whole read ended. In between, the album was
+  neither held nor kept, and the zone said nothing playing. Each page's albums are now kept as the page lets them go,
+  and a zone waiting for its album is read again at once (`dev/design/native-remote.md` §19.26). Class of error: what
+  one reader lets go handed to the next only when it is all done, where the other reads it as it goes. The gate:
+  `test/unit/now-playing-mid-read.test.js`.
+
 ## [2.0.10-t32] — 2026-12-15
 
 ### Fixed
