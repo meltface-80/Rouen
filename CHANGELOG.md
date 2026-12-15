@@ -22,6 +22,15 @@ for wider testing, marked as pre-releases on GitHub.
   screen made to wait for the whole library when the server answers for the part it shows. The gate:
   `test/unit/roon-direct-live-albums.test.js`.
 
+### Fixed
+
+- **A test of 2.0.10-t37 that failed about one run in six** (`test/unit/roon-direct-read-gives-way.test.js`, "a heart
+  asked for while the library is read"). It counted the pages of both connections the test opens. The first read's
+  last ReleasePage, sent as that read ends, can still be on its way when the test drops the connection, so the fake
+  server never records it, and a page looked held when the heart arrived. It now counts the second connection's pages
+  only. Rouen itself was not at fault: with the heart sent outside its turn, the test still fails every time. Class
+  of error: a test comparing counts across a connection it cuts off.
+
 ## [2.0.10-t37] — 2026-12-15
 
 ### Fixed
