@@ -74,7 +74,8 @@ class OfflineSite(private val read: (String) -> ByteArray?, private val cover: (
     private fun text(status: Int, s: String) = Answer(status, "text/plain; charset=utf-8", s.toByteArray())
 
     companion object {
-        const val SCRIPT = "<script src=\"/offline.js\"></script>"
+        const val SCRIPT_PATH = "/offline.js"
+        const val SCRIPT = "<script src=\"$SCRIPT_PATH\"></script>"
 
         /** The page with offline.js first in its <head>, before any of the page's own scripts. */
         fun inject(html: ByteArray): ByteArray {

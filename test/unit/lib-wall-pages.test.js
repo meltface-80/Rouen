@@ -41,7 +41,9 @@ function setup({ store = storage(), page = 3, lib = albums(5), total } = {}) {
   else window.localStorage = store;
   let built = 0;
   const grid = { kids: [], set innerHTML(_) { this.kids = []; }, appendChild(f) { this.kids.push(...f.kids); } };
-  const document = { createDocumentFragment: () => ({ kids: [], appendChild(x) { this.kids.push(x); } }), querySelector: () => null };
+  const html = { offline: false };   // offline.js's "rouen-offline": the app answering from the phone
+  const document = { createDocumentFragment: () => ({ kids: [], appendChild(x) { this.kids.push(x); } }), querySelector: () => null,
+    documentElement: { classList: { contains: (c) => c === "rouen-offline" && html.offline } } };
   const net = { lib, total, status: 200, calls: [], hold: null, holdBody: null };
   const fetch = async (url) => {
     net.calls.push(url);
@@ -79,8 +81,9 @@ function setup({ store = storage(), page = 3, lib = albums(5), total } = {}) {
     return { drew, read: pages.fetchPage(seq, true) };
   };
   const kept = () => { const v = store.map.get(KEPT); return v === undefined ? null : JSON.parse(v); };
-  const titles = () => grid.kids.map((k) => (k.skeleton ? "…" : k.title));
-  return { window, pages, wall, grid, ui, net, store, open, kept, titles };
+  // An array of this realm: a re-read's tiles are mapped from the page script's own arrays.
+  const titles = () => Array.from(grid.kids, (k) => (k.skeleton ? "…" : k.title));
+  return { window, pages, wall, grid, ui, net, store, open, kept, titles, html };
 }
 
 test("THE one: the first page kept, and drawn at once the next time the wall opens", async () => {
@@ -220,6 +223,28 @@ test("never kept: a 503 while Roon's library is read, an error, a \"Starts with�
   assert.deepEqual(w.titles(), [], "the kept page left up over an empty one");
   assert.deepEqual(w.ui.banner.at(-1), ["Nothing matches this focus — try clearing a filter.", false]);
   assert.equal(JSON.stringify(w.kept()), good, "an empty page kept");
+});
+
+test("2.0.10-t44: never kept while the Android app answers from the phone (offline.js): its downloads are not the wall", async () => {
+  const w = setup();
+  await (await w.open()).read;
+  const was = w.kept();
+  w.html.offline = true;
+  w.net.lib = [album(0, "Heathen"), album(1, "Low")];
+  await (await w.open()).read;
+  assert.deepEqual(w.titles(), ["Heathen", "Low"], "precondition: the phone's page drawn");
+  assert.deepEqual(w.kept(), was, "the phone's page kept as the wall's");
+  await w.pages.refresh();
+  assert.deepEqual(w.kept(), was, "a re-read from the phone kept as the wall's");
+  w.html.offline = false;
+  w.net.lib = albums(5);
+  await w.window.RouenLibWallPages.refresh();
+  assert.deepEqual(w.titles(), ["Album 0", "Album 1", "Album 2"], "RouenLibWallPages.refresh(): Rouen back, the wall read again where it stands");
+  assert.deepEqual(w.kept(), was, "Rouen's page kept again");
+  w.ui.active = false;
+  const calls = w.net.calls.length;
+  await w.window.RouenLibWallPages.refresh();
+  assert.equal(w.net.calls.length, calls, "a wall not on show is not read");
 });
 
 test("a re-read keeps its first page, the page's length only", async () => {

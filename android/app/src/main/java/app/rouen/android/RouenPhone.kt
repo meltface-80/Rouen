@@ -26,6 +26,8 @@ import java.lang.ref.WeakReference
  *                                 access none, unmapped, needed, away or granted; [DownloadFolder.access]),
  *                                 "coverCacheMb", "coverCacheHeld" (bytes: [PageImages], 2.0.10-t43)
  *   RouenPhone.coverCacheClear() the cover cache emptied: the new settings()
+ *   RouenPhone.pageOffline()     Rouen can't be reached, and the page answers from the phone (offline.js, asked at each
+ *                                request; phone-page.md §3.2, S2): true or false
  *   RouenPhone.folderPick()      Android's folder picker for the download folder ([FolderPicks]); then, when
  *                                needed, Android's All files access. folderAllow() asks for that access again;
  *                                folderForget() forgets the folder (its albums stay on the phone). The page hears
@@ -113,6 +115,9 @@ class RouenPhone(context: Context) {
         lastSent = signature()
         return now()
     }
+
+    @JavascriptInterface
+    fun pageOffline(): Boolean = allowed() && PageRelay.offline
 
     @JavascriptInterface
     fun coverCacheClear(): String {
@@ -447,7 +452,7 @@ class RouenPhone(context: Context) {
     /** What the page shows, but free space. */
     private fun signature(): String =
         PhoneChoices.KEYS.joinToString(",") { "$it=${Prefs.choice(c, it)}" } +
-            ",network=" + PhoneChoices.network(Away.active(c)?.kind, Away.hasNetwork(c), Away.active(c)?.onLan) +
+            ",network=" + PhoneChoices.network(Away.active(c)?.kind, Away.hasNetwork(c), Away.active(c)?.onLan) + ",offline=" + PageRelay.offline +
             ",places=" + places().joinToString("|") { it.first } +
             ",folder=" + PhoneFolders.downloadName(c) + ":" + PhoneFolders.downloadAccess(c)
 

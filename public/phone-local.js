@@ -140,7 +140,9 @@
    * as a zone"). The app says where the phone is (RouenPhone.settings().network: "home" on the Roon server's own
    * network, "away" through Tailscale, "offline"); away, every zone and output list the page is given (/api/zones,
    * /api/outputs) keeps the phone's own Roon zone ("Rouen <phone>", as the app's hello learned it) and nothing else —
-   * none at all if the app has not learned its name yet. Home and offline (offline.js's own answer) pass unchanged.
+   * none at all if the app has not learned its name yet. Home and offline (offline.js's own answer) pass unchanged:
+   * offline by the page's own mark ("rouen-offline"), not by "network", which says "away" on mobile data with Rouen out
+   * of reach all the same (2.0.10-t44: that list lost This phone, and the page had no zone).
    */
   const network = () => String((ask(() => bridge.settings(), {}) || {}).network || "");
   const LISTS = new Set(["/api/zones", "/api/outputs"]);
@@ -151,7 +153,7 @@
     /** @type {URL} */
     let u;
     try { u = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, location.href); } catch (e) { return res; /* not a URL the page can mean: not a zone list */ }
-    if (u.origin !== location.origin || !LISTS.has(u.pathname) || !res.ok || network() !== "away") return res;
+    if (u.origin !== location.origin || !LISTS.has(u.pathname) || !res.ok || offline() || network() !== "away") return res;
     const j = await res.clone().json().catch(() => null);
     if (!j || typeof j !== "object") return res;
     const mine = String(state().roon_zone || "");
@@ -206,6 +208,9 @@
     was = now;
     if (crossed) void zonesAgain();
   });
+  // Rouen lost, or back, under the page on show (offline.js; dev/design/phone-page.md §3.2, 2.0.10-t44): offline the
+  // one zone is the phone's, and back again Roon's return, with the one chosen before (rra-zone).
+  document.addEventListener("rouen:reach", () => { void zonesAgain(); });
   /**
    * Away, the phone's own zone is the one selected (v1.9.72-t82; the owner, 2026-11-03: "As soon as I drop the same
    * WiFi/subnet Roon server is on the phones app must become the default selected zone"). The page picks its zone once,

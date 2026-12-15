@@ -37,9 +37,11 @@ function storage(quota = Infinity) {
   };
 }
 
-function load(store) {
+/** @param {any} store @param {{ offline?: boolean }} [html] offline.js's "rouen-offline": the app answering from the phone */
+function load(store, html = {}) {
   const window = { localStorage: store };
-  vm.runInNewContext(SRC, { window, JSON, Set, Array, String });
+  const document = { documentElement: { classList: { contains: (c) => c === "rouen-offline" && !!html.offline } } };
+  vm.runInNewContext(SRC, { window, document, JSON, Set, Array, String });
   const C = window.RouenTrackCache;
   // what it reads back, as plain objects of this realm (the module runs in its own)
   return Object.assign({}, C, { read: (at) => JSON.parse(JSON.stringify(C.read(at))) });
@@ -83,6 +85,19 @@ test("never kept: a short answer, an empty one, one read while the library was c
   assert.equal(C.keep(id("Blue"), null), false);
   assert.equal(s.map.size, 0, "nothing written");
   assert.equal(C.read(id("Blue")), null);
+});
+
+test("2.0.10-t44: never kept while the Android app answers from the phone (offline.js): a download's list is not Rouen's", () => {
+  const s = storage(), html = { offline: false };
+  const C = load(s, html);
+  assert.equal(C.keep(id("Blue"), answer("All I Want", "My Old Man")), true);
+  html.offline = true;
+  assert.equal(C.keep(id("Blue"), answer("All I Want")), false);
+  assert.equal(C.keep(id("Court and Spark"), answer("Help Me")), false);
+  assert.deepEqual(C.read(id("Blue")).map((t) => t.title), ["All I Want", "My Old Man"], "Rouen's list stays");
+  assert.equal(C.read(id("Court and Spark")), null);
+  html.offline = false;
+  assert.equal(C.keep(id("Court and Spark"), answer("Help Me")), true, "Rouen back: kept as before");
 });
 
 test("the room: 300 albums; the 301st pushes out the one opened longest ago, and one kept again moves to the front", () => {

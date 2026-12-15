@@ -9,14 +9,18 @@
  * the live page repainted over it tile by tile (paintRow), so tiles that are the same stay and the scroll position
  * is kept. A tile tapped before the live page comes opens by its title and artist too, which the server already uses
  * to find an album that moved. Never kept: an empty page, or none at all (a 503 while Roon's library is read, an
- * error), both clearing the wall as before; nor a page read under a "Starts with…" filter (keep).
+ * error), both clearing the wall as before; nor a page read under a "Starts with…" filter (keep); nor one the Android
+ * app answered from the phone while Rouen can't be reached (offline.js: the downloads, 2.0.10-t44).
  *
- * Loaded before app.js, which creates it with what the wall needs.
+ * Loaded before app.js, which creates it with what the wall needs. RouenLibWallPages.refresh() reads the wall again
+ * where it stands, if it is on show: offline.js asks it when Rouen is back (dev/design/phone-page.md §3.2).
  */
 (function libWallPages() {
   "use strict";
   const W = /** @type {any} */ (window);
   const KEPT = "rra-libwall-v1";
+  /** The wall app.js made. @type {{ refresh: () => Promise<void> } | null} */
+  let last = null;
 
   /**
    * @typedef {{ offset: number, loading: boolean, done: boolean, seq: number, total: number, readStamp: any }} Wall
@@ -61,6 +65,7 @@
     function keep(view, albums, total) {
       const s = store();
       if (!s || !albums.length || new URLSearchParams(view).has("prefix")) return;
+      if (document.documentElement.classList.contains("rouen-offline")) return;
       try { s.setItem(KEPT, JSON.stringify({ view, albums: albums.slice(0, d.page), total })); }
       catch (e) { /* the page's storage full: the wall opens as before next time, and the older copy is its view's still */ }
     }
@@ -182,8 +187,9 @@
       }
     }
 
-    return { fetchPage, refresh, drawKept };
+    last = { fetchPage, refresh, drawKept };
+    return last;
   }
 
-  W.RouenLibWallPages = { create, KEPT };
+  W.RouenLibWallPages = { create, KEPT, refresh: () => (last ? last.refresh() : Promise.resolve()) };
 })();

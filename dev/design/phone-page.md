@@ -1,6 +1,6 @@
 # Rouen's screens on the phone, and the phone's cache (Rouen for Android)
 
-**Status: designed (2026-12-12); builds S1 to S3 below, in order. S1 built in 2.0.9-t24; S3 in 2.0.10-t43, ahead of S2, as `device-cache.md`'s D3.** It changes `android-app.md` §4.16 (the page's one
+**Status: designed (2026-12-12); builds S1 to S3 below, in order. S1 built in 2.0.9-t24; S3 in 2.0.10-t43, ahead of S2, as `device-cache.md`'s D3; S2 in 2.0.10-t44.** It changes `android-app.md` §4.16 (the page's one
 address) and §4.19 (the page carried in the app), which point here.
 
 ## 1. The owner's words (2026-12-12)
@@ -86,6 +86,32 @@ and that is what costs:
   updated (3.1), and the page failing to load at all.
 - This replaces §4.19's "When Rouen is back, the page is loaded from Rouen again, on the same screen" and
   `MainActivity.goOffline`'s load.
+- **As built (2.0.10-t44; `offline.js`, `PageFiles.kt`, `MainActivity.kt`, `RouenPhone.pageOffline`):**
+  - **Which pages carry it:** the phone's copy of Rouen's page (3.1) has the app's own `offline.js` first in its
+    `<head>`, served from the APK, never the copy's (an older Rouen's answers every request from the phone, online or
+    not). A page loaded from Rouen itself, the phone's copy not usable for that load, has none: a drop under it loads
+    the app's copy, on Home, as before. The app's copy loaded offline is not Rouen's version, so when Rouen is back it
+    is replaced by Rouen's page, as before.
+  - **Offline by the app's word:** `RouenPhone.pageOffline()`, the app's "Rouen can't be reached" (the same flag that
+    sends the page's address to the app's copy), not `settings().network` as written above: that says where the phone
+    is, and reads "away" on mobile data with Rouen out of reach all the same. An app that can't say (none since this
+    build) is taken as offline, as before.
+  - **The page's files while offline** keep coming from the phone's copy the page was loaded from: never mixed with the
+    APK's.
+  - **Going offline, the screen on show keeps what Rouen sent** rather than asking its data again, a departure from
+    the second point above: offline, most of Rouen's routes are answered empty, which would empty the screen. The page
+    says Rouen can't be reached (a toast, and Home's note over Downloaded), Home's rows are Downloaded alone, and the
+    zone is the phone's; what is asked from then on is answered from the phone, as the app's copy answers it.
+  - **Coming back,** Home's rows and the zones are Rouen's again (the zone chosen before), and the live poll asks at
+    once: offline it was answered as Rouen out of reach, so its first answer has every screen check itself. The
+    Library wall and the Queue are read again where they stand, and an album, Smart Picks, Listen later or Discover
+    read from the phone meanwhile is read again from Rouen. Another screen first opened offline (playlists, an artist,
+    search, the random and genre walls) shows what the phone answered until it is opened again.
+  - **Never kept as Rouen's:** a track list or the Library wall's first page read from the phone (`device-cache.md`
+    D1, D2) is not kept.
+  - **Fixed on the way:** on mobile data with Rouen out of reach, `phone-local.js`'s "away: the phone's Roon zone
+    only" dropped This phone from the offline zones, leaving the page with none. Offline lists now pass unchanged, by
+    the page's own mark.
 
 ### 3.3 The phone's cache (S3)
 
@@ -143,7 +169,9 @@ Each is a build of its own, tried on the owner's phone before the next.
   within the limit) and its following of `immutable` and `max-age`. `BackStep`'s standalone Kotlin check is the way
   these are tried locally; CI's APK job runs them.
 - **The page (DOM):** `offline.js` switching at each request with a fake bridge, a screen staying open across offline
-  and back with its data asked again.
+  and back with its data asked again (`offline-switch.test.js`, 2.0.10-t44: Rouen lost at home, then on mobile data,
+  then back; the zones, Home's rows, the album, the live poll; a request finding the change before the app's word).
+  Unit: what the phone answers is never kept (`lib-wall-pages.test.js`, `track-cache.test.js`).
 - **Not testable here:** the WebView's own interception and the drop itself on a real phone; the owner's trial is the
   evidence for those.
 

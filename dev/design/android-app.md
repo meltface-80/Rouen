@@ -958,7 +958,10 @@ Mandarin's.
   the app's own version.
 - With Rouen in reach the page is Rouen's own, through the page's address (§4.16), as now.
 - With no way to Rouen (§4.15), the page's address serves the copy instead, and the app answers the page's `/api`
-  itself (below). When Rouen is back, the page is loaded from Rouen again, on the same screen.
+  itself (below). When Rouen is back, the page is loaded from Rouen again, on the same screen. From 2.0.10-t44 the
+  phone's copy of Rouen's page (`phone-page.md` §3.1) is neither loaded to go offline nor to come back: it follows in
+  place (`phone-page.md` §3.2, S2); the copy here is still what a page loaded offline is, and is replaced when Rouen is
+  back.
 - The page knows it is offline from `RouenPhone.settings().network` (`"offline"`). It then says so once ("Offline —
   playing what's on this phone"), and hides what needs Rouen: Roon's zones, the Shelf's lists from Roon, search of
   services, Settings other than the phone's own.

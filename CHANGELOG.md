@@ -6,6 +6,35 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.10-t44] — 2026-12-15
+
+### Changed
+
+- **Rouen for Android no longer reloads when Rouen drops or comes back** (`dev/design/phone-page.md` §3.2, S2). The
+  page on show, when it is the phone's copy of Rouen's page, stays where it is.
+  - When Rouen can't be reached, a toast says so, Home's note is shown over Downloaded, Home's rows are Downloaded
+    alone and the zone is the phone's. The screen on show keeps what Rouen had sent; what is asked from then on is
+    answered from the phone.
+  - When Rouen is back, a toast says so, Home's rows and the zones are Rouen's again (the zone chosen before is
+    chosen again), and the live poll asks at once so every screen checks itself. The Library wall and the Queue are
+    read again where they stand, and an album, Smart Picks, Listen later or Discover read from the phone meanwhile is
+    read again from Rouen. Another screen first opened offline (playlists, an artist, search, the random and genre
+    walls) shows the phone's answer until it is opened again.
+  - The page asks the app whether Rouen can be reached (`RouenPhone.pageOffline`) rather than reading where the phone
+    is, and a request that finds Rouen gone switches at once, before the app's word comes.
+  - A page loaded from Rouen itself (the phone's copy not usable for that load) still loads the app's copy, on Home,
+    when Rouen drops, as before.
+
+### Fixed
+
+- **On mobile data with Rouen out of reach, the offline page had no zone.** The "away: the phone's Roon zone only"
+  filter took This phone out of the offline zones, because it read where the phone is (`network: "away"`) rather than
+  whether Rouen answered. Class of error: a state read from a different source than the one that decides it. Offline
+  lists now pass unchanged. Gate: `test/dom/offline-switch.test.js` (Rouen lost on mobile data).
+- **What the phone answered offline could be kept as Rouen's.** An album's track list or the Library wall's first page
+  read from the phone (`device-cache.md` D1, D2) is no longer kept, so coming back never shows it as last read. Gate:
+  `test/unit/track-cache.test.js`, `test/unit/lib-wall-pages.test.js`.
+
 ## [2.0.10-t43] — 2026-12-15
 
 ### Changed
