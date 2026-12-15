@@ -4057,6 +4057,22 @@ Rouen Lite). Both read the zone's `now_playing` (`/api/zone-state`), and it was 
     `onKept` after every read, failed or whole, on the session still open (kept.js), and index.js calls
     `zoneLive.keptMore()`. After a failed read that stopped short of the album, that is the next read, made as every
     read after a failure is (the next session, or a library change, §3.3); no read is made for the zone's sake.
+  - **Kept as each page is read (2.0.10-t33),** not only once the read ends. A gap found in the code while the
+    owner's report of 2026-12-15 was traced (Rouen Lite: the library read, music left playing, the phone's home screen,
+    and a few minutes later the mini bar said nothing playing and a tap opened nothing). Back from the background, a
+    client is on a new connection, and a new connection reads the library afresh. The album playing comes with its zone
+    (the server sends an album once a connection); the read's page finds it held, reads it and lets it go, and what the
+    read was sent was kept only at its end, minutes later: in between the album was neither held nor kept, and the zone
+    said nothing playing. It is one of two windows of that one symptom; the owner's server log showed the other, the
+    window before the page reaches the album (its genres, 2.0.10-t34). Now `albums.js` hands each whole page's albums
+    over as the page lets them go (`onRead`, before the next page), stage1.js keeps them for the session (kept.js
+    `keep`), and `onKept` reads a waiting zone again; a page that came short hands over nothing (it let nothing go),
+    and nothing kept tells no one. The read's end keeps what it was sent as before (a whole read afresh, with the
+    favourites pushed while it ran). A favourite the server pushes during a new connection's first read, for an album
+    an earlier page kept, is now taken as one after a read is (stage1.js `watchFavourites`: counted and shown at once,
+    the read's end still laying the pushed favourites over what its pages said). Class of error: what one reader lets go
+    handed to the next only when it is all done, where the other reads it as it goes. The gate:
+    `test/unit/now-playing-mid-read.test.js`.
     It was a poll every five seconds, sixty times at most a connection, stopped at the first thing kept: a read of a
     large library takes longer than five minutes, and a failed read keeps what it saw before the album, so a paused
     zone stayed "Nothing playing" (the t28 review). Nothing else is read again for: a channel or an input can't be
@@ -4076,7 +4092,8 @@ Rouen Lite). Both read the zone's `now_playing` (`/api/zone-state`), and it was 
 official feed) and pins the wiring.
 
 **Believed when** alone, the mini bar shows the track playing (a library album and a streaming one), a tap opens Now
-playing, the Queue tab lists what's next, and switching zones offers to move what plays.
+playing, the Queue tab lists what's next, and switching zones offers to move what plays — and still does through the
+library read of a new connection (Rouen Lite back from the background, a restart).
 
 ### 19.27 Open as soon as the server answers (§19.24, 2.0.10-t31)
 
