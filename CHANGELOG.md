@@ -6,6 +6,20 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.1.1-t9] — 2026-12-15
+
+### Changed
+
+- **A test link that writes to your server runs only while Allow write tests is on.** Six links try a write by hand:
+  the profile, playlist-edit and queue-edit probes, a Dynamic Playlist made in Roon, a smart playlist updated, and a
+  Parametric EQ band sent. Each was a plain link that wrote when opened, so one opened by mistake, or loaded ahead by a
+  browser, changed your library or your zone. Each now answers 403 and says what to turn on unless Settings → Updates'
+  new **Allow write tests** is on (Updates & Logging in the app). The switch turns itself off an hour after it is turned
+  on, and is off whenever Rouen starts. What the links read is unchanged, and so are Rouen's own writes: hearts,
+  playlists, the queue and the moves never wait for it (`dev/design/roon-native.md` §3). Class of error: a write
+  reachable by a plain link opened by mistake. The gates: `test/unit/roon-direct-write-tests.test.js` and
+  `test/dom/write-tests.test.js`.
+
 ## [2.1.1-t8] — 2026-12-15
 
 ### Changed

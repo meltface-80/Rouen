@@ -7,12 +7,18 @@
 //   - two rows, each "Server v…" / "Android app v…" and Check for update; no description, no ⓘ, no Choices row, no
 //     "Version …" line (and, without accounts, no Account section);
 //   - a look that finds nothing says "Up to date" on its button for a few seconds, on each row;
-//   - in a browser, the server's row alone.
+//   - in a browser, the server's row alone (and, since 2.1.1-t9, Allow write tests).
+// 2.1.1-t9 (gap 8, the owner, 2026-12-15: an "Allow write tests" switch on this page, off after an hour): the one
+// addition, last, with its one note (public/write-tests.js; its own test is write-tests.test.js).
 // ---------------------------------------------------------------------------
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const harness = require("./harness");
+
+// 2.1.1-t9: Allow write tests, the page's one addition (gap 8), with its note.
+const WRITE_TESTS = ["Allow write tests", null];
+const WRITE_NOTE = "Lets the test links that change your server run, for an hour; then it turns itself off. Leave it off unless you are running one.";
 
 const FETCH = `
 window.__installFetch(function (u) {
@@ -68,17 +74,17 @@ test("v2.0.0-beta2: Updates is Mandarin's two rows, each its version and Check f
   harness.assertNoPageError(assert, inApp);
   const browser = harness.renderPage({ name: "updates-mandarin-browser", windowSize: "390x844", budgetMs: 20000, stub: FETCH, driver: DRIVER });
   harness.assertNoPageError(assert, browser);
-  await t.test("THE one: in the app, the server's row and the app's, as Mandarin draws them", () => {
-    assert.deepEqual(inApp.rows, [["Server v2.0.0-beta1", "Check for update"], ["Android app v2.0.0-beta1", "Check for update"]]);
+  await t.test("THE one: in the app, the server's row and the app's, as Mandarin draws them, then Allow write tests", () => {
+    assert.deepEqual(inApp.rows, [["Server v2.0.0-beta1", "Check for update"], ["Android app v2.0.0-beta1", "Check for update"], WRITE_TESTS]);
   });
-  await t.test("nothing else on the page: no description, no ⓘ, no Choices, no version line", () => {
-    assert.deepEqual(inApp.extra, { desc: false, info: 0, choices: false, notes: [] });
+  await t.test("nothing else on the page but Allow write tests' note: no description, no ⓘ, no Choices, no version line", () => {
+    assert.deepEqual(inApp.extra, { desc: false, info: 0, choices: false, notes: [WRITE_NOTE] });
   });
   await t.test("a look that finds nothing says so on its own button", () => {
     assert.deepEqual(inApp.after, ["Up to date", "Up to date"]);
   });
-  await t.test("in a browser, the server's row alone", () => {
-    assert.deepEqual(browser.rows, [["Server v2.0.0-beta1", "Check for update"]]);
+  await t.test("in a browser, the server's row alone, and Allow write tests", () => {
+    assert.deepEqual(browser.rows, [["Server v2.0.0-beta1", "Check for update"], WRITE_TESTS]);
     assert.deepEqual(browser.after, ["Up to date", null]);
   });
 });
