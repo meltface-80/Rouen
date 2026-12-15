@@ -11,7 +11,7 @@ function rig(o = {}) {
   const app = { get: (p, h) => { routes["GET " + p] = h; } };
   const state = { core: "core" in o ? o.core : {} };
   mountRandomPicks(app, {
-    core: () => state.core,
+    connected: () => state.core,
     pickRandomAlbums: async (count, filter, seed) => { asked.push({ count, filter, seed }); if (o.fail) throw new Error("boom"); return Object.assign({ albums: [{ offset: 1 }], total: 10 }, o.whole ? { whole: true } : {}); },
     pickUnheardAlbum: async () => { if (o.fail) throw new Error("boom"); return "pick" in o ? o.pick : { offset: 7, title: "Blue", subtitle: "Joni Mitchell" }; },
     requestSeed: (raw) => (raw ? "seed:" + raw : null),
@@ -52,7 +52,7 @@ test("the unheard pick: the album, not played; none says so; errors and no Core 
 
 test("index.js mounts it, and serves neither route itself any more", () => {
   const src = require("node:fs").readFileSync(require("node:path").join(__dirname, "..", "..", "index.js"), "utf8");
-  assert.match(src, /mountRandomPicks\(app, \{ core: \(\) => core, pickRandomAlbums, pickUnheardAlbum, requestSeed \}\);/);
+  assert.match(src, /mountRandomPicks\(app, \{ connected: \(\) => connection\.connected\(\), pickRandomAlbums, pickUnheardAlbum, requestSeed \}\);/);
   assert.doesNotMatch(src, /app\.get\("\/api\/(random-albums|pick-unheard)"/, "a route served twice");
 });
 

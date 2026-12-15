@@ -68,6 +68,9 @@ const { createLink } = require("./lib/roon-direct/link");
 const { createZoneLive } = require("./lib/zone-live");
 const { emergencyOff } = require("./lib/roon-direct/always-on");
 const { createDiscovery } = require("./lib/roon-direct/discovery");
+const { createConnected, aloneStart } = require("./lib/roon-direct/unpaired");
+const { mountStatus } = require("./lib/routes/status");
+const { mountHomeHistory } = require("./lib/routes/home-history");
 const { coreAddress } = require("./lib/core-address");
 const { createCovers } = require("./lib/covers");
 const { createImages } = require("./lib/roon-direct/images");
@@ -496,6 +499,7 @@ const roon = new RoonApi({
     console.log("[roon] unpaired from core — index kept, awaiting re-pair");
     _statusSync = "";   // clear any "library updating…" note — sync state is reset on re-pair
     _statusPair = "Not paired with any Roon Core"; _statusPairErr = true; pushStatus();
+    roonDirectZonesAgain();   // last, after the per-zone state is cleared: its hooks record afresh (§19.24)
   }
 });
 
@@ -1462,7 +1466,7 @@ const roonDirect = createStage1({
   core: roonDirectCore, link: roonLink, view: () => libraryViewCounts,
   rouenVersion: pkg.version, records: () => roonMatchRecords(),
   keyOf: (title, artist) => albumKeys(title, artist)[0] || null,
-  onChange: () => { if (publicIndex.count) { publishLibrary(false); harvestAlbumYears("Roon's album list"); } bumpLibraryMeta(); },
+  onChange: () => { if (publicIndex.count) { publishLibrary(false); harvestAlbumYears("Roon's album list"); } else if (isAlone()) publishAlone(); bumpLibraryMeta(); },
   onFacts: scheduleLibraryMetaBump,   // a heart, or a format or genre moved: the Shelf asks again (shelf-focus.md §2)
   log: (line) => { console.log("[roon-direct] " + line); },
   chosen: () => choices.native(),
@@ -1479,8 +1483,13 @@ if (!nativeEmergencyOff && choices.native() !== false) roonFinder.start();   // 
 // core_paired, written above, tells it through this: the handler only ever
 // runs after start-up, but sits in the file before roonDirect exists.
 function roonDirectPaired() { roonFinder.compare(); roonDirect.paired(); }
+// Connected: paired, or native mode in force with the server's list read; alone: without the pairing (§19.24).
+const connection = createConnected({ core: () => core, native: () => roonDirect.albums() !== null, found: () => roonFinder.core() });
+function isAlone() { return connection.alone(); }
 // The zones read from the server's own objects while its connection is open (lib/zone-live.js, §18.3).
 function roonDirectLinkUp() { roonDirect.linkUp(); const s = roonLink.session(); if (s && s.graph) zoneLive.attach(s.graph); }
+// Unpaired: the server's own zones read again at once, not at its next push: never an empty map while the link is up (§19.24).
+function roonDirectZonesAgain() { const s = roonLink.session(); if (s && s.graph) { zoneLive.detach(); zoneLive.attach(s.graph); } }
 function roonDirectLinkDown(why, planned) { zoneLive.detach(); roonDirect.linkDown(why, planned); }
 function roonDirectLinkBroken(why) { zoneLive.detach(); roonDirect.linkBroken(why); }
 
@@ -2995,7 +3004,7 @@ function loadLocalAlbumKeys() {
         console.log("[local] " + localAlbumKeys.size + " album keys but no directories — " +
                     "rescanning " + MUSIC_DIR + " so waveforms can resolve local files");
         const t = setTimeout(() => {
-          if (!core || labelsIndex.building) return;
+          if (!connection.connected() || labelsIndex.building) return;
           runFileMetadataScan("local dirs missing").catch(e => {
             if (DEBUG) console.error("[local] dirs rebuild scan:", e.message);
           });
@@ -3009,7 +3018,7 @@ function loadLocalAlbumKeys() {
       // through the label scan meant it never ran with Labels switched off.
       console.log("[local] stored keys are an older format — rescanning /music to rebuild badges");
       const t = setTimeout(() => {
-        if (!core || labelsIndex.building) return;
+        if (!connection.connected() || labelsIndex.building) return;
         runFileMetadataScan("local keys missing").catch(e => {
           if (DEBUG) console.error("[local] rebuild scan:", e.message);
         });
@@ -3022,7 +3031,7 @@ function loadLocalAlbumKeys() {
     // kicked a scan, so a lost file left the local badges empty until something
     // else happened to trigger the walk.
     const t = setTimeout(() => {
-      if (!core || labelsIndex.building) return;
+      if (!connection.connected() || labelsIndex.building) return;
       runFileMetadataScan("local keys absent").catch(err => {
         if (DEBUG) console.error("[local] first-run scan:", err.message);
       });
@@ -4169,7 +4178,7 @@ function rebuildAmbiguousAlbumKeys() {
 
 // The 12-hour auto-rescan while paired with a Roon Core: lib/labels/rescan-timer.js (moved out in 2.0.9-t27).
 const LABELS_RESCAN_MS = 12 * 60 * 60 * 1000;
-const labelsRescan = startLabelsRescan({ everyMs: LABELS_RESCAN_MS, paired: () => !!core, labelsEnabled: () => labelsEnabled,
+const labelsRescan = startLabelsRescan({ everyMs: LABELS_RESCAN_MS, paired: () => connection.connected(), labelsEnabled: () => labelsEnabled,
   labels: () => labelsIndex, fileScan: (reason) => runFileMetadataScan(reason), scan: () => runLabelsIndexScan(), log: appendLabelsLog });
 
 // Fetch label logo from Fan Art TV for a single label group key.
@@ -5248,7 +5257,7 @@ function creditHasArtist(credit, artist) {
 // — with Roon direct's library in force — the Core's own (showLibrary,
 // v1.9.21). `walked`: the official list is new, so its albums are dated.
 function publishLibrary(walked) {
-  libraryViewCounts = showLibrary(albumIndex, publicIndex, roonDirect.albums(), indexRecord);
+  libraryViewCounts = showLibrary(albumIndex, publicIndex, roonDirect.albums(), indexRecord, connection.alone());
   if (libraryViewCounts) storeRoonDates();   // Roon's release dates, Rouen's first source (recently-added.md §5)
   rebuildAmbiguousAlbumKeys();   // identities shared by >1 album get no badge
   // New since the last rebuild: of the official list only (the Core's spellings are not new albums).
@@ -5671,11 +5680,22 @@ function roonMatchRecords() {
   return publicIndex.count ? publicIndex.albums.map((a) => ({ keys: a.srcKeys, title: a.title, artist: a.subtitle, imageKey: a.image_key })) : null;
 }
 
+// The server's own list published alone; the first time, what the official first build started (§19.24).
+const aloneStarter = aloneStart({ publish: () => { publishLibrary(false); harvestAlbumYears("Roon's album list"); }, count: () => albumIndex.count,
+  log: (line) => { console.log("[roon-direct] " + line); }, first: () => {
+    runFileMetadataScan("first read of your server's list").then(() => { if (labelsEnabled) seedLabelsFromCache(); })
+      .catch(e => { if (DEBUG) console.error("[index] first read alone:", e.message); });
+    startSmartPicksMaintenance(); startDiscoverMaintenance();
+  } });
+function publishAlone() { aloneStarter(); }
+
 // Ensure a usable index EXISTS — build it only if empty (first pair). Never
 // rebuilds on staleness: that would scan Roon on a user action, which the
 // snapshot model deliberately avoids. Awaits the first build so the first
 // search returns results.
 async function ensureAlbumIndex() {
+  // Alone, the server's own list once (an empty one waits for onChange), never the official walk (§19.24).
+  if (albumIndex.count === 0 && connection.alone()) { if (!albumIndex.builtAt) publishAlone(); return; }
   if (albumIndex.count === 0 && !albumIndex.building) {
     buildAlbumIndex().catch(e => { if (DEBUG) console.error("[index] build failed:", e.message); });
   }
@@ -5942,8 +5962,8 @@ function startIndexMaintenance() {
   _statusSync = "";
   // The index survives an unpair (it's plain offset/title data), so it stays
   // usable for search while disconnected. Build only when there's no snapshot
-  // yet (first pair).
-  if (!isIndexBuilt()) {
+  // yet (first pair); alone's list (§19.24) is no official list, so a pairing after it walks at once.
+  if (!publicIndex.count) {
     buildAlbumIndex()
       .then(() => runFileMetadataScan("first pair"))
       .then(() => { if (labelsEnabled) seedLabelsFromCache(); })
@@ -6187,7 +6207,7 @@ function armLibraryDependants(ms) {
     // on a fixed interval, NOT the deadline above. Once the Core has been gone
     // past it, that deadline is in the past, and re-arming on it is a timer
     // firing every millisecond until somebody re-pairs.
-    if (!core) { armLibraryDependants(libraryDependantsQuietMs()); return; }
+    if (!connection.connected()) { armLibraryDependants(libraryDependantsQuietMs()); return; }
     _dependantsFirstAt = 0;
     runLibraryDependants("auto rescan").catch(e =>
       console.error("[index] auto rescan chain: " + e.message));
@@ -6355,33 +6375,12 @@ const listenLater = mountListenLater(app, {
 mountSmartMake(app, { maker: () => roonDirect.smartMaker, list: loadSmartPlaylists,
   matched: (view) => (isIndexBuilt() ? libraryView(view).length : null), unavailable: smartPlaylistUnavailable });
 
-app.get("/api/status", (req, res) => {
-  res.json({
-    paired:    !!core,
-    core_id:   core ? core.core_id      : null,
-    core_name: core ? core.display_name : null,
-    zone_count: Object.keys(zones).length,
-    // The extension has always known when it last saw Roon importing — it just
-    // had nowhere to say it. `_statusSync` went only to Roon's own Settings →
-    // Extensions line, so the app itself could not tell a user why albums were
-    // misbehaving. It is a LAGGING indicator (set at the last check, cleared on
-    // the next clean one), so it is reported as an observation with a time
-    // rather than as a claim about right now.
-    library_importing: !!_statusSync,
-    // The watch has seen Roon's library move and is waiting for it to settle
-    // before re-reading it (v1.8.68) — "checking again shortly".
-    library_recheck_pending: !!_watchPending,
-    // When the watch last looked at Roon. index_built_at is when the snapshot
-    // last CHANGED, and a library nobody touched can be days old by that clock
-    // while it was confirmed seconds ago.
-    library_checked_at: _watchLastLookAt || null,
-    index_built_at: albumIndex.builtAt || null,
-    index_count: albumIndex.count || 0
-  });
-});
+// GET /api/status: lib/routes/status.js (2.0.10-t25); paired is connected, with or without the extension (§19.24).
+mountStatus(app, { connection, zones: () => zones, importing: () => !!_statusSync, recheckPending: () => !!_watchPending,
+  checkedAt: () => _watchLastLookAt, index: () => albumIndex });
 
 // Album of the day: lib/routes/album-of-the-day.js (moved out in 2.0.9-t4, with its switch, home-switches.md §3).
-const aotd = createAlbumOfTheDay({ on: () => loadPersistedSettings().homeAotd !== false, core: () => core,
+const aotd = createAlbumOfTheDay({ on: () => loadPersistedSettings().homeAotd !== false, connected: () => connection.connected(),
   albums: () => albumIndex.albums, builtAt: () => albumIndex.builtAt, ensureIndex: ensureAlbumIndex, dayOf: smartDayKey,
   albumKey, hash: fnv1aHash, cacheGet: smartCacheGet, cacheSet: smartCacheSet, withSource,
   // False when the DB is unavailable: show it.
@@ -6462,7 +6461,7 @@ function zoneSettings(zone) {
 // The phones' formats come once the phones are mounted (mountAway, below): Now playing's badge (v1.9.72-t12; back, t67).
 /** @type {{ of: (zone: any) => any }} */
 const phoneFormats = { of: () => null };
-mountZoneReads(app, { core: () => core, zones: () => zones, outputs: () => outputs, zoneSettings, noteLibraryClient, creditLinks,
+mountZoneReads(app, { connected: () => connection.connected(), zones: () => zones, outputs: () => outputs, zoneSettings, noteLibraryClient, creditLinks,
   phoneFormat: (zone) => phoneFormats.of(zone) });
 
 // The genre/tag filter in a request: lib/filter-params.js since v1.9.72-t12.
@@ -6481,7 +6480,7 @@ app.get("/api/filters/decades", async (req, res) => {
   // it doesn't, exactly as /api/library/facets does — an empty decade list and
   // "not ready yet" are very different answers, and returning [] for both told
   // the user their library has no dated albums during every restart window.
-  if (!core && !isIndexBuilt()) return res.status(503).json({ error: "Not paired with Roon Core yet" });
+  if (!connection.connected() && !isIndexBuilt()) return res.status(503).json({ error: "Not paired with Roon Core yet" });
   // ensureAlbumIndex only builds when the snapshot is EMPTY (first pair), so
   // this can't trigger a Roon scan on an ordinary user action.
   await ensureAlbumIndex();
@@ -6550,7 +6549,7 @@ mountLastfmSimilar(app, { key: () => lastfmKey, lastfm: LASTFM, splitCreditIntoA
 mountArtistBio(app, { fetchDisplayArtistBio });
 
 // Random albums and the Random Album button's unheard pick (lib/routes/random-picks.js, moved out in 2.0.9-t15).
-mountRandomPicks(app, { core: () => core, pickRandomAlbums, pickUnheardAlbum, requestSeed });
+mountRandomPicks(app, { connected: () => connection.connected(), pickRandomAlbums, pickUnheardAlbum, requestSeed });
 
 // Whole library, in Roon's own album order, paged straight out of the snapshot
 // index — zero Roon round-trips per page. Feeds the Home "Library" carousel
@@ -7148,7 +7147,7 @@ function libFacetChipMax() { return 40; }
 
 // Which focus values actually exist, with counts: lib/routes/library-facets.js (moved out in 2.0.10-t3), counted
 // through libFacetDefs(), the SAME table the filter selects through; and what Roon's Focus read found.
-mountLibraryFacets(app, { ready: () => !!core || isIndexBuilt(), ensureIndex: () => ensureAlbumIndex(), albums: () => albumIndex.albums,
+mountLibraryFacets(app, { ready: () => connection.connected() || isIndexBuilt(), ensureIndex: () => ensureAlbumIndex(), albums: () => albumIndex.albums,
   defs: () => libFacetDefs(), chipMax: () => libFacetChipMax(), addedOrder: () => libAddedWindows().map(w => w.value),
   countWithAny: (defs, id) => countWithAny(defs, id), withAdded: () => albumsWithAddedDate(),
   sourcesDerived: () => !roonDirect.active() && unclaimedIsLocal(), sourcesWhy: () => (roonServices ? "roon" : "extension"),
@@ -7166,7 +7165,7 @@ function countWithAny(defs, id) {
 }
 
 app.get("/api/library/albums", async (req, res) => {
-  if (!core && !isIndexBuilt()) return res.status(503).json({ error: "Not paired with Roon Core yet" });
+  if (!connection.connected() && !isIndexBuilt()) return res.status(503).json({ error: "Not paired with Roon Core yet" });
   try {
     await ensureAlbumIndex();
     if (!isIndexBuilt()) return res.status(503).json({ error: "Library index is still building" });
@@ -7209,7 +7208,7 @@ function shelfYearsStamp() {
 }
 mountShelf(app, {
   publicDir: path.join(__dirname, "public"), shelfOn,
-  canServe: () => !!core || isIndexBuilt(),
+  canServe: () => connection.connected() || isIndexBuilt(),
   ensureIndex: ensureAlbumIndex,
   isIndexBuilt,
   // and the labels, catalogue numbers and kinds it shows (v1.9.67), by their own stamp; the formats (v1.9.68) by
@@ -7232,7 +7231,7 @@ mountShelf(app, {
 // the tiles open via the existing modal/play path. Matching is by album title
 // (the plays table only records the title — same imprecision as play-unheard).
 app.get("/api/home/unplayed", async (req, res) => {
-  if (!core) return res.status(503).json({ error: "Not paired with Roon Core yet" });
+  if (!connection.connected()) return res.status(503).json({ error: "Not paired with Roon Core yet" });
   let months = parseInt(req.query.months, 10);
   // At most 12: plays are kept for playsRetentionDays() (400), so a window
   // longer than that could never have enough history to fill — the gate
@@ -7327,67 +7326,21 @@ function pruneOldPlays() {
   }
 }
 
-// Albums played in the last 30 days, most recent first, one tile per album.
-//
-// Grouped by lower(trim(album)) — the same key the "not played" row and the
-// Library play sorts use. Two artists' "Greatest Hits" collide under it; that
-// is a known and consistent limitation of recording Roon's now-playing line
-// rather than an album identity.
-//
-// The bare `image_key` column is safe ONLY because there is exactly one
-// aggregate in the SELECT: SQLite's documented min/max rule makes bare columns
-// come from the MAX(ts) row. Add a second aggregate and they become arbitrary
-// — the v1.7.46 changelog records that exact bug on the plays table.
-//
-// The artist is deliberately NOT taken from the history: `plays.artist` is the
-// TRACK artist, so a compilation would name a performer rather than the record.
-// It comes from the snapshot, like every other Home row.
-app.get("/api/home/history", async (req, res) => {
-  if (!core) return res.status(503).json({ error: "Not paired with Roon Core yet" });
-  try {
-    await ensureAlbumIndex();
-    if (!labelsDb) return res.json({ albums: [] });
-    pruneOldPlays();
-    const count = Math.min(historyMaxTiles(),
-      Math.max(1, parseInt(req.query.count, 10) || historyMaxTiles()));
-    const cutoff = Date.now() - historyDays() * 24 * 60 * 60 * 1000;
-    // The device's profile's plays and no one's (profiles.md §10.1); empty when the database can't be read.
-    const rows = listening.recentAlbums(cutoff, count, profiles.viewer());
-    const lut = libraryLookup();
-    const albums = [];
-    for (const r of rows) {
-      // Resolve to the snapshot so the tile can be opened and played. A title
-      // owned by more than one album is ambiguous and is skipped rather than
-      // guessed at — the same rule the import resolver follows.
-      let hit = null;
-      for (const t of albumTitleVariants(r.album)) {
-        const arr = lut.byTitle.get(t);
-        if (arr && arr.length === 1) { hit = arr[0]; break; }
-      }
-      if (!hit) continue;
-      albums.push(withSource({
-        offset:    hit.offset,
-        title:     hit.title || "",
-        subtitle:  hit.subtitle || "",
-        image_key: hit.image_key || r.image_key || null,
-      }, hit));
-    }
-    res.json({ albums, days: historyDays() });
-  } catch (e) {
-    res.status(500).json({ error: e.message });
-  }
-});
+// GET /api/home/history, Home's "Recently played": lib/routes/home-history.js (moved out in 2.0.10-t25).
+mountHomeHistory(app, { connected: () => connection.connected(), ensureIndex: ensureAlbumIndex, db: () => labelsDb, prune: pruneOldPlays,
+  maxTiles: historyMaxTiles, days: historyDays, recent: (cutoff, count) => listening.recentAlbums(cutoff, count, profiles.viewer()),
+  lookup: libraryLookup, titleVariants: albumTitleVariants, withSource });
 
 // Home's "Label of the week": lib/routes/label-of-the-week.js (moved out unchanged in 2.0.9-t5).
 mountLabelOfTheWeek(app, { enabled: () => labelsEnabled, index: () => labelsIndex, hash: fnv1aHash, withSource });
 
 // GET /api/filters/genres, /api/filters/tags (2.0.9-t28) and /api/home/genre-groups (2.0.10-t10): lib/routes/browse-filters.js,
 // the server's own genres and tags first (lib/library-genres.js, native-remote.md §19.9).
-mountBrowseFilters(app, { core: () => core, cache: genreListCache, groupsCache: genreGroupsCache, native: () => libraryGenres,
+mountBrowseFilters(app, { connected: () => connection.connected(), cache: genreListCache, groupsCache: genreGroupsCache, native: () => libraryGenres,
   withBrowseSession, browse, loadLevel, findItemByTitle, parseAlbumCount });
 
 // GET /api/filters/labels (lib/routes/labels-list.js, moved out in 2.0.9-t26): the Labels screen's list, and the lazy trigger.
-mountLabelsList(app, { core: () => core, enabled: () => labelsEnabled, labels: () => labelsIndex, albums: () => albumIndex, seed: seedLabelsFromCache,
+mountLabelsList(app, { connected: () => connection.connected(), enabled: () => labelsEnabled, labels: () => labelsIndex, albums: () => albumIndex, seed: seedLabelsFromCache,
   scan: () => runLabelsIndexScan(), rescanMs: LABELS_RESCAN_MS, merges: labelMerges, debug: DEBUG });
 // Roon's Focus → Labels beside Rouen's, by hand (labels.md §6, L3), matched with the user's merges followed.
 mountRoonLabelFocus(app, { probe: () => roonDirect.labelFocus, labels: () => labelsIndex, albums: () => albumIndex, groupKey: (name) => canonicalLabelGroupKey(name) || "", enabled: () => labelsEnabled });
@@ -7482,7 +7435,7 @@ async function rescanChain(rebuildResult, reason, force) {
 
 app.post("/api/labels/rescan", (req, res) => {
   if (!labelsEnabled) return res.status(409).json({ error: "Labels is off in Settings" });
-  if (!core) return res.status(503).json({ error: "Not paired with Roon Core yet" });
+  if (!connection.connected()) return res.status(503).json({ error: "Not paired with Roon Core yet" });
   if (labelsIndex.building) return res.json({ ok: false, reason: "scan already running" });
   labelsIndex.builtAt = 0;
   appendLabelsLog("[labels] manual rescan requested via web UI");
@@ -7498,7 +7451,7 @@ app.post("/api/labels/rescan", (req, res) => {
 // from sources. Logo, MBID and merge data are preserved.
 app.post("/api/labels/rescan-force", (req, res) => {
   if (!labelsEnabled) return res.status(409).json({ error: "Labels is off in Settings" });
-  if (!core) return res.status(503).json({ error: "Not paired with Roon Core yet" });
+  if (!connection.connected()) return res.status(503).json({ error: "Not paired with Roon Core yet" });
   if (labelsIndex.building) return res.json({ ok: false, reason: "scan already running" });
   // Clear label name cache only (logos and MBIDs are expensive to re-fetch).
   // Also clear the per-session logo dedup Set so Discogs logo fetches are retried.
@@ -7729,7 +7682,7 @@ function roonCoreHost() {
 // §18.2), the official image service when that fails.
 const roonImages = createImages({ host: roonCoreHost,
   port: () => (core && core.moo && core.moo.transport && core.moo.transport.port) || ROON_CORE_PORT });
-const covers = createCovers({ dir: path.join(__dirname, "data", "art-cache"), core: () => core, indexBuilt: isIndexBuilt,
+const covers = createCovers({ dir: path.join(__dirname, "data", "art-cache"), core: () => core, connected: () => connection.connected(), indexBuilt: isIndexBuilt,
   index: () => albumIndex, official: getImage, native: () => (roonCoreHost() ? roonImages : null), debug: DEBUG });
 covers.mount(app);
 function prewarmAlbumArt() { return covers.prewarm(); }
@@ -9109,17 +9062,17 @@ const playlistArt = mountPlaylistArt(app, { settings: { load: loadPersistedSetti
 const playlistPlay = createPlaylistPlay({ official: invokePlaylistAction, play: () => roonDirect.play, log: (l) => console.log(l) });
 const playlistPages = createPlaylistPages({ native: () => roonDirect.playlistPage, play: () => roonDirect.play,
   fold: (t) => normalize(stripTrackNumber(t)), shown: stripTrackNumber, log: (l) => console.log(l) });
-mountRoonPlaylist(app, { core: () => core, withBrowseSession, loadPlaylistSession, isTrackItem, stripTrackNumber, trackNumberOf,
+mountRoonPlaylist(app, { core: () => core, connected: () => connection.connected(), withBrowseSession, loadPlaylistSession, isTrackItem, stripTrackNumber, trackNumberOf,
   listPlaylists, artCache: () => playlistArt.cache(), keyOf: playlistKeyOf, pages: playlistPages,
   PLAYLIST_ITEMS, invokePlaylistAction: playlistPlay.invoke, invokePlaylistTrackAction, playlistArtists: { read: (t) => roonDirect.playlistArtists.read(t) },
   albumArtists: createAlbumArtists(() => albumIndex.albums, () => albumIndex.builtAt) });   // a row's album artist, by its cover (2.0.5-t1)
 
 // A library album's page, from the server's own album first (lib/routes/album.js, moved out in 2.0.10-t5).
-mountAlbum(app, { core: () => core, parseFilter, openAlbum, withSource, splitCredit: splitCreditIntoArtists,
+mountAlbum(app, { connected: () => connection.connected(), parseFilter, openAlbum, withSource, splitCredit: splitCreditIntoArtists,
   onListenLater: (title, subtitle) => listenLater.has(title, subtitle) });
 
 // Library stats and the music mount (lib/routes/library-stats.js; moved out unchanged in v1.9.67-t6).
-mountLibraryStats(app, { paired: () => !!core, index: () => albumIndex, mounted: musicDirMounted, musicDir: MUSIC_DIR });
+mountLibraryStats(app, { paired: () => connection.connected(), index: () => albumIndex, mounted: musicDirMounted, musicDir: MUSIC_DIR });
 
 // Discogs personal access token — get status (masked) or save.
 // ---------------------------------------------------------------------------
@@ -9402,7 +9355,7 @@ const smartTunes = createTunes({ settings: loadPersistedSettings, save: savePers
 function smartTune(profile) { return smartTunes.get(profile); }
 function smartTuneMoved(from, to) { smartTunes.move(from, to); }   // a profile removed: its Tune with its listening
 // Rebuild, "Not for me" and Tune: lib/routes/smart-picks-actions.js (the first two moved out of here in 2.0.7-t1).
-mountSmartPicksActions(app, { paired: () => !!core, today: () => smartDayKey(), dest: () => smartPicksDest, db: () => labelsDb,
+mountSmartPicksActions(app, { paired: () => connection.connected(), today: () => smartDayKey(), dest: () => smartPicksDest, db: () => labelsDb,
   attemptKey: (day, p) => smartAttemptKey(day, p), forgetLaterDay: (day, p) => listenLaterForgetPicksOfDay(day, p),
   forgetPickArtist: (canon, p) => listenLaterForgetPickArtist(canon, p), bump: () => { picksVersion++; },
   kick: (o) => kickSmartPicks(o && o.tuned ? "tuned" : "manual", true, o), running: () => smartPicksBuilding(), log: (l) => console.error(l), canonArtist, blockStmt: () => stmtInsertSmartBlock,
@@ -9871,7 +9824,7 @@ function startSmartPicksMaintenance() {
   // the timer itself being the expensive thing — the work behind it is gated on
   // "today has no picks", which is a single indexed read.
   smartPicksTimer = setInterval(() => {
-    if (!core || !albumIndex.count) return;
+    if (!connection.connected() || !albumIndex.count) return;
     if (!smartPicksDue()) return;
     kickSmartPicks("scheduled " + smartPicksHour + ":00");
   }, 10 * 60 * 1000);
@@ -9912,7 +9865,7 @@ function smartPickFavourites() { return pickJson.favourites(); }
 // and, if today has not been built yet, kicks the build and returns what it has
 // (nothing, first time). It never waits — see kickSmartPicks.
 app.get("/api/smart-picks", async (req, res) => {
-  if (!core) return res.status(503).json({ error: "Not paired with Roon Core yet" });
+  if (!connection.connected()) return res.status(503).json({ error: "Not paired with Roon Core yet" });
   // Off means nothing is served, not just that nothing new is generated. The
   // build already stopped when the switch was flipped, but the last day's rows
   // stayed on disk and this route kept handing them out — so the Home carousel
@@ -10621,7 +10574,7 @@ function kickDiscover(why, force) {
    * overrides is "already built today" and "not yet the hour"; it cannot
    * override "there is nothing to build against".
    */
-  if (!core || !albumIndex.count) return false;
+  if (!connection.connected() || !albumIndex.count) return false;
   const day = smartDayKey();
   if (_discoverBuilding) return true;
   if (!force) {
@@ -10671,7 +10624,7 @@ function startDiscoverMaintenance() {
  * with the library and the build is a day old.
  */
 app.get("/api/discover", async (req, res) => {
-  if (!core) return res.status(503).json({ error: "Not paired with Roon Core yet" });
+  if (!connection.connected()) return res.status(503).json({ error: "Not paired with Roon Core yet" });
   try {
     await ensureAlbumIndex();
     const today = smartDayKey();
@@ -10740,7 +10693,7 @@ app.post("/api/discover/rebuild", (req, res) => {
   // that never started is the worst of both answers.
   if (!kickDiscover("manual rebuild", true)) {
     return res.status(503).json({
-      error: core ? "Still reading your library — try again in a minute"
+      error: connection.connected() ? "Still reading your library — try again in a minute"
                   : "Not paired with Roon Core yet" });
   }
   res.json({ ok: true, building: true });
@@ -11033,7 +10986,7 @@ waveforms.mountRoutes(app);
  */
 
 // /api/debug/zone-dump (v1.8.1): lib/routes/zone-dump.js since v1.9.72-t1.
-mountZoneDump(app, { core: () => core, zones: () => zones, peekQueueRaw, identityReport, samples: () => npSamples,
+mountZoneDump(app, { connected: () => connection.connected(), zones: () => zones, peekQueueRaw, identityReport, samples: () => npSamples,
   qobuz: () => ({ album_keys: qobuzAlbumKeys.size, album_ids: qobuzAlbumIds.size, secret_set: !!String(qobuzAppSecret || "").trim(),
     sign_app_id: qobuzSignAppId || "(module default)", sign_token_set: !!qobuzSignToken, connected: qobuzReady() }) });
 // The Squeezebox probe (dev/design/android-app.md §6, v1.9.72-t1): Rouen as one test player of Roon's, by hand.
@@ -11045,7 +10998,7 @@ waveforms.mountSettings(app);
 // Labels on/off, and the label-folder depth: lib/routes/labels-settings.js (moved out in v1.9.67, unchanged).
 mountLabelsSettings(app, {
   enabled: () => labelsEnabled, setEnabled: (on) => { labelsEnabled = on; }, index: () => labelsIndex,
-  save: savePersistedSettings, rescan: runLabelsIndexScan, bgRun, paired: () => !!core, log: appendLabelsLog, debug: DEBUG,
+  save: savePersistedSettings, rescan: runLabelsIndexScan, bgRun, paired: () => connection.connected(), log: appendLabelsLog, debug: DEBUG,
   depth: () => labelFolderDepth, setDepth: (n) => { labelFolderDepth = n; },
   readLog: () => fs.readFileSync(LABELS_LOG_FILE, "utf8"),   // the scan log's download (moved out in v1.9.67-t8)
 });
@@ -11072,14 +11025,14 @@ mountArtists(app, { ready: isIndexBuilt, stamp: () => liveRevisions().library, a
 // GET /api/search-status ("Building search index… NN%"): lib/routes/index-status.js, mounted with the label scan's.
 
 // GET /api/search?q=...&limit=60: lib/routes/search-library.js (moved out in 2.0.9).
-mountSearchLibrary(app, { paired: () => !!core, index: () => albumIndex, ensure: ensureAlbumIndex, normalize, albums: searchAlbums,
+mountSearchLibrary(app, { paired: () => connection.connected(), index: () => albumIndex, ensure: ensureAlbumIndex, normalize, albums: searchAlbums,
   labels: searchLabels, labelsOn: () => labelsEnabled, artists: searchArtists });
 
 // Global search's sources beyond the library: Pitchfork's review lists, and your streaming services' albums found through
 // Roon (lib/search-streaming.js, native-remote.md §16.9): lib/routes/search-external.js.
 const streamingSearch = createStreamingSearch({ native: () => (roonDirect.active() ? roonDirect.finder : null), browse, load,
   zones: () => zones, inLibrary: libraryRecordOf, normalize, creditHasArtist, log: (line) => console.log(line) });
-mountSearchExternal(app, { pitchfork: () => pitchforkListing, streaming: (q) => (core ? streamingSearch.search(q) : Promise.resolve([])) });
+mountSearchExternal(app, { pitchfork: () => pitchforkListing, streaming: (q) => (connection.connected() ? streamingSearch.search(q) : Promise.resolve([])) });
 
 // Force a rebuild (e.g. after importing music). Returns when done.
 app.post("/api/reindex", async (req, res) => {
@@ -11377,10 +11330,10 @@ const roonStandDownPending = new Set();
 // state rather than a hoped-for one.
 function standDownRoonRadio(zoneId, cb) {
   const zone = zoneId && zones[zoneId];
-  if (!core || !zone) return cb(false);
+  if (!connection.connected() || !zone) return cb(false);
   if (radioToTurnOff("own", zoneSettings(zone).auto_radio, true) !== "roon") return cb(false);
   roonStandDownPending.add(zoneId);
-  core.services.RoonApiTransport.change_settings(zoneId, { auto_radio: false }, (err) => {
+  transportFirst().change_settings(zoneId, { auto_radio: false }, (err) => {   // native first (§19.24)
     roonStandDownPending.delete(zoneId);
     if (err) {
       console.warn("[radio] could not turn Roon Radio off for " + zoneId + ": " +
@@ -11573,7 +11526,7 @@ function handleRadioZone(z, isInitial, allowPlay) {
       scheduleRadioRecheck(zid);
     };
     try {
-      core.services.RoonApiTransport.control(zid, "play", (err) => {
+      transportFirst().control(zid, "play", (err) => {   // native first (§19.24)
         if (err) failed(typeof err === "string" ? err : JSON.stringify(err));
       });
     } catch (e) {
@@ -11662,7 +11615,7 @@ app.post("/api/radio", (req, res) => {
     // AFTER the stand-down, never before: radioDecision() returns null while
     // auto_radio is set, so kicking off first asks for a decision against the
     // very state we are in the middle of changing — and gets "do nothing".
-    if (enabled && core && zones[zoneId]) {
+    if (enabled && connection.connected() && zones[zoneId]) {
       try { handleRadioZone(zones[zoneId], false, true); } catch (e) {} // best-effort kickstart — radio will retry on next zone-state event
     }
   };
@@ -11882,7 +11835,7 @@ mountDisplayPhoto(app, { enabled: () => displayEnabled, artistPhotoCache, userAg
 
 app.get("/api/display/content", async (req, res) => {
   if (!displayEnabled) return res.status(403).json({ error: "Wall display is turned off in Settings" });
-  if (!core) return res.status(503).json({ error: "Not paired with Roon Core yet" });
+  if (!connection.connected()) return res.status(503).json({ error: "Not paired with Roon Core yet" });
   const zone = zones[String(req.query.zone || "")];
   const np = zone && zone.now_playing;
   if (!np) return res.json({ artistPhotos: [], review: null, video: null });
@@ -12045,7 +11998,7 @@ app.get("/api/debug/label-scan", async (req, res) => {
 });
 
 // Playing library albums: /api/play, /api/play-track, /api/play-multi (lib/routes/play.js, moved out in 2.0.10-t4).
-mountPlay(app, { core: () => core, parseFilter, playAlbumByOffset, invokeTrackAction, sendOrderFor, oneByOne });
+mountPlay(app, { connected: () => connection.connected(), parseFilter, playAlbumByOffset, invokeTrackAction, sendOrderFor, oneByOne });
 
 // ---------------------------------------------------------------------------
 // Mini-transport: live now-playing for a zone + playback / volume control
@@ -12063,7 +12016,9 @@ mountQueue(app, { core: () => core, native: () => roonDirect.queueRead, history:
 // Playing, seeking and volume (lib/routes/transport.js, moved out in v1.9.65): through your server itself with native
 // mode on, the official API otherwise and as the fallback (native-remote.md §14.3); /api/zone-settings below too.
 const nativeFirst = createNativeFirst({ official: () => (core ? core.services.RoonApiTransport : null), native: () => roonDirect.transport });
-mountTransport(app, { core: () => core, zones: () => zones, outputs: () => outputs, transport: nativeFirst });
+// Random Album Radio's own sends, written above it: native first as every transport control is (§19.24).
+function transportFirst() { return nativeFirst; }
+mountTransport(app, { connected: () => connection.connected(), zones: () => zones, outputs: () => outputs, transport: nativeFirst });
 // Grouping, transfer, pause and mute all, standby and the convenience switch (lib/routes/devices-first.js, 2.0.10-t9):
 // through your server itself, the official API otherwise and as the fallback (native-remote.md §19.8).
 const devicesFirst = createDevicesFirst({ official: () => (core ? core.services.RoonApiTransport : null), native: () => roonDirect.devices });
@@ -12076,12 +12031,12 @@ const away = mountAway(app, { root: __dirname, port: PORT, version: pkg.version,
   downloads: { dirOf: albumDirOf, readdir: filesIn, parseFile: wfParseFile, size: (f) => fs.statSync(f).size } });
 phoneFormats.of = away.devices.formatFor;
 // Shuffle / repeat / Roon Radio for a zone: lib/routes/zone-settings.js (moved out in v1.9.72-t27, unchanged).
-mountZoneSettings(app, { core: () => core, zones: () => zones, outputs: () => outputs, transport: nativeFirst, applyAccepted: applyAcceptedZoneSettings,
+mountZoneSettings(app, { connected: () => connection.connected(), zones: () => zones, outputs: () => outputs, transport: nativeFirst, applyAccepted: applyAcceptedZoneSettings,
   radio: { toTurnOff: radioToTurnOff, isOn: (id) => radioZones.has(id), report: radioReport,
     stop: (id) => { radioZones.delete(id); forgetRadioZone(id); persistRadio(); } } });
 
 // Group outputs into one synchronised zone: lib/routes/group-outputs.js (moved out in 2.0.9-t12, unchanged).
-mountGroupOutputs(app, { core: () => core, outputs: () => outputs, transport: devicesFirst });
+mountGroupOutputs(app, { connected: () => connection.connected(), outputs: () => outputs, transport: devicesFirst });
 
 // Roon's transport errors arrive as bare names ("SourceControlNotFound"). Those
 // are useful in a log and useless in a toast, so the ones a user can actually
@@ -12152,17 +12107,17 @@ function roonErrorPayload(err) {
 //                    with control_key omitted, and is how "all off" works.
 const STANDBY_MODES = ["toggle", "standby"];
 // POST /api/output/standby (lib/routes/output-standby.js, moved out in Rouen Lite's L1): a device's standby.
-mountOutputStandby(app, { core: () => core, outputs: () => outputs, transport: devicesFirst, modes: STANDBY_MODES, roonErrorPayload, shouldRetryKeyless,
+mountOutputStandby(app, { connected: () => connection.connected(), outputs: () => outputs, transport: devicesFirst, modes: STANDBY_MODES, roonErrorPayload, shouldRetryKeyless,
   controlStatusOf, keylessStandbyFallback });
 
 // The convenience switch moved into lib/routes/output-standby.js beside standby (2.0.10-t9).
 
 // Pause all, mute all and ungroup (lib/routes/all-zones.js, moved out in v1.9.53).
-mountAllZones(app, { core: () => core, outputs: () => outputs, transport: devicesFirst });
+mountAllZones(app, { connected: () => connection.connected(), outputs: () => outputs, transport: devicesFirst });
 
 
 // Transfer zone (lib/routes/transfer-zone.js, moved out in v1.9.72-t71, unchanged).
-mountTransferZone(app, { core: () => core, zones: () => zones, transport: devicesFirst });
+mountTransferZone(app, { connected: () => connection.connected(), zones: () => zones, transport: devicesFirst });
 
 // Play a track from the zone's played-earlier list, NEXT.
 // body: { zone_or_output_id, track, artist, album }
@@ -12187,7 +12142,7 @@ mountTransferZone(app, { core: () => core, zones: () => zones, transport: device
 // two albums hold the same title, so an ambiguous track reports that rather
 // than playing a coin flip.
 app.post("/api/queue/play-history-next", async (req, res) => {
-  if (!core) return res.status(503).json({ error: "Not paired with Roon Core" });
+  if (!connection.connected()) return res.status(503).json({ error: "Not paired with Roon Core" });
   const { zone_or_output_id, track, artist, album } = req.body || {};
   if (!zone_or_output_id) return res.status(400).json({ error: "zone_or_output_id required" });
   const title = String(track || "").trim();
@@ -12214,7 +12169,7 @@ app.post("/api/queue/play-history-next", async (req, res) => {
 });
 
 // Several played tracks at once (lib/routes/queue-history-multi.js, moved out unchanged in 2.0.9-t1).
-mountHistoryMulti(app, { core: () => core, resolvePlayedTrack, invokeTrackAction });
+mountHistoryMulti(app, { connected: () => connection.connected(), resolvePlayedTrack, invokeTrackAction });
 
 // Play from a queue item onwards (lib/routes/play-from-here.js, moved out in 2.0.9-t2): through your server first (§19.7).
 mountPlayFromHere(app, { core: () => core, native: () => roonDirect.queueRead });
@@ -12252,7 +12207,7 @@ async function pickUnheardAlbum() {
 // Body: { zone: "<zone_id or display_name>" }
 // ---------------------------------------------------------------------------
 app.post("/api/play-unheard", async (req, res) => {
-  if (!core) return res.status(503).json({ error: "Roon not connected" });
+  if (!connection.connected()) return res.status(503).json({ error: "Roon not connected" });
   const zoneId = (req.body && req.body.zone) || null;
   if (!zoneId) return res.status(400).json({ error: "zone required" });
   try {
@@ -12267,9 +12222,9 @@ app.post("/api/play-unheard", async (req, res) => {
 });
 
 // Apple Shortcuts (lib/routes/shortcuts.js, moved out in v1.9.72-t67, unchanged).
-mountShortcuts(app, { core: () => core, zones: () => zones, pickRandomAlbums, pickUnheardAlbum, openAlbumByOffset: playAlbumByOffset });
+mountShortcuts(app, { connected: () => connection.connected(), zones: () => zones, pickRandomAlbums, pickUnheardAlbum, openAlbumByOffset: playAlbumByOffset });
 // Audio Time Machine (dev/design/time-machine.md): its tiles' picks from the albums' stored release dates and the plays.
-mountTimeMachine(app, { core: () => core, albums: () => albumIndex.albums, dateOf: (al) => storedReleaseDate(albumYearKey(al)),
+mountTimeMachine(app, { connected: () => connection.connected(), albums: () => albumIndex.albums, dateOf: (al) => storedReleaseDate(albumYearKey(al)),
   genresOf: albumGenresBest, listenKey, today: () => aotd.dayKey(),
   settings: loadPersistedSettings, save: savePersistedSettings, playsAround: (w, who) => listening.playsAround(w, who),
   firstPlay: (who) => listening.firstPlay(who), who: () => profiles.viewer() });

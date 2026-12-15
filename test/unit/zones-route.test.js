@@ -13,7 +13,7 @@ function rig(state, more = {}) {
   const routes = {};
   const app = { get: (p, h) => { routes[p] = h; } };
   let noted = 0;
-  mountZoneReads(app, { core: () => state.core, zones: () => state.zones, outputs: () => state.outputs,
+  mountZoneReads(app, { connected: () => state.core, zones: () => state.zones, outputs: () => state.outputs,
     zoneSettings: (z) => ({ shuffle: !!(z && z.settings && z.settings.shuffle), loop: "disabled", auto_radio: false }),
     noteLibraryClient: () => { noted++; }, creditLinks: (c) => (c ? [{ name: c, linkable: false }] : []), ...more });
   const call = (p, query = {}) => {

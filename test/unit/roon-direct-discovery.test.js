@@ -79,7 +79,7 @@ test("2.0.10-t22: a Core's answer is the server found, its unique_id the core_id
   s.emit("message", Buffer.from("junk"), { address: "192.168.1.5", port: 9003 });
   assert.equal(d.core(), null, "another service, no id, a query, junk: none");
   s.emit("message", answer({ ...CORE, _replyaddr: "10.9.9.9" }), { address: "192.168.1.5", port: 9003 });
-  assert.deepEqual(d.core(), { host: "192.168.1.5", coreId: CORE.unique_id, coreVersion: null }, "the address it came from, never one it names; never SOOD's version");
+  assert.deepEqual(d.core(), { host: "192.168.1.5", coreId: CORE.unique_id, coreVersion: null, name: "Music Server" }, "the address it came from, never one it names; never SOOD's version");
   assert.deepEqual(found, [{ host: "192.168.1.5", coreId: CORE.unique_id }]);
   assert.equal(lines.at(-1), `found Roon server "Music Server" at 192.168.1.5 (2.0 (build 1500)); its id is the pairing's`);
   s.emit("message", answer(CORE), { address: "192.168.1.5", port: 9003 });
@@ -134,7 +134,7 @@ test("2.0.10-t22: the server Rouen is tied to when there is one, else the first 
   fresh.d.start();
   fresh.sockets[0].emit("message", answer(CORE), { address: "192.168.1.5", port: 9003 });
   fresh.sockets[0].emit("message", answer(two), { address: "192.168.1.9", port: 9003 });
-  assert.deepEqual([fresh.d.core(), fresh.found.length], [{ host: "192.168.1.5", coreId: CORE.unique_id, coreVersion: null }, 1], "never tied: the first found, as Roon's own apps");
+  assert.deepEqual([fresh.d.core(), fresh.found.length], [{ host: "192.168.1.5", coreId: CORE.unique_id, coreVersion: null, name: "Music Server" }, 1], "never tied: the first found, as Roon's own apps");
   assert.match(fresh.lines[1], /"Other" .*; not used/);
   fresh.at(200000);   // the first silent over two rounds; the other still answering
   fresh.sockets[0].emit("message", answer(two), { address: "192.168.1.9", port: 9003 });

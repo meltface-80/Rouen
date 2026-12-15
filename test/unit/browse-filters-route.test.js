@@ -13,7 +13,7 @@ function rig(o = {}) {
   const store = new Map();
   const cache = { get: async (k, fn) => { if (!store.has(k)) store.set(k, await fn()); return store.get(k); } };
   mountBrowseFilters({ get: (p, h) => { routes[p] = h; } }, {
-    core: () => (o.unpaired ? null : {}),
+    connected: () => (o.unpaired ? null : {}),
     cache, groupsCache: cache, native: () => o.native || null,
     withBrowseSession: async (fn) => fn("s1"),
     browse: async (b) => { calls.push(b.item_key || b.hierarchy); },

@@ -10,7 +10,7 @@ function world({ core = true, fail = null } = {}) {
   const routes = {}, asked = [];
   const fakeCore = { services: { RoonApiTransport: { group_outputs: (ids, cb) => { asked.push(ids); cb(fail); } } } };
   mountGroupOutputs({ post: (p, h) => { routes[p] = h; } }, {
-    core: () => (core ? fakeCore : null),
+    connected: () => !!core,
     outputs: () => ({ o1: { display_name: "Lounge" }, o2: { display_name: "Kitchen" } }),
     // Native mode off: the official API's (devices-first.js, native-remote.md §19.8).
     transport: createDevicesFirst({ official: () => (core ? fakeCore.services.RoonApiTransport : null), native: () => null, log: () => {} }),

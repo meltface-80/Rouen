@@ -644,7 +644,7 @@ function startHarness(built) {
   const F = loadIndexFunctions(["startIndexMaintenance"], {
     stopIndexMaintenance: () => {},
     _statusSync: "",
-    isIndexBuilt: () => built,
+    publicIndex: { count: built ? 8002 : 0 },   // the official list (2.0.10-t25: alone's list is none, §19.24)
     buildAlbumIndex: async () => { seen.builds++; },
     runFileMetadataScan: async () => {},
     seedLabelsFromCache: () => {},

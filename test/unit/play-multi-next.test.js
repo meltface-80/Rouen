@@ -23,7 +23,7 @@ function loadHandler() {
   return (core, parseFilter, playAlbumByOffset, sendOrderForFn) => {
     let handler = null;
     mountPlay({ post: (p, h) => { if (p === "/api/play-multi") handler = h; } },
-      { core: () => core, parseFilter, playAlbumByOffset, invokeTrackAction: async () => ({}), sendOrderFor: sendOrderForFn });
+      { connected: () => core, parseFilter, playAlbumByOffset, invokeTrackAction: async () => ({}), sendOrderFor: sendOrderForFn });
     assert.ok(handler, "the play-multi route moved");
     return handler;
   };
@@ -126,7 +126,7 @@ test("2.0.10-t4: while the server's own play is in force, Queue sends one album 
     landed.length = 0; most = 0;
     let handler = null;
     mountPlay({ post: (p, h) => { if (p === "/api/play-multi") handler = h; } },
-      { core: () => ({}), parseFilter: () => null, playAlbumByOffset: open, invokeTrackAction: async () => ({}), sendOrderFor, oneByOne: () => oneByOne });
+      { connected: () => ({}), parseFilter: () => null, playAlbumByOffset: open, invokeTrackAction: async () => ({}), sendOrderFor, oneByOne: () => oneByOne });
     let body = null;
     await handler({ body: { items: [A, B, C, { offset: 40, title: "D" }], zone_or_output_id: "z1", kind: "queue" } },
                   { status() { return this; }, json(b) { body = b; return this; } });

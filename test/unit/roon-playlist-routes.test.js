@@ -15,7 +15,7 @@ function mount(over) {
   const app = { get: (p, fn) => { routes["GET " + p] = fn; }, post: (p, fn) => { routes["POST " + p] = fn; } };
   const calls = [];
   mountRoonPlaylist(app, Object.assign({
-    core: () => ({}),
+    core: () => ({}), connected: () => true,
     withBrowseSession: (fn) => fn("sk"),
     loadPlaylistSession: async (sk, offset, title, zone) => {
       calls.push({ offset, title, zone });
@@ -97,7 +97,7 @@ test("POST /api/playlist/play-ordered: each field checked, and nothing sent for 
   const sent = [];
   const { call } = mount({ invokePlaylistTrackAction: async (...a) => { sent.push(a); } });
   const bad = async (over) => (await call("POST /api/playlist/play-ordered", { body: Object.assign({}, ORDERED, over) })).status;
-  assert.equal((await mount({ core: () => null }).call("POST /api/playlist/play-ordered", { body: ORDERED })).status, 503);
+  assert.equal((await mount({ connected: () => false }).call("POST /api/playlist/play-ordered", { body: ORDERED })).status, 503);
   assert.equal(await bad({ offset: "x" }), 400);
   assert.equal(await bad({ title: "" }), 400, "the name is what says the offset still points at this playlist");
   assert.equal(await bad({ zone_or_output_id: "" }), 400);

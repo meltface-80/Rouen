@@ -65,7 +65,7 @@ function mount(pages, over = {}) {
   const routes = {}, official = [];
   const app = { get: (p, fn) => { routes["GET " + p] = fn; }, post: (p, fn) => { routes["POST " + p] = fn; } };
   mountRoonPlaylist(app, Object.assign({
-    core: () => ({}), withBrowseSession: (fn) => fn("sk"),
+    core: () => ({}), connected: () => true, withBrowseSession: (fn) => fn("sk"),
     listPlaylists: async () => (official.push("list"), { playlists: [{ offset: 0, title: "Official", subtitle: "", image_key: "o" }], total: 1 }),
     artCache: () => ({ "key:animals": ["a", "b"] }), keyOf: (t) => "key:" + t.toLowerCase(),
     loadPlaylistSession: async () => (official.push("page"), { item: { title: "Official" }, playMenu: {}, total: 1, items: [] }),

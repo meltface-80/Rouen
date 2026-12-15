@@ -28,7 +28,7 @@ function loadHandler() {
   return (core, parseFilter, playAlbumByOffset, sendOrderForFn) => {
     let handler = null;
     mountPlay({ post: (p, h) => { if (p === "/api/play-multi") handler = h; } },
-      { core: () => core, parseFilter, playAlbumByOffset, invokeTrackAction: async () => ({}), sendOrderFor: sendOrderForFn });
+      { connected: () => core, parseFilter, playAlbumByOffset, invokeTrackAction: async () => ({}), sendOrderFor: sendOrderForFn });
     assert.ok(handler, "the play-multi route moved");
     return handler;
   };

@@ -6,6 +6,20 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.0.10-t25] — 2026-12-14
+
+### Changed
+
+- **Rouen works without being enabled in Roon's Extensions** (native mode, `dev/design/native-remote.md` §19.24): once
+  it has found your server and read its album list, it counts as connected. The app's start and `/api/status` say so
+  (`via: "server"`), the Library, Home's rows, Shelf, search, play, transport, grouping, transfer, Radio, zones and
+  settings all answer from your server, and the first read starts what the first official build used to (the `/music` scan, labels, Smart Picks and
+  Discover). The log says `[roon-direct] alone: the server's own list, N albums`. When the extension is unpaired, the
+  zones are read again from your server at once; enabling it later walks its list at once. Smart Playlists, add albums, shared-link import, rescan/reindex and
+  the streaming services list still need the extension (next build).
+- **Class of error fixed:** every gate asked "is the extension paired?" when it meant "can Rouen reach your server?".
+  The gates now ask the latter (`lib/roon-direct/unpaired.js`), and a test pins which routes still need the pairing.
+
 ## [2.0.10-t24] — 2026-12-14
 
 ### Changed

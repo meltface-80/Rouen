@@ -44,7 +44,7 @@ function server(albums, over) {
   const store = new Map();
   const state = { albums, builtAt: 1, on: true, played: false, asked: [] };
   const deps = Object.assign({
-    on: () => state.on, core: () => ({}), albums: () => state.albums, builtAt: () => state.builtAt,
+    on: () => state.on, connected: () => ({}), albums: () => state.albums, builtAt: () => state.builtAt,
     ensureIndex: async () => { state.asked.push("index"); },
     dayOf: smartDayKey, albumKey, hash: fnv1aHash,
     cacheGet: (k) => { state.asked.push("cache"); return store.has(k) ? JSON.parse(store.get(k)) : null; },
@@ -138,7 +138,7 @@ test("THE one: switched off, the route answers off before building, choosing, wr
 });
 
 test("switched off, it answers even with no Core; on, no Core is a 503", async () => {
-  const s = server(albumsOf(3), { core: () => null });
+  const s = server(albumsOf(3), { connected: () => null });
   s.state.on = false;
   assert.equal((await ask(s)).status, 200);
   s.state.on = true;
