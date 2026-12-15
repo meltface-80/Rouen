@@ -94,8 +94,9 @@ module.exports = [
   },
   {
     // sharecard.js declares ShareCard, share-card-make.js (v2.0.3-t5) RouenShareMake, and format.js (v1.9.70-t1) its five
-    // helpers; index.html loads them before app.js, and before share-overlay.js (moved out of app.js in 2.0.9-t7).
-    files: ["public/app.js", "public/share-overlay.js"],
+    // helpers; index.html loads them before app.js, and before share-overlay.js (moved out of app.js in 2.0.9-t7) and
+    // backup-page.js (moved out in 2.0.10-t31).
+    files: ["public/app.js", "public/share-overlay.js", "public/backup-page.js"],
     languageOptions: { globals: { ShareCard: "readonly", RouenShareMake: "readonly", fmtDuration: "readonly", escapeHtml: "readonly", fmtTime: "readonly", fmtDate: "readonly", fmtSize: "readonly" } },
   },
   {

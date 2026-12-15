@@ -58,9 +58,12 @@ test("a Rescan re-reads Roon's services", () => {
 });
 
 test("a Release date view starts the MusicBrainz day lookups", () => {
-  const route = bodyOf(/^app\.get\("\/api\/library\/albums"/);
-  assert.match(route, /req\.query\.sort === "year"\) kickReleaseDayFill\(/,
+  // The route moved to lib/routes/library-albums.js in 2.0.10-t31 (dev/quality.md's move-out exception): it asks
+  // kickYearFill, and index.js wires that to kickReleaseDayFill.
+  const route = require("node:fs").readFileSync(require("node:path").join(REPO_ROOT, "lib/routes/library-albums.js"), "utf8");
+  assert.match(route, /req\.query\.sort === "year"\) d\.kickYearFill\(/,
     "nothing starts the day lookups — year-only albums stay below every dated album");
+  assert.match(CODE, /\nmountLibraryAlbums\(app, \{[^}]*\bkickYearFill: kickReleaseDayFill\b/, "index.js wires them to the day lookups");
 });
 
 test("the day lookups are remembered across restarts", () => {
