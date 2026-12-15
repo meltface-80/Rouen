@@ -201,64 +201,13 @@ const PORT       = parseInt(process.env.PORT || "3399", 10);
 const DEBUG      = process.env.RRA_DEBUG === "1" ||
                    (process.env.DOCKER === "1" && process.env.RRA_DEBUG !== "0");
 
-// ---------------------------------------------------------------------------
-// Timestamped logs + Roon-style log files. Every line gets an ISO-8601 UTC
-// prefix (correlates with Roon Server's own logs) and is ALSO appended to
-// data/logs/MusicD-Remote_log.txt on the data volume — so logs survive
-// container rebuilds and can be zipped up for a bug report, exactly like
-// Roon's own RoonServer_log.txt. At ~8 MB the current file rotates to
-// MusicD-Remote_log.01.txt (newest) … up to .10.txt (oldest, then dropped):
-// Roon's scheme, capped at 10 files (~88 MB worst case) instead of Roon's 20.
-// stdout is untouched — docker logs shows the same lines. If the data volume
-// is unavailable the file side disables itself; stdout always works.
-// Patched once, before anything logs — the launcher runs index.js with
-// inherited stdio (it stamps its own few lines but doesn't write the file:
-// two writers on one file would interleave).
-// ---------------------------------------------------------------------------
-const util = require("util");
-const LOG_DIR       = path.join(__dirname, "data", "logs");
-const LOG_FILE      = path.join(LOG_DIR, "MusicD-Remote_log.txt");
-const LOG_MAX_BYTES = 8 * 1024 * 1024;
-const LOG_MAX_FILES = 10;
-let _logStream = null;
-let _logBytes  = 0;
-let _logDead   = false;   // volume unavailable — stdout-only from then on
-function _numberedLog(i) {
-  return path.join(LOG_DIR, "MusicD-Remote_log." + String(i).padStart(2, "0") + ".txt");
-}
-function _openLogStream() {
-  fs.mkdirSync(LOG_DIR, { recursive: true });
-  _logBytes  = fs.existsSync(LOG_FILE) ? fs.statSync(LOG_FILE).size : 0;
-  _logStream = fs.createWriteStream(LOG_FILE, { flags: "a" });
-  _logStream.on("error", () => { _logDead = true; _logStream = null; });
-}
-function _rotateLogs() {
-  if (_logStream) { _logStream.end(); _logStream = null; }
-  if (fs.existsSync(_numberedLog(LOG_MAX_FILES))) fs.unlinkSync(_numberedLog(LOG_MAX_FILES));
-  for (let i = LOG_MAX_FILES - 1; i >= 1; i--) {
-    if (fs.existsSync(_numberedLog(i))) fs.renameSync(_numberedLog(i), _numberedLog(i + 1));
-  }
-  if (fs.existsSync(LOG_FILE)) fs.renameSync(LOG_FILE, _numberedLog(1));
-  _openLogStream();
-}
-function _logToFile(line) {
-  if (_logDead) return;
-  try {
-    if (!_logStream) _openLogStream();
-    if (_logBytes >= LOG_MAX_BYTES) _rotateLogs();
-    if (!_logStream) return;
-    _logBytes += Buffer.byteLength(line);
-    _logStream.write(line);
-  } catch (e) { _logDead = true; _logStream = null; }   // volume gone — stdout keeps working
-}
-for (const _level of ["log", "warn", "error"]) {
-  const _orig = console[_level].bind(console);
-  console[_level] = (...args) => {
-    const ts = new Date().toISOString();
-    _orig(ts, ...args);
-    _logToFile(ts + " " + util.format(...args) + "\n");
-  };
-}
+// Timestamped logs and Roon-style log files on the data volume, written and read back: lib/server-log.js (moved out
+// in 2.1.1-t10). Patched once, before anything logs; a crash's trace goes into the files too, as it does onto stderr.
+const LOG_DIR  = path.join(__dirname, "data", "logs");
+const serverLog = require("./lib/server-log");
+const logFiles = serverLog.createServerLog({ dir: LOG_DIR });
+serverLog.stampConsole(console, logFiles.write);
+serverLog.keepCrashes(process, LOG_DIR, { dead: logFiles.dead });
 // Where the server is named by hand (ROON_CORE_IP / ROON_CORE_PORT, lib/core-address.js).
 const { host: ROON_CORE_IP, port: ROON_CORE_PORT } = coreAddress(process.env, (line) => { console.warn(line); });
 
@@ -4849,7 +4798,7 @@ async function lookUpAlbumDay(key, title, artist) {
     } catch (e) {
       // Not recorded, exactly as in the background pass: a failed request says
       // nothing about the album. The page shows the year.
-      if (DEBUG) console.error("[years] album-page day lookup failed for " + title + ": " + e.message);
+      if (DEBUG) console.error("[years] album-page day lookup failed for " + JSON.stringify(title) + ": " + e.message);
       return false;
     }
     recordDateFill(key, day, Date.now(), year);
@@ -4861,7 +4810,7 @@ async function lookUpAlbumDay(key, title, artist) {
   } catch (e) {
     // A write that threw (a full disk, a locked database). The day is lost for
     // this open and asked for on the next; the page itself is unaffected.
-    console.error("[years] album-page day lookup could not be stored for " + title + ": " + e.message);
+    console.error("[years] album-page day lookup could not be stored for " + JSON.stringify(title) + ": " + e.message);
     return false;
   }
 }
@@ -9795,7 +9744,7 @@ async function relatedPool(name, kind) {
       if (pool.length) break;
     }
   } catch (e) {
-    if (DEBUG) console.error("[similar] related for " + name + ": " + e.message);
+    if (DEBUG) console.error("[similar] related for " + JSON.stringify(name) + ": " + e.message);
     answered = false;
     pool = [];
   }
@@ -9812,9 +9761,9 @@ async function actRecords(act) {
   // Either half failing leaves the other, and an act with neither is still
   // shown by name: a suggestion without a record beats no suggestion.
   try { top = similar.readDeezerTop(await deezerJson("artist/" + encodeURIComponent(act.id) + "/top?limit=10")); }
-  catch (e) { if (DEBUG) console.error("[similar] top for " + act.name + ": " + e.message); }
+  catch (e) { if (DEBUG) console.error("[similar] top for " + JSON.stringify(act.name) + ": " + e.message); }
   try { albums = similar.readDeezerAlbumList(await deezerJson("artist/" + encodeURIComponent(act.id) + "/albums?limit=50")); }
-  catch (e) { if (DEBUG) console.error("[similar] albums for " + act.name + ": " + e.message); }
+  catch (e) { if (DEBUG) console.error("[similar] albums for " + JSON.stringify(act.name) + ": " + e.message); }
   const v = { top, albums };
   if (top || albums.length) smartCacheSet(key, v);
   return v;
@@ -10270,7 +10219,7 @@ async function buildNewReleases(day) {
       // One act's failure is one act's worth of rows, not the build. A run of
       // them is worth saying out loud, which the count below does.
       failed++;
-      if (DEBUG) console.error("[discover] " + seed.name + ": " + e.message);
+      if (DEBUG) console.error("[discover] " + JSON.stringify(seed.name) + ": " + e.message);
       continue;
     }
     for (const r of rows) {
@@ -11658,6 +11607,8 @@ mountNowPlayingAlbum(app, { core: () => core, connected: () => connection.connec
 // GET /api/queue (lib/routes/queue.js, moved out in 2.0.6-t2): a zone's queue, through your server first (§19.7), and
 // what it already played (capped at 50: lib/queue-history.js).
 mountQueue(app, { core: () => core, native: () => roonDirect.queueRead, history: (zoneId) => recentHistory(zoneHistory.get(zoneId), 50) });
+// Rouen's own log, its last hours, for the app's Save log (2.1.1-t10, dev/design/android-app.md §4.13).
+serverLog.mountServerLog(app, { read: (hours) => serverLog.readRecent({ dir: LOG_DIR, hours }) });
 
 
 // Playing, seeking and volume (lib/routes/transport.js, moved out in v1.9.65): through your server itself with native
@@ -11880,6 +11831,6 @@ app.listen(PORT, () => {
   console.log("Rouen UI listening on http://0.0.0.0:" + PORT);
   away.tailscale.start().catch((e) => console.log("[tailscale] couldn't start: " + e.message));
   // The rest of the banner: lib/startup-lines.js (2.1.1-t1), the extension asked for only while native mode is off.
-  for (const line of startupLines({ version: pkg.version, debug: DEBUG, docker: process.env.DOCKER === "1", logFile: LOG_FILE,
-    logMaxFiles: LOG_MAX_FILES, logDead: _logDead, nativeOff: nativeEmergencyOff, declined: choices.native() === false })) console.log(line);
+  for (const line of startupLines({ version: pkg.version, debug: DEBUG, docker: process.env.DOCKER === "1", logFile: logFiles.file,
+    logMaxFiles: logFiles.maxFiles, logDead: logFiles.dead(), nativeOff: nativeEmergencyOff, declined: choices.native() === false })) console.log(line);
 });

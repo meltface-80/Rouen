@@ -183,6 +183,29 @@ class LogRedactTest {
             assertTrue("$kept kept in:\n$out", out.contains(kept))
     }
 
+    @Test fun `Rouen's own log keeps its words, routes and a crash's place, without addresses, ids or names (2,1,1-t10)`() {
+        // Rouen's own log comes into the saved log from 2.1.1-t10 (the owner, 2026-12-15: "Make it so the logs in the app
+        // capture the docker container logs as well"): plain English, so full of apostrophes, which the quote rule took for
+        // quote marks and hid what was between two of them.
+        val lines = listOf(
+            "2026-12-15T22:39:38.059Z [roon-direct] discovery: found Roon server \"DietPi\" at 127.0.0.1 (2.76 (build 1734) production)",
+            "2026-12-15T22:39:38.113Z [tailscale] on your tailnet: http://100.112.254.97:3399 — rouen.tail95de0c.ts.net",
+            "2026-12-15T22:39:42.690Z [http] GET /api/queue?zone=1601defc98ff72aa2be34365d011ff98fcde -> 503 553ms",
+            "2026-12-15T22:39:45.778Z [http] GET /api/phone/commands?device_id=3c3f7e420a6e6276482b9c2ef1794607&after=6&wait=25000 -> 409 1ms",
+            "2026-12-15T22:35:26.911Z [queue] the official way: the queue's items weren't all come in time: its album's genres couldn't be read whole",
+            "2026-12-15T22:40:00.000Z [labels] no label for 'Don't Stop Me Now' in /music/Queen/Jazz/01.flac",
+            "2026-12-15T22:41:00.000Z [crash] uncaughtException: TypeError: Cannot read properties of null (reading 'zone_id')",
+            "    at Object.<anonymous> (/app/lib/routes/queue.js:12:3)"
+        )
+        val out = lines.joinToString("\n") { LogRedact.line(it) }
+        for (bad in listOf("DietPi", "127.0.0.1", "100.112.", "tail95de0c", "1601defc", "3c3f7e42", "Don't Stop", "/music/", "Queen"))
+            assertFalse("$bad left in:\n$out", out.contains(bad))
+        for (kept in listOf("[http] GET /api/queue?zone=[…] -> 503 553ms", "after=6&wait=25000 -> 409 1ms",
+                "the queue's items weren't all come in time: its album's genres couldn't be read whole",
+                "no label for '[…]' in [path]", "(reading '[…]')", "(/app/lib/routes/queue.js:12:3)"))
+            assertTrue("$kept kept in:\n$out", out.contains(kept))
+    }
+
     private companion object {
         val SAMPLE = """
             10-29 19:42:32.190    NET    GET /api/album/extras?title=Battle%20Born&artist=The%20Killers&day=1 → ok in 12 ms
