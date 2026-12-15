@@ -532,13 +532,19 @@ background, one at a time; never a Roon profile removed from Rouen); then Roon's
 Roon profile was deleted in Roon's own app says so ("Not in Roon now"; its plays kept, §13.3). The pairing route stays for
 what Rouen does itself; nothing on the page sends it.
 
-### Deleting, both ways (the owner, 2026-11-26, replacing 13.1, 7 and 13.3)
+### Deleting, both ways (the owner, 2026-11-26, replacing 13.1, 7 and 13.3; its first half dropped 2026-12-15, so 13.3 stands for a removal in Rouen)
 
 > "When deleting from Rouen it must delete from Roon. And the same when deleting in Roon, it deleted in Rouen."
 
-- **Removed in Rouen:** its Roon profile is deleted too (`Profile::Delete`), its listening moved to the profile chosen
-  at the removal, as before (§9.3). Refused by Roon, nothing is removed.
+- **Removed in Rouen:** ~~its Roon profile is deleted too (`Profile::Delete`)~~ **dropped** (2.1.1-t8, the owner,
+  2026-12-15, on a review of what Rouen writes to the server: "Drop the plan"). A Roon profile deleted can't be got
+  back, and Rouen has no way to undo it. So removing a profile in Rouen never deletes its Roon profile: its listening
+  moves to the profile chosen at the removal and the pairing goes, as §13.3 has it; the Roon profile stays, for deleting
+  in Roon's own app. `Profile::Delete` is on no allowlist (`methods.js`), so nothing in Rouen can send it; the wire
+  test refuses it by name.
 - **Deleted in Roon:** its Rouen profile is removed at the next read of the server's profiles, its listening moved to the
-  first profile ("Not in Roon now" goes).
-- **First, the probe** (2.0.8-t7): `Profile::Delete` is catalogue only; the P3-probe's run deletes the profile it made, and
-  only that one, believed when it leaves the Account's own list. Built on once the owner's run shows it.
+  first profile ("Not in Roon now" goes). Not built: what runs is 13.3's, the profile kept with its plays and shown "Not
+  in Roon now" (`public/profiles.js`).
+- **The probe** (2.0.8-t7 to 2.1.1-t8): its run deleted the profile it made, to prove `Profile::Delete` before the
+  removal above was built on it. No run of that step is recorded here, and with the plan dropped it went in 2.1.1-t8: the
+  probe's profile is left for the owner to delete in Roon, as 13.6 first had it.

@@ -6,6 +6,17 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.1.1-t8] — 2026-12-15
+
+### Changed
+
+- **Rouen never deletes a profile on your server.** Two-way profiles planned that removing a profile in Rouen would
+  delete its Roon profile too. It was never built, but the profile probe sent the delete on the profile it had made, to
+  prove the call first. A deleted profile can't be got back, so the plan is dropped (the owner, 2026-12-15).
+  `Profile::Delete` is off the allowlist, and the probe now leaves its profile for you to delete in Roon. Removing a
+  profile in Rouen moves its plays and unpairs it, as before (`dev/design/profiles.md` "Deleting, both ways"). Class of
+  error: a write that can't be undone, kept within reach. The gate: the wire test refuses `Profile::Delete` by name.
+
 ## [2.1.1-t7] — 2026-12-15
 
 ### Changed
