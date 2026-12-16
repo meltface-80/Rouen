@@ -21,7 +21,8 @@ const { createKept } = require("../../lib/roon-direct/kept");
 const { mountLibraryAlbums } = require("../../lib/routes/library-albums");
 const { mountAlbum } = require("../../lib/routes/album");
 const { mountPlay } = require("../../lib/routes/play");
-const { createAlbumPlay } = require("../../lib/album-play");
+const { createAlbumPlay, LIVE_NOT_OFFICIAL } = require("../../lib/album-play");
+const { PLAY_OFF } = require("../../lib/roon-direct/play");
 const { createNativeAlbumPage } = require("../../lib/album-page");
 const { createPlay } = require("../../lib/roon-direct/play");
 const { createAlbumPage } = require("../../lib/roon-direct/album-page");
@@ -323,6 +324,9 @@ test("a live offset never goes the official way: the official list has no such p
   assert.equal((await ap.playAlbumByOffset(LIVE_BASE + 1, "z", "play_now", null, null)).offset, LIVE_BASE + 1);
   o.notSent = "Native mode is off.";
   await assert.rejects(ap.playAlbumByOffset(LIVE_BASE + 1, "z", "play_now", null, null), /Native mode is off/);
+  // Add Next off since a read-back says the official way plays it; a live album has none yet: said so (2.1.1-t22, the review).
+  o.notSent = PLAY_OFF.playNext;
+  await assert.rejects(ap.playAlbumByOffset(LIVE_BASE + 1, "z", "play_next", null, null), { message: PLAY_OFF.playNext + " " + LIVE_NOT_OFFICIAL });
   o.at = { rec: { offset: 4, title: "Blue", roon: {} } };
   assert.deepEqual(await ap.playAlbumByOffset(LIVE_BASE + 1, "z", "play_now", null, null), { official: true });
   assert.deepEqual(official, [4], "once read, the official way at the album's own place, never the live one");
@@ -331,6 +335,12 @@ test("a live offset never goes the official way: the official list has no such p
     play: () => null, recordAt: () => ({ why: "x" }), isLive, normalize: (x) => x, remember: () => {} });
   await assert.rejects(page.openAlbum(LIVE_BASE + 1, null, null), /Native mode is off/);
   await assert.rejects(page.invokeTrackAction(LIVE_BASE + 1, 0, "x", "z", "play_now", null, null), /Native mode is off/);
+  // A track of it the same: Queue off since a read-back, and no official way for it yet.
+  const tracked = createNativeAlbumPage({ official: async () => ({}), officialTrack: async (off) => { official.push(off); return {}; },
+    page: () => ({ read: async () => ({ page: { tracks: [{ oid: "1", title: "x" }], discs: null } }) }),
+    play: () => ({ track: async () => ({ notSent: PLAY_OFF.playQueue }) }), recordAt: () => ({ rec: { offset: LIVE_BASE + 1, title: "Blue", roon: {} } }),
+    isLive, normalize: (x) => x, remember: () => {} });
+  await assert.rejects(tracked.invokeTrackAction(LIVE_BASE + 1, 0, "x", "z", "queue", null, null), { message: PLAY_OFF.playQueue + " " + LIVE_NOT_OFFICIAL });
   assert.deepEqual(official, [4]);
   // The live wall is given Rouen's list only once it is the server's own (its records carry `roon`).
   const lists = [];
