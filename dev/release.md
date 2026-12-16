@@ -276,7 +276,14 @@ places in each `i18n/<lang>.json`. `grep -rn "<old version>" docs` finds every o
   it doesn't do short hooked concise"): a short **What it does / What it doesn't**, the same bullets as the site's
   contents page (`about.*` in `docs/index.html` and each `i18n/<lang>.json`). A change to what Rouen does or doesn't
   moves all three.
-- Current version in the README: **v2.1.0**, at the owner's word (2026-12-15: "Merged to Dev do another release run but
+- Current version in the README: **v2.1.1**, at the owner's word (2026-12-16: "Go for a 2.1.1 release … Just refer to
+  making things more robust and compliant and [list] the bugs and tweaks done … short n sweet but correct and factual.
+  I'll mark as latest"). One short entry (New, Changed, Fixed) for everything since v2.1.0, 2.1.1-t1 to t22 folded in;
+  the robustness work is named in general terms only, at the owner's word. Its release branch into `dev` bumped
+  2.1.1-t22 to 2.1.1 and carried the promotion (the README's title, the docs site's badge, fallback, version lines,
+  "What's new" line and Windows file names in all nine languages, this note, `dev/history.md`). Claude merges it into
+  `dev`, then `dev` into `main`, at that word; the owner marks it Latest.
+- Before that the README pointed at **v2.1.0**, at the owner's word (2026-12-15: "Merged to Dev do another release run but
   this will be a promotion to version 2.1 for both apps and the docker installer … leave it for me to [mark] latest").
   An unofficial Roon remote with no extension needed; one short entry (New, Changed, Fixed, Good to know) for everything
   since v2.0.9, the last Latest (v2.0.10 was released and set back to pre-release; its own entry stays), with
