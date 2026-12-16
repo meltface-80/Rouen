@@ -1,8 +1,8 @@
 // @ts-check
 /*
- * album-extra.js — an album page's Extra (2.1.2-t4 and t5, dev/design/album-extra.md §4–§6): the artwork and booklets
- * in the album's folder in /music beyond its front cover, from /api/album/files (lib/routes/album-files.js), and a
- * viewer to swipe through them. Its look is album-extra.css, loaded beside it; a booklet opens in album-booklet.js.
+ * album-extra.js — an album page's Extra (2.1.2-t4, t5 and t7, dev/design/album-extra.md §4–§6): the pictures and
+ * booklets in the album's folder in /music and every folder inside it, whatever their names and formats, from
+ * /api/album/files (lib/routes/album-files.js), and a viewer to swipe through them. Its look is album-extra.css, loaded beside it; a booklet opens in album-booklet.js.
  *
  * Where it shows (album-extra.css says which, by the screen):
  *   * a phone upright: the EXTRA tab, last (album-phone.js shows the tab once this says there is some:
@@ -10,14 +10,16 @@
  *   * portrait from 720px (a tablet upright): a section under the tracks, its heading and the grid;
  *   * landscape from 720px (the three columns, a phone on its side, a desktop): a button beside Share, which opens the
  *     viewer at the first.
- * Nothing at all when the album has none: no /music, an album not there (a streaming one), or nothing but the cover.
- * A booklet's tile is the booklet symbol over its name, and opens the booklet itself.
+ * Nothing at all when the album has none: no /music, an album not there (a streaming one), or no picture or booklet.
+ * A booklet's tile is the booklet symbol over its name, and opens the booklet itself; a picture whose thumbnail this
+ * device can't show, the picture symbol over its name.
  *
  * The viewer: black, every item a slide as big as it fits, booklets first (the server's order): a booklet's slide is
  * its symbol, its name and Open booklet, the way to it on a screen on its side, where no grid shows (the owner,
  * 2026-12-16). A swipe, or the arrow keys, to the next; "3 of 12" at the foot; ‹ at the top left, Escape and Android's
- * back (app-back.js) close it. The thumbnail stands in until the full file has come, for the picture shown and the
- * ones either side.
+ * back (app-back.js) close it. The thumbnail stands in until the full picture has come, for the one shown and the ones
+ * either side: the file, then the server's JPEG when the browser can't show the file; or, for a format few browsers
+ * show (show "jpeg", §3.1), the other way round. Neither showing, nor the thumbnail, the slide says so.
  *
  *   RouenAlbumExtra.load()             read the open album's Extra again (tests)
  *   RouenAlbumExtra.view(i)            the viewer, at item i (tests)
@@ -56,6 +58,11 @@
   }
   /** An open book, the booklet's symbol. @param {number} size */
   const bookIcon = (size) => icon(size, [["path", { d: "M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z" }], ["path", { d: "M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z" }]]);
+  /** A frame with a hill and a sun, a picture's symbol where it can't be shown. @param {number} size */
+  const pictureIcon = (size) => icon(size, [["rect", { x: "3", y: "3", width: "18", height: "18", rx: "2" }], ["circle", { cx: "8.5", cy: "8.5", r: "1.5" }],
+    ["polyline", { points: "21 15 16 10 5 21" }]]);
+  /** The extension an id ends in, as the page says it (".jxl"), or "". @param {string} id */
+  const extOf = (id) => { const m = /\.([^./]+)$/.exec(id); return m ? "." + m[1].toLowerCase() : ""; };
 
   // ── The section (under the tracks; the phone's EXTRA tab) and the button beside Share ─────────────────────────────
   const sec = el("div", "more-section extra-section");
@@ -82,15 +89,15 @@
     return a && a.title ? { title: String(a.title), artist: String(a.subtitle || "").trim() } : null;
   }
   const open = () => !modal.classList.contains("hidden") && !modal.classList.contains("np-mode");
-  /** @typedef {{ id: string, name: string, kind: string }} Item */
+  /** @typedef {{ id: string, name: string, kind: string, show: string }} Item  show: "file" or "jpeg", a picture's (§3.1) */
   /** @type {Item[]} */
   let items = [];
   /** @type {{ title: string, artist: string } | null} */
   let album = null;
   let seq = 0, shownFor = "";
-  /** @param {Item} it @param {boolean} small */
-  const urlOf = (it, small) => (small ? "/api/album/file/thumb?" : "/api/album/file?")
-    + new URLSearchParams({ title: album ? album.title : "", artist: album ? album.artist : "", id: it.id });
+  const ROUTE = { thumb: "/api/album/file/thumb?", file: "/api/album/file?", view: "/api/album/file/view?" };
+  /** Its thumbnail, the file itself, or the server's JPEG of it. @param {Item} it @param {"thumb" | "file" | "view"} as */
+  const urlOf = (it, as) => ROUTE[as] + new URLSearchParams({ title: album ? album.title : "", artist: album ? album.artist : "", id: it.id });
 
   /** Nothing to show (none, or not yet). @param {string} state */
   function none(state) {
@@ -119,7 +126,13 @@
         img.alt = "";
         img.loading = "lazy";
         img.decoding = "async";
-        img.src = urlOf(it, true);
+        img.src = urlOf(it, "thumb");
+        // A format this device can't show that ffmpeg couldn't make small (§4): the picture's symbol in its place.
+        img.addEventListener("error", () => {
+          const sym = el("span", "extra-book extra-nopic");
+          sym.appendChild(pictureIcon(40));
+          img.replaceWith(sym);
+        }, { once: true });
         tile.append(img, el("span", "extra-name", it.name));
         tile.addEventListener("click", () => { view(k, tile); });
       }
@@ -147,7 +160,7 @@
     if (mine !== seq) return;
     const list = (j && Array.isArray(j.items) ? j.items : [])
       .filter((/** @type {any} */ it) => it && typeof it.id === "string" && it.id && (it.kind === "image" || it.kind === "pdf"))
-      .map((/** @type {any} */ it) => ({ id: it.id, name: String(it.name || it.id), kind: String(it.kind) }));
+      .map((/** @type {any} */ it) => ({ id: it.id, name: String(it.name || it.id), kind: String(it.kind), show: it.show === "jpeg" ? "jpeg" : "file" }));
     if (list.length) render(list); else none("none");
   }
 
@@ -208,17 +221,44 @@
     x.focus({ preventScroll: true });
   }
 
-  /** The picture at k: its thumbnail now, the full file once it has come. @param {number} k */
+  /**
+   * The picture at k: its thumbnail once it has come, the full picture once that has: the file, then the server's JPEG
+   * (or, shown "jpeg", the other way round), the next asked when the browser can't show one. None of them showing, the
+   * slide says so (§5); a thumbnail that showed stays.
+   * @param {number} k
+   */
   function fill(k) {
     if (!v || k < 0 || k >= items.length) return;
     const img = v.imgs[k];
     if (!img || img.dataset.asked) return;
     img.dataset.asked = "1";
-    img.src = urlOf(items[k], true);
-    const full = new Image();
-    const want = urlOf(items[k], false);
-    full.onload = () => { if (img.isConnected) img.src = want; };
-    full.src = want;
+    const it = items[k];
+    let thumb = "", full = "";   // "" while it comes, then "ok" or "no"
+    const settle = () => { if (thumb === "no" && full === "no" && img.isConnected) cannot(img, it); };
+    const small = new Image(), smallUrl = urlOf(it, "thumb");
+    small.onload = () => { thumb = "ok"; if (full !== "ok" && img.isConnected) img.src = smallUrl; };
+    small.onerror = () => { thumb = "no"; settle(); };
+    small.src = smallUrl;
+    /** @type {Array<"file" | "view">} */
+    const ways = it.show === "jpeg" ? ["view", "file"] : ["file", "view"];
+    /** @param {number} n */
+    const next = (n) => {
+      if (n >= ways.length) { full = "no"; settle(); return; }
+      const big = new Image(), want = urlOf(it, ways[n]);
+      big.onload = () => { full = "ok"; if (img.isConnected) img.src = want; };
+      big.onerror = () => { next(n + 1); };
+      big.src = want;
+    };
+    next(0);
+  }
+
+  /** What a slide says of a picture no way shows here: its symbol, its name, and why. @param {HTMLImageElement} img @param {Item} it */
+  function cannot(img, it) {
+    const box = el("div", "xv-book xv-cannot");
+    const sym = pictureIcon(72);
+    sym.classList.add("xv-book-sym");
+    box.append(sym, el("div", "xv-book-name", it.name), el("div", "xv-cannot-why", "This picture can't be shown here" + (extOf(it.id) ? " (" + extOf(it.id) + ")" : "")));
+    img.replaceWith(box);
   }
 
   /** To item i, sliding there or not. @param {number} i @param {boolean} slide */
@@ -234,7 +274,7 @@
   /** The booklet at k, in album-booklet.js's viewer. @param {number} k @param {HTMLElement} opener */
   function booklet(k, opener) {
     const b = W.RouenAlbumBooklet;
-    if (b && items[k] && open()) b.open({ url: urlOf(items[k], false), name: items[k].name, opener });
+    if (b && items[k] && open()) b.open({ url: urlOf(items[k], "file"), name: items[k].name, opener });
   }
 
   /** The booklet's viewer, then the artwork's: what an album changed or closed leaves open. */

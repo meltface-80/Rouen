@@ -6,6 +6,28 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.1.2-t7] — 2026-12-16
+
+### Changed
+- **Extra shows every picture in the album's folder, whatever its name or format.** The owner: "All image file formats
+  regardless of their names should show that are either within the folder with the tracks or a folder within the
+  tracks folder." Every folder inside the album's is read, at any depth, nearer folders first, up to 200 folders and
+  500 items (until now: two levels, 40 folders, 200 items). Still left out: a folder with music of its own that isn't
+  one of the album's discs (another album's, as when tracks lie loose in an artist's folder beside its albums), and a
+  NAS's own folders (`@eaDir`, `#recycle`, `#snapshot`, `$RECYCLE.BIN`). The front cover is listed like any other
+  picture, so an album whose folder holds only its cover has an Extra of one.
+- **Any picture format.** JPEG, PNG, GIF, WebP, AVIF, BMP, ICO and SVG are shown as they are. TIFF, PSD, Targa,
+  JPEG 2000, DDS, EXR, HDR, PCX, the PNM family, SGI, Sun raster, QOI, XBM/XPM/XWD, DPX, FITS, Photo CD and DNG are
+  shown through a JPEG the server makes with ffmpeg (`/api/album/file/view`, at most 3200px a side, kept in
+  `album-views/` up to 200 MB). JPEG XL, HEIC/HEIF, JPEG XR and cameras' raw files are given to the browser as they
+  are, which shows some of them (Safari: JPEG XL, HEIC). The page tries the other way when the first doesn't show. When
+  no way shows a picture, its slide says "This picture can't be shown here (.jxl)", and its tile is a picture symbol.
+  HEIC, HEIF, AVIF and SVG are never given to ffmpeg: it reads only part of a tiled HEIC or AVIF, and can't read SVG.
+- A tile is the picture itself only in a format every browser shows; any other tile is only the server's thumbnail,
+  so a raw file or a PSD is never downloaded to fill a tile. The viewer's JPEG of a big scan is given two minutes.
+- Every Extra file is sent with a Content-Security-Policy that lets nothing run, so an SVG opened on its own runs no
+  script. Thumbnails and the viewer's JPEGs are never made bigger than the picture.
+
 ## [2.1.2-t6] — 2026-12-16
 
 ### Fixed

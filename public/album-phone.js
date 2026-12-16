@@ -3,7 +3,7 @@
  * album-phone.js — the album view on a phone held upright, as Mandarin's (v2.0.3-t13, dev/design/album-phone.md):
  * a facts line under the cover (date · quality · length), the tabs TRACKS · CREDITS · ABOUT that stay at the top of the
  * screen (and VERSIONS once album-versions.js says the album has another, v2.0.3-t16, album-versions.md §3.1; and EXTRA,
- * last, once album-extra.js says it has artwork beyond its cover, 2.1.2-t4, album-extra.md §4), a line on About with the label, catalogue number, kind and Pitchfork score, and a note for a tab with nothing
+ * last, once album-extra.js says it has a picture or a booklet, 2.1.2-t4, album-extra.md §4), a line on About with the label, catalogue number, kind and Pitchfork score, and a note for a tab with nothing
  * in it. Its look is album-phone.css, loaded beside it; on any wider screen none of it shows.
  *
  * And the subtitle's extras, on every screen (moved out of app.js's renderExtras unchanged, v2.0.3-t13): the release

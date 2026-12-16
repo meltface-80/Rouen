@@ -15,6 +15,12 @@ additional artwork and booklet could come from there." That settles the source (
 command mounts at `/music` (`-v …/MyMusic:/music:ro`), read-only, as the waveform, the credits' tags and the phone's
 downloads already read it. Roon's own record of an album's other files is not used, and nothing is asked of Roon.
 
+Then, after 2.1.2-t5 (the owner, 2026-12-16): "Extra must be able to scan folders within the albums folders. Must be
+able to show any image file. Name irrelevant. Any picture file format." And: "All image file formats regardless of
+their names should show that are either within the folder with the tracks or a folder within the tracks folder."
+That is 2.1.2-t7 (§2, §3.1): every folder inside, but another album's; every picture, the front cover too; every
+format.
+
 ## 2. Where the files come from
 
 - **The album's folder**, as the `/music` walk found it (`lib/labels/file-walk.js`: `localAlbumDirs`, album key →
@@ -24,24 +30,31 @@ downloads already read it. Roon's own record of an album's other files is not us
 - **A set of discs**: the walk records the folder that holds the audio, which for an album split into `CD1/`, `CD2/`
   (or `Disc 1`, `Disk 2`, `Disque 1`, `Disco 2`, any case, any separator) is one of the discs. When the found
   folder's name is a disc's, Extra reads its parent: the album's folder, where the booklet and the scans of a set
-  are kept, with every disc inside it. The front cover is then left out of each disc's folder as well (§2, below).
+  are kept, with every disc inside it, each disc's pictures read with the rest.
 - **Never the whole mount**: a folder that is `/music` itself or above it is refused (no Extra), as an album filed
   loose at the mount's top would otherwise list everyone's artwork.
-- **What is read**: the folder and the folders inside it, two levels down (`Artwork/`, `Scans/`, `Booklet/`,
-  `Scans/Disc 1/`…), at most 40 folders read. A folder inside it that holds audio is another album's (an artist's
-  folder with their albums inside), and is passed over, unless it is one of this album's discs. Everything found is
-  put in order (below) and then the first 200 kept, so a booklet is never lost behind 250 scans. Two kinds:
-  - **artwork**: `.jpg`, `.jpeg`, `.png`, `.webp`, `.gif`, which every browser shows;
+- **What is read** (2.1.2-t7): the folder and every folder inside it, at any depth, nearer folders first (the album's
+  own, then each folder inside it, then the folders inside those), at most 200 folders read; until 2.1.2-t7 the
+  reading stopped two levels down at 40 folders. Everything found is put in order (below) and then the first 500
+  kept, so a booklet is never lost behind 600 scans. Left out, with everything inside it:
+  - **another album's folder**: one holding music of its own that isn't one of the album's discs (by its name, as
+    above). An album whose tracks lie loose in its artist's folder, beside that artist's albums' folders, would
+    otherwise show all their covers and scans (the review of 2.1.2-t7). A folder of bonus tracks under another name
+    is passed over with them;
+  - **a NAS's or a disk's own folders**: `@eaDir` (Synology's thumbnails, a folder of them for every file), `#recycle`,
+    `#snapshot`, `$RECYCLE.BIN`, `System Volume Information` and `lost+found`, any case.
+  Two kinds:
+  - **pictures**: every picture file, whatever its name and whatever its format, known by its extension (§3.1);
   - **booklets**: `.pdf`.
-  Anything else (`.tif`, `.bmp`, the audio, `.cue`, `.log`) is left out.
-- **Read into it, not asked**: the front cover is the album page's own picture, so the image at the folder's top named
-  `cover`, `folder`, `front` or `album` (any case, any of the kinds above), and the same in a disc's folder, is left
-  out. Only "additional" artwork is
-  Extra's. A front cover in `Artwork/` or `Scans/` is a scan of the sleeve and stays.
+  Anything else (the audio, `.cue`, `.log`, `.txt`, `.nfo`) is left out.
+- **The front cover too** (2.1.2-t7, the owner: "Name irrelevant"): a picture named `cover`, `folder`, `front` or
+  `album` is listed like any other. Until 2.1.2-t7 the one at the folder's top (and at a disc's) was left out as the
+  album page's own picture.
 - **Nothing to show, no Extra**: no `/music` mount (Rouen Lite has none), an album the walk didn't find (a TIDAL or
-  Qobuz album, one outside the mount), or a folder with nothing but the front cover: the tab, the grid and the button
-  are not there at all. No empty "Nothing extra" state.
-- **Order**: booklets first, then artwork; within each, by folder (the album's own first), then by name in natural
+  Qobuz album, one outside the mount), or a folder with no picture and no booklet in it or in any folder inside it:
+  the tab, the grid and the button are not there at all. No empty "Nothing extra" state. An album whose folder holds
+  only its front cover has an Extra of one picture.
+- **Order**: booklets first, then pictures; within each, by folder (the album's own first), then by name in natural
   order (`page 2` before `page 10`).
 
 ## 3. The server (`lib/album-files.js`, `lib/album-thumbs.js`, `lib/routes/album-files.js`)
@@ -49,18 +62,30 @@ downloads already read it. Roon's own record of an album's other files is not us
 Named for what they serve, the album's files: `/api/album/extras` (`lib/routes/album-extras.js`) is already the
 year, the review and the links, and a route one letter from it would be read for it.
 
-- `GET /api/album/files?title=&artist=` → `{ items: [{ id, kind: "image" | "pdf", name, folder, bytes }] }`, empty when
-  there is nothing (§2). `id` is the file's path inside the album's folder; `name` is its file name without the
-  extension, for the tile's caption; `folder` is the subfolder it was in ("" for the album's own). Where the file is
-  on disk is never sent.
-- `GET /api/album/file?title=&artist=&id=` → the file itself, with its type and `X-Content-Type-Options: nosniff`,
-  `Range` honoured (the booklet's viewer reads a long PDF in parts), cached privately by the browser for a day.
+- `GET /api/album/files?title=&artist=` → `{ items: [{ id, kind: "image" | "pdf", name, folder, bytes, show }] }`, empty
+  when there is nothing (§2). `id` is the file's path inside the album's folder; `name` is its file name without the
+  extension, for the tile's caption; `folder` is the subfolder it was in ("" for the album's own); `show`, a picture's
+  only, is how the page shows it: `"file"`, the file itself, or `"jpeg"`, the server's JPEG of it (§3.1). Where the
+  file is on disk is never sent.
+- `GET /api/album/file?title=&artist=&id=` → the file itself, with its type, `X-Content-Type-Options: nosniff` and
+  `Content-Security-Policy: sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'` (an SVG opened on
+  its own, or any file a browser is sent to, runs nothing and reaches nothing: 2.1.2-t7), `Range` honoured (the booklet's viewer reads a long PDF in parts), cached privately by the browser for a day.
 - `GET /api/album/file/thumb?title=&artist=&id=` → for artwork, a JPEG at most 480px on its long side, made once by
   ffmpeg (`ffmpeg-static`, as the waveform uses it; at most two at once, 20 seconds each) and kept in the data folder
   under `album-thumbs/`, named by the file's path, size and time, at most 200 MB (the least recently used go first).
-  A scan of 20 MB is not sent to a phone to fill a tile. A picture of 256 KB or less is sent as it is, and so is one
-  ffmpeg can't read (not tried again while the server runs; one that ran out of its 20 seconds, on a busy server, is
-  tried again next time). A booklet has no thumbnail: a 404.
+  A scan of 20 MB is not sent to a phone to fill a tile. A picture in a format every browser shows (§3.1's first
+  group) is sent as it is when it is 256 KB or less, when ffmpeg can't read it (not tried again while the server
+  runs; one that ran out of its 20 seconds, on a busy server, is tried again next time), and when ffmpeg is never given
+  it (AVIF, SVG). Any other picture's tile is only ever the JPEG, however small the picture: a 404 when it can't be
+  made, so the tile shows the picture symbol (§4) and a 60 MB raw file or a PSD ffmpeg can't read is never sent to
+  fill a tile (the review of 2.1.2-t7). A picture is never made bigger than it is. A booklet has no thumbnail: a 404.
+- `GET /api/album/file/view?title=&artist=&id=` (2.1.2-t7) → a picture as a JPEG at most 3200px on its long side,
+  never made bigger than it is, for the viewer (§5): made by ffmpeg as a thumbnail is (two at once, but given two
+  minutes each: a 250 MB scan on a small server takes longer than a thumbnail's 20 seconds, and one that runs out is
+  tried again on the next ask), kept under `album-views/` beside `album-thumbs/`, at most 200 MB of its own, the least recently
+  used going first. Whatever the picture's size: the page asks for it only for a picture it can't show as it is. A
+  404 when ffmpeg can't make one (not tried again while the server runs), for one ffmpeg is never given (§3.1), and
+  for a booklet.
 - **Safe by construction**: `id` is looked up among the files the listing lists, never joined onto a path, so
   anything else (`../`, the front cover, an audio file, another album's) is a 404. The listing skips links and names
   starting with a dot, and a listed file is served only while it lies inside the album's folder once every link is
@@ -69,6 +94,25 @@ year, the review and the links, and a route one letter from it would be read for
 - The folders are read without blocking the server (`fs.promises`), so a slow or network-mounted `/music` holds up
   only the album page that asked. The listing is kept per folder for ten minutes, or until the folder's own time
   changes, so an album opened twice is read once.
+
+### 3.1 Every picture format (2.1.2-t7)
+
+A picture is known by its extension, any case. Three groups, set in `lib/album-files.js`:
+
+| Group | Extensions | `show` | The server's JPEG |
+|---|---|---|---|
+| **Shown as they are**: every browser the Rouen apps and a current Safari, Chrome or Firefox use shows them | `jpg` `jpeg` `jpe` `jfif` `pjpeg` `pjp` `png` `apng` `gif` `webp` `avif` `bmp` `dib` `ico` `cur` `svg` | `"file"` | made when asked, but for AVIF and SVG (below) |
+| **Shown through the server's JPEG**: ffmpeg reads them, and no browser, or not every one, does | `tif` `tiff` `psd` `tga` `icb` `vda` `vst` `jp2` `j2k` `j2c` `jpc` `jpf` `jpx` `jpm` `jls` `dds` `exr` `hdr` `pcx` `pnm` `ppm` `pgm` `pbm` `pam` `pfm` `sgi` `rgb` `rgba` `bw` `ras` `sun` `qoi` `xbm` `xpm` `xwd` `dpx` `fits` `fit` `fts` `pcd` `dng` | `"jpeg"` | yes |
+| **Tried by the browser as they are**: some browsers show them (Safari shows JPEG XL and HEIC), and ffmpeg 7.0 can't read them, or not whole | `jxl` `heic` `heif` `hif` `jxr` `wdp` `hdp` and a camera's own raw files: `cr2` `cr3` `crw` `nef` `nrw` `arw` `srf` `sr2` `orf` `rw2` `raf` `pef` `srw` `x3f` `3fr` `erf` `kdc` `mrw` `mef` `mos` `dcr` `rwl` `iiq` | `"file"` | made when asked, but for HEIC and HEIF |
+
+- **Never given to ffmpeg**: HEIC, HEIF and AVIF, whose pictures are often a grid of tiles that ffmpeg 7.0 reads only a
+  part of (a corner of the picture, shown as if whole, is worse than none), and SVG, which it can't read: AVIF's and
+  SVG's thumbnail is the file itself, HEIC's and HEIF's is none (the picture symbol; the viewer still tries the file,
+  which Safari shows), and none of them has a JPEG of the server's.
+- **The page tries one way, then the other** (§4, §5): a picture shown `"file"` asks for the file, and when the
+  browser can't show it, the server's JPEG; one shown `"jpeg"` the other way round (Safari shows a TIFF that ffmpeg
+  can't read). When neither shows, the page says so (§5): no picture is left out of the listing for its format.
+- Formats are added to a group when a user's folder holds one; an extension in no group is not a picture.
 
 ## 4. On the album page (`public/album-extra.js`)
 
@@ -85,7 +129,9 @@ shows nothing. The same album is asked once while its page stays open.
 **The grid**: square tiles, three across on a phone and four on a tablet, each the thumbnail (`object-fit: cover`),
 its name under it in one line cut with an ellipsis. **A booklet's tile** is the booklet symbol (an open book, drawn
 in the page's brass like the other icons) over the PDF's name, as there is no thumbnail to show. A tap on a tile
-opens the viewer at that item, and a booklet's tile the booklet itself (§6).
+opens the viewer at that item, and a booklet's tile the booklet itself (§6). **A picture whose thumbnail can't be
+shown** (2.1.2-t7: a format the device can't show that ffmpeg couldn't make small) is the picture symbol (a frame
+with a hill and a sun, drawn like the booklet's) over its name, and opens the viewer like any other.
 
 ## 5. The viewer
 
@@ -101,7 +147,11 @@ landscape** (`object-fit: contain` within the screen less the safe areas).
   (`app-back.js`, before the album page itself), and focus goes back to the tile or button it was opened from. Tab
   stays on ‹. Closing the album page, or Now playing opening over it, closes the viewer.
 - The full file is loaded for the item shown and the ones either side of it; the grid's thumbnails stand in until
-  each has come.
+  each has come. "The full file" is, by the picture's `show` (§3.1), the file, then the server's JPEG when the browser
+  can't show the file; or the server's JPEG, then the file.
+- **A picture that can't be shown** (2.1.2-t7): when neither way shows it and its thumbnail didn't either, its slide
+  says so: the picture symbol, its name, and "This picture can't be shown here (.jxl)" with its extension. It stays
+  in the count and the swipe. A thumbnail that did show stays on its slide.
 - Pinch to zoom is the browser's own, on the item shown (`touch-action: pinch-zoom`); a swipe while zoomed pans
   (the viewer turns no page while `visualViewport.scale` is above 1). Whether the Rouen apps' WebView zooms is
   device-only behaviour, not testable here.
@@ -144,6 +194,8 @@ to the tile or the button it was opened from. Closing the album page, or Now pla
   carries booklets, but the page leaves them out until t5: a PDF opened in a new tab shows nothing in the Android
   apps.
 - **2.1.2-t5**: §6, the booklet tiles, the booklet's slide in the viewer and the booklet viewer.
+- **2.1.2-t7**: every folder inside the album's, every picture whatever its name, every format (§2, §3.1), the
+  server's JPEG of a picture (§3), and what the page shows of one it can't (§4, §5).
 
 ## 8. Not in these builds
 

@@ -4,7 +4,11 @@
 // dev/design/album-extra.md §4–§5), with t5's booklet in it: its tile and its slide (the booklet's own viewer is
 // test/dom/album-booklet.test.js's). The owner, 2026-12-16: "Additional album cover artwork. … Phone: an Extra tab.
 // Tablet portrait: a grid under the tracks. Landscape: an Extra button next to Share. A swipe viewer, full width in
-// portrait and full height in landscape."
+// portrait and full height in landscape." And 2.1.2-t7's every format: "Must be able to show any image file."
+//
+// The page runs from file://, where no /api/ picture comes: an image's src setter is stood in for (STUB), so each of
+// the Extra routes' pictures "shows" (a 1x1 PNG) unless window.__fails names it ("view:scan2.tiff"); the address is
+// kept on the image (data-url), and each asked by an image not in the page (a picture fetched) in window.__imgAsked.
 //
 // The shipping page at 390x844 (the EXTRA tab and the viewer), 820x1180 (a section under the tracks) and 1180x820 and
 // 844x390 (the button beside Share). The listing is /api/album/files as lib/routes/album-files.js answers it; the
@@ -28,7 +32,32 @@ const ITEMS = [
   { id: "Scans/Obi strip, the long name of it.jpg", kind: "image", name: "Obi strip, the long name of it", folder: "Scans", bytes: 200000 },
 ];
 
+const ANY = [
+  { id: "scan.tif", kind: "image", name: "scan", folder: "", bytes: 9000000, show: "jpeg" },
+  { id: "scan2.tiff", kind: "image", name: "scan2", folder: "", bytes: 9000000, show: "jpeg" },
+  { id: "odd.bmp", kind: "image", name: "odd", folder: "", bytes: 900000, show: "file" },
+  { id: "Art/photo.JXL", kind: "image", name: "photo", folder: "Art", bytes: 900000, show: "file" },
+  { id: "thumbonly.png", kind: "image", name: "thumbonly", folder: "", bytes: 900000, show: "file" },
+];
+const FAILS = ["view:scan2.tiff", "file:odd.bmp", "thumb:Art/photo.JXL", "file:Art/photo.JXL", "view:Art/photo.JXL",
+  "file:thumbonly.png", "view:thumbonly.png"];
+
 const STUB = `
+(function () {
+  var PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+  var d = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src");
+  window.__fails = []; window.__imgAsked = [];
+  Object.defineProperty(HTMLImageElement.prototype, "src", { configurable: true, get: function () { return d.get.call(this); },
+    set: function (v) {
+      v = String(v);
+      var m = /\\/api\\/album\\/file(\\/thumb|\\/view)?\\?(.*)$/.exec(v);
+      if (!m) { d.set.call(this, v); return; }
+      var as = m[1] === "/thumb" ? "thumb" : m[1] === "/view" ? "view" : "file", id = new URLSearchParams(m[2]).get("id");
+      this.setAttribute("data-url", v);
+      if (!this.isConnected) window.__imgAsked.push(as + ":" + id);   // an ask, not a slide shown what was asked
+      d.set.call(this, window.__fails.indexOf(as + ":" + id) > -1 ? "file:///no/such/picture.png" : PNG);
+    } });
+})();
 window.requestAnimationFrame = function (cb) { return setTimeout(function () { cb(performance.now()); }, 16); };
 try { localStorage.setItem("rra-zone", "z1"); } catch (e) {}
 window.__items = ${JSON.stringify(ITEMS)}; window.__asked = []; window.__versions = [];
@@ -37,6 +66,7 @@ window.__installFetch(function (url) {
     window.__asked.push(url);
     if (url.indexOf("Broken") > -1) return window.__json({ error: "no" }, 500);
     if (url.indexOf("Aerial") > -1) return window.__json({ items: [${JSON.stringify(ITEMS[0])}] });
+    if (url.indexOf("Any+Picture") > -1) return window.__json({ items: ${JSON.stringify(ANY)} });
     return window.__json({ items: url.indexOf("Hounds") > -1 ? window.__items : [] });
   }
   if (url.indexOf("/api/album/versions") > -1) return window.__json({ status: "ok", complete: true, versions: window.__versions });
@@ -67,11 +97,12 @@ const LOOK = `
   function words(e) { return e ? (e.textContent || "").replace(/\\s+/g, " ").trim() : null; }
   function bx(e) { if (!e) return null; var q = e.getBoundingClientRect(); return { l: Math.round(q.left), t: Math.round(q.top), r: Math.round(q.right), b: Math.round(q.bottom), w: Math.round(q.width), h: Math.round(q.height) }; }
   function tiles() { return Array.prototype.map.call(document.querySelectorAll("#album-extra .extra-tile"), function (t) {
-    var img = t.querySelector("img"); return { name: words(t.querySelector(".extra-name")), src: img && img.getAttribute("src"), box: bx(t), seen: seen(t) }; }); }
+    var img = t.querySelector("img"); return { name: words(t.querySelector(".extra-name")), src: img && img.getAttribute("data-url"), box: bx(t), seen: seen(t),
+      nopic: seen(t.querySelector(".extra-nopic svg")) }; }); }
   function tabs() { return Array.prototype.filter.call(document.querySelectorAll("#album-tabs .album-tab"), seen).map(function (b) { return b.dataset.tab; }); }
   function xv() { var w = $(".xv-wrap"); if (!w) return null; var im = document.querySelectorAll(".xv-img");
     return { role: w.getAttribute("role"), modal: w.getAttribute("aria-modal"), count: words($(".xv-count")), box: bx(w),
-      asked: Array.prototype.map.call(im, function (i) { var u = i.getAttribute("src"); return u ? new URLSearchParams(u.split("?")[1]).get("id") : null; }),
+      asked: Array.prototype.map.call(im, function (i) { var u = i.getAttribute("data-url"); return u ? new URLSearchParams(u.split("?")[1]).get("id") : null; }),
       focus: document.activeElement && document.activeElement.className, back: $(".xv-close") && $(".xv-close").getAttribute("aria-label") }; }
   function key(k) { document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true })); }
   async function drag(dx, ms, on) {
@@ -168,6 +199,24 @@ const PHONE = LOOK + `
   document.querySelectorAll("#album-extra .extra-tile")[1].click(); await window.__sleep(200);
   document.getElementById("modal-close-btn").click(); await window.__sleep(300);
   T("closed", { viewer: !!$(".xv-wrap"), extra: $("#album-modal").dataset.extra || "" });
+`;
+
+// 2.1.2-t7: every format. Each picture's slide, once every slide has been shown: the address it shows, or what it says.
+const ANYPIC = LOOK + `
+  window.__fails = ${JSON.stringify(FAILS)};
+  await open(Object.assign({}, ${JSON.stringify(ALBUM)}, { offset: 7, title: "Any Picture" }));
+  $('#album-tabs [data-tab="extra"]').click(); await window.__sleep(300);
+  T("anyTiles", tiles().map(function (t) { return { name: t.name, src: t.src ? new URLSearchParams(t.src.split("?")[1]).get("id") : null, nopic: t.nopic }; }));
+  document.querySelectorAll("#album-extra .extra-tile")[0].click(); await window.__sleep(300);
+  for (var i = 0; i < 5; i++) { key("ArrowRight"); await window.__sleep(250); }
+  T("anySlides", Array.prototype.map.call($(".xv-strip").children, function (sl) {
+    var im = sl.querySelector("img"), u = im && im.getAttribute("data-url");
+    if (u) { var m = /\\/api\\/album\\/file(\\/thumb|\\/view)?\\?/.exec(u); return (m[1] ? m[1].slice(1) : "file") + ":" + new URLSearchParams(u.split("?")[1]).get("id"); }
+    return { name: words(sl.querySelector(".xv-book-name")), why: words(sl.querySelector(".xv-cannot-why")), sym: seen(sl.querySelector("svg.xv-book-sym")),
+      button: !!sl.querySelector("button") };
+  }));
+  T("anyCount", words($(".xv-count")));
+  T("anyAsked", window.__imgAsked.filter(function (a) { return !/^thumb:/.test(a); }));
 `;
 
 const TABLET = LOOK + `
@@ -273,6 +322,41 @@ test("Extra on a phone: the EXTRA tab, the viewer, its keys, swipes and back", a
 
   await t.test("the album closed with the viewer open: the viewer goes, nothing left saying it has some", () => {
     assert.deepEqual(r.closed, { viewer: false, extra: "" });
+  });
+});
+
+test("2.1.2-t7: every picture format: the file or the server's JPEG, the other when the browser can't, and said when neither", async (t) => {
+  if (!harness.available) { t.skip("no chromium binary available"); return; }
+  const r = harness.renderPage({ stub: STUB, driver: ANYPIC, name: "album-extra-any", windowSize: "390x844" });
+  harness.assertNoPageError(assert, r);
+
+  await t.test("THE ONE: each picture shown the first way that shows, in its show's order; one no way shows says so", () => {
+    assert.deepEqual(r.anySlides, [
+      "view:scan.tif",
+      "file:scan2.tiff",
+      "view:odd.bmp",
+      { name: "photo", why: "This picture can't be shown here (.jxl)", sym: true, button: false },
+      "thumb:thumbonly.png",
+    ]);
+    assert.equal(r.anyCount, "5 of 5", "the one that can't be shown stays in the count");
+  });
+
+  await t.test("show \"jpeg\" asks the server's JPEG first, \"file\" the file; the second way only when the first didn't show", () => {
+    const of = (id) => r.anyAsked.filter((a) => a.endsWith(":" + id));
+    assert.deepEqual(of("scan.tif"), ["view:scan.tif"]);
+    assert.deepEqual(of("scan2.tiff"), ["view:scan2.tiff", "file:scan2.tiff"]);
+    assert.deepEqual(of("odd.bmp"), ["file:odd.bmp", "view:odd.bmp"]);
+    assert.deepEqual(of("Art/photo.JXL"), ["file:Art/photo.JXL", "view:Art/photo.JXL"]);
+  });
+
+  await t.test("a tile whose thumbnail can't be shown is the picture's symbol over its name", () => {
+    assert.deepEqual(r.anyTiles, [
+      { name: "scan", src: "scan.tif", nopic: false },
+      { name: "scan2", src: "scan2.tiff", nopic: false },
+      { name: "odd", src: "odd.bmp", nopic: false },
+      { name: "photo", src: null, nopic: true },
+      { name: "thumbonly", src: "thumbonly.png", nopic: false },
+    ]);
   });
 });
 

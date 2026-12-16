@@ -1,4 +1,4 @@
-/* album-extra.css — an album page's Extra (2.1.2-t4 and t5, dev/design/album-extra.md §4–§6; public/album-extra.js,
+/* album-extra.css — an album page's Extra (2.1.2-t4, t5 and t7, dev/design/album-extra.md §4–§6; public/album-extra.js,
    public/album-booklet.js): the grid under the tracks or on the phone's EXTRA tab, the button beside Share in
    landscape, the viewer, and the booklet's. Shown only while the album has some (#album-modal[data-extra="some"]),
    never on Now playing. */
@@ -18,6 +18,8 @@
   display: flex; align-items: center; justify-content: center; width: 100%; aspect-ratio: 1;
   border-radius: 6px; background: var(--bg-elev); box-shadow: 0 0 0 1px var(--border); color: var(--accent);
 }
+/* A picture whose thumbnail this device can't show (2.1.2-t7): the picture's symbol, quieter than a booklet's. */
+.extra-nopic { color: var(--text-dim); }
 .extra-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: calc(12px * var(--ui-chrome, 1)); }
 
 /* A phone upright: the EXTRA tab is the grid, three across (album-phone.css says what the other tabs show). */
@@ -69,6 +71,9 @@
 .xv-book { display: flex; flex-direction: column; align-items: center; gap: 14px; max-width: 32em; padding: 0 24px; color: #fff; text-align: center; }
 .xv-book-sym { color: var(--accent); }
 .xv-book-name { font-size: calc(17px * var(--ui-chrome, 1)); overflow-wrap: anywhere; }
+/* A picture no way shows here (2.1.2-t7): its slide says so, in the booklet's layout. */
+.xv-cannot .xv-book-sym { color: rgba(255, 255, 255, .6); }
+.xv-cannot-why { color: rgba(255, 255, 255, .72); font-size: calc(14px * var(--ui-chrome, 1)); }
 .xv-open {
   min-height: var(--ctl-h); padding: 0 20px; border: 1px solid var(--accent); border-radius: 999px;
   background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 600; cursor: pointer;
