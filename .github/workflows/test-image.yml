@@ -74,7 +74,7 @@ jobs:
       # the runner's pulls on 2026-12-16 ("authentication required"), and the image failed before anything was built.
       - uses: docker/setup-qemu-action@v3
         with:
-          image: mirror.gcr.io/tonistiigi/binfmt:latest
+          image: mirror.gcr.io/tonistiigi/binfmt:qemu-v10.2.3
 
       - uses: docker/setup-buildx-action@v3
         with:

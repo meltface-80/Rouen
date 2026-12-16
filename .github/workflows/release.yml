@@ -253,7 +253,7 @@ jobs:
       - uses: docker/setup-qemu-action@v3
         if: steps.have.outputs.exists == 'false'
         with:
-          image: mirror.gcr.io/tonistiigi/binfmt:latest
+          image: mirror.gcr.io/tonistiigi/binfmt:qemu-v10.2.3
 
       - uses: docker/setup-buildx-action@v3
         if: steps.have.outputs.exists == 'false'
