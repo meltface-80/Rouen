@@ -70,9 +70,15 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # QEMU's binfmt and BuildKit from Google's mirror of Docker Hub, as the Dockerfile takes Go: Docker Hub refused
+      # the runner's pulls on 2026-12-16 ("authentication required"), and the image failed before anything was built.
       - uses: docker/setup-qemu-action@v3
+        with:
+          image: mirror.gcr.io/tonistiigi/binfmt:qemu-v10.2.3
 
       - uses: docker/setup-buildx-action@v3
+        with:
+          driver-opts: image=mirror.gcr.io/moby/buildkit:buildx-stable-1
 
       - name: Build and push the test image
         uses: docker/build-push-action@v6

@@ -6,6 +6,15 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.1.2-t3] — 2026-12-16
+
+### Fixed
+
+- The image builds again. Docker Hub turned away GitHub's build machines on 2026-12-16, and every image build stopped
+  before any of Rouen was built: the class of error is a build that reached Docker Hub itself. Its build tools
+  (BuildKit, QEMU) and Node's base image now come through Google's mirror of Docker Hub, as Go's already did, and a
+  check fails any workflow step or Dockerfile stage that reaches Docker Hub directly. The image is the same.
+
 ## [2.1.2-t2] — 2026-12-16
 
 ### Changed
