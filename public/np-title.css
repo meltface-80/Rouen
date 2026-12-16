@@ -69,3 +69,10 @@
   .np-screen .np-meta { height: auto; }
   .modal.np-mode.tab-album .modal-body { scrollbar-gutter: stable; }
 }
+
+/* With Waveform on, the seek bar's room is the waveform's whatever the track (2.1.1-t14; np-wave.js sets .wave-room
+   while the switch is on): it grew from 14px to 64px only once a waveform arrived (style.css's .has-wave), so the cover
+   above it, the screen's flexible piece, shrank when one came and grew back for a track with none. A range centres its
+   track and thumb in its own box, so the plain line sits where the waveform's midline would, and the room is the same
+   bar's to drag. Off, the plain bar, as before. */
+.np-progress.wave-room .np-seek { height: var(--wave-h); }

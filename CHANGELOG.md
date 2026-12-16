@@ -6,6 +6,18 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.1.1-t14] — 2026-12-16
+
+### Fixed
+
+- **With Waveform on, Now playing's cover no longer changes size when a track's waveform arrives.** 2.1.1-t11 kept the
+  rows under the title one height, but the seek bar still grew from its plain 14px to the waveform's 64px only once a
+  waveform came: the cover was about 40px larger while the waveform was asked for, shrank when it arrived, and grew back
+  for a track with none (a stream your server can't identify). While the Waveform switch is on, the seek bar now has
+  the waveform's height whatever the track, the plain line centred in it where the waveform's midline would be; off,
+  the plain bar, as before. The waveform's drawing and fetching moved out of `public/app.js` into `public/np-wave.js`
+  unchanged. Class of error: a box sized by content that arrives later. The gate: `test/dom/np-wave-room.test.js`.
+
 ## [2.1.1-t13] — 2026-12-16
 
 ### Changed
