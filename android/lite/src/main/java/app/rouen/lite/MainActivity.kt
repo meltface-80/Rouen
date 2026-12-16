@@ -13,12 +13,14 @@ import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import android.webkit.WebResourceRequest
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import android.widget.TextView
 import java.net.HttpURLConnection
 import java.net.URISyntaxException
@@ -27,10 +29,16 @@ import java.net.URL
 /**
  * Rouen's page, from the server on this device (dev/design/rouen-lite.md §3): the service is started, then the page is
  * shown once the server answers. Until then, "Starting Rouen Lite…"; if Node ended, why, from its log's last word.
+ * Over it, Rouen's logo until the page is on screen, 10 seconds at most, each time the app comes on screen ([Splash],
+ * android-app.md §4.15, 2.1.1-t21, #687).
  */
 class MainActivity : ComponentActivity() {
     private lateinit var web: WebView
     private lateinit var status: TextView
+    private lateinit var root: FrameLayout
+    private lateinit var splash: Splash
+    /** The page has been on screen (its first paint): Rouen Lite is connected, its server being in this process. */
+    private var painted = false
     private val main = Handler(Looper.getMainLooper())
     private var shown = false
 
@@ -43,7 +51,9 @@ class MainActivity : ComponentActivity() {
             textSize = 18f
             gravity = Gravity.CENTER
         }
-        setContentView(status)
+        root = FrameLayout(this).apply { addView(status, whole()) }
+        setContentView(root)
+        splash = Splash(this, root, Color.parseColor("#0E1012"))   // up from onStart until the page is on screen (#687)
         web = WebView(this).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
@@ -74,6 +84,12 @@ class MainActivity : ComponentActivity() {
                     if (intent != null) open(intent)
                     return true
                 }
+
+                // The page's first paint: connected, and the logo goes (#687).
+                override fun onPageCommitVisible(view: WebView, url: String?) {
+                    painted = true
+                    splash.follow(true)
+                }
             }
             // The page's downloads (a backup, a playlist, a log): a link goes nowhere in a WebView (the review).
             addJavascriptInterface(Bridge(), "RouenLite")
@@ -99,6 +115,15 @@ class MainActivity : ComponentActivity() {
         }
         RouenService.start(this)
         waitForServer(System.currentTimeMillis())
+    }
+
+    /** The whole screen, for a view in [root]. */
+    private fun whole() = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+
+    /** On screen (opened, restored, or brought back): Rouen's logo until the page is (#687). */
+    override fun onStart() {
+        super.onStart()
+        splash.onScreen(painted)
     }
 
     /** An intent from a link, started; without an app for it, its own web fallback (an intent:// link's), if any. */
@@ -130,7 +155,13 @@ class MainActivity : ComponentActivity() {
             main.post {
                 when {
                     shown -> {}
-                    up -> { shown = true; setContentView(web); web.loadUrl("http://127.0.0.1:${NodeRunner.PORT}/") }
+                    up -> {
+                        shown = true
+                        // In the status's place, under the logo while it stands.
+                        root.removeView(status)
+                        root.addView(web, 0, whole())
+                        web.loadUrl("http://127.0.0.1:${NodeRunner.PORT}/")
+                    }
                     NodeRunner.exitCode != null -> status.text = "Rouen stopped (${NodeRunner.exitCode}): it starts again in a moment."
                     System.currentTimeMillis() - since > 180_000 -> status.text = "Rouen hasn't started after three minutes."
                     else -> main.postDelayed({ waitForServer(since) }, 500)
