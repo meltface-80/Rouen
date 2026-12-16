@@ -6,6 +6,19 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.1.1-t17] — 2026-12-16
+
+### Changed
+
+- **The label scan's card is in Settings → Record labels (#679),** under Label data and Force rescan, the rescan it
+  reports on, rather than at the head of the Labels screen, which is now the labels alone. It says what it said
+  before: what the scan is doing, how far it has come and the time left, why it waits, and where every album's label
+  comes from. It is there while that page is open and Record labels is on, asks again at once when a scan begins from
+  that page (Force rescan, the switch turned on, a new folder depth), and goes, with its polls, when the page is left,
+  Settings closed or the switch turned off. The Labels screen with no labels yet, while the scan runs, points to it.
+  Record labels' settings moved out of `public/app.js` into `public/labels-settings.js` with it, their behaviour
+  unchanged. The gates: `test/dom/labels-status.test.js` and `test/dom/labels-settings.test.js`.
+
 ## [2.1.1-t16] — 2026-12-16
 
 ### Fixed

@@ -1,17 +1,17 @@
 // @ts-check
 /*
- * labels-status.js — the label scan, said plainly, at the top of the Labels screen (dev/design/labels.md §5, L2,
- * 2.0.9-t27). In place of the thin bar that only moved: what the scan is doing ("Asking MusicBrainz", "312 of 1,140
- * albums · about 20 min left"), why it waits (Roon's labels, Roon importing), which service stopped, when it last
- * checked and next will; and under it where every album's label comes from (Roon, your files, the outside services,
- * none yet).
+ * labels-status.js — the label scan, said plainly, in Settings → Record labels under Label data and Force rescan
+ * (dev/design/labels.md §5; L2, 2.0.9-t27, at the head of the Labels screen until 2.1.1-t17 moved it here, #679). In
+ * place of the thin bar that only moved: what the scan is doing ("Asking MusicBrainz", "312 of 1,140 albums · about
+ * 20 min left"), why it waits (Roon's labels, Roon importing), which service stopped, when it last checked and next
+ * will; and under it where every album's label comes from (Roon, your files, the outside services, none yet).
  *
- *   window.__labelsStatus.show(grid, active)  app.js, on the label list: the card leads the grid while active() holds
- *   window.__labelsStatus.hide()              app.js, leaving Labels: card, poll and watch gone
+ *   window.__labelsStatus.sync()   public/labels-settings.js, each time the Record labels switch is set, read or refused
+ *   window.__labelsStatus.again()  public/labels-settings.js, a scan begun there: ask now, not at the next poll
+ *   window.__labelsStatus.say(j)   the card's words for one answer (test/dom/labels-status.test.js)
  *
- * It asks /api/labels-scan-status every 4 s while the scan runs or waits, every 30 s otherwise. app.js redraws the grid
- * (skeletons, tiles, the empty state); the card is put back first after each, while active() holds, so a parked list
- * (the artist view borrowing the grid) is left alone.
+ * The card is there while that page is open and Record labels is on, and asks /api/labels-scan-status every 4 s while
+ * the scan runs or waits, every 30 s otherwise. The page closed, left, or the switch off: the card and its polls go.
  */
 (function () {
   "use strict";
@@ -23,9 +23,6 @@
     ["outside", "Outside services", "#6f8fb3"], ["none", "None yet", "transparent"]];
 
   /** @type {HTMLElement | null} */ let card = null;
-  /** @type {HTMLElement | null} */ let host = null;
-  /** @type {(() => boolean) | null} */ let isActive = null;
-  /** @type {MutationObserver | null} */ let watch = null;
   /** @type {any} */ let timer = null;
   let seq = 0;
 
@@ -141,11 +138,6 @@
     }
   }
 
-  function lead() {
-    if (!card || !host || !isActive || !isActive()) return;
-    if (host.firstElementChild !== card) host.insertBefore(card, host.firstChild);
-  }
-
   async function poll() {
     const mine = ++seq;
     let busy = false;
@@ -160,33 +152,51 @@
     timer = setTimeout(poll, busy ? BUSY_MS : IDLE_MS);
   }
 
-  /** @param {HTMLElement} grid @param {() => boolean} active */
-  function show(grid, active) {
-    host = grid; isActive = active;
-    if (!card) {
-      card = el("div", "lbl-status");
-      card.setAttribute("role", "status");
-      card.textContent = "Checking the label scan…";
-    }
-    if (!watch && typeof MutationObserver === "function") {
-      watch = new MutationObserver(lead);
-      watch.observe(grid, { childList: true });
-    }
-    lead();
+  // Settings → Record labels (public/settings-sheet.js, built before this runs): the page, the sheet it is in, the
+  // switch, and the Label data block the card goes in, under Force rescan and its note.
+  const pane = document.querySelector('.settings-pane[data-pane="labels"]');
+  const overlay = document.getElementById("settings-overlay");
+  const toggle = /** @type {HTMLInputElement | null} */ (document.getElementById("labels-enabled"));
+  const rescan = document.getElementById("force-rescan-btn");
+  const block = rescan ? rescan.closest(".settings-block") : null;
+
+  /** The page in view, in an open sheet, with Record labels on. */
+  function wanted() {
+    return !!(pane && overlay && toggle && block) && !pane.classList.contains("hidden")
+      && !overlay.classList.contains("hidden") && toggle.checked;
+  }
+
+  function stop() {
+    seq++;
+    if (timer) clearTimeout(timer);
+    timer = null;
+    if (card) card.remove();
+    card = null;
+  }
+
+  function sync() {
+    if (!wanted()) { stop(); return; }
+    if (card) return;
+    card = el("div", "lbl-status");
+    card.setAttribute("role", "status");
+    card.textContent = "Checking the label scan…";
+    /** @type {Element} */ (block).appendChild(card);
+    poll();
+  }
+
+  function again() {
+    if (!card) return;
     if (timer) clearTimeout(timer);
     timer = null;
     poll();
   }
 
-  function hide() {
-    seq++;
-    if (timer) clearTimeout(timer);
-    timer = null;
-    if (watch) watch.disconnect();
-    watch = null;
-    if (card) card.remove();
-    card = null; host = null; isActive = null;
+  // The page shown or left, the sheet opened or closed (its close button, Escape, the phone's Back): each a class.
+  if (pane && overlay && typeof MutationObserver === "function") {
+    const watch = new MutationObserver(sync);
+    watch.observe(pane, { attributes: true, attributeFilter: ["class"] });
+    watch.observe(overlay, { attributes: true, attributeFilter: ["class"] });
   }
 
-  /** @type {any} */ (window).__labelsStatus = { show, hide, say };
+  /** @type {any} */ (window).__labelsStatus = { sync, again, say };
 })();
