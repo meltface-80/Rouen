@@ -6,6 +6,17 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.1.1-t16] — 2026-12-16
+
+### Fixed
+
+- **Random albums shows each album once (#693).** An album your library holds twice (from your files and from Qobuz,
+  or two Qobuz copies) came up as a pair, side by side: the daily draw orders albums by a hash of title and artist, and
+  the two copies share both, so every draw that took one took the other. The draw now takes one of each album, by the
+  identity plays are counted by, and the same albums otherwise, in the same order. "Not played in 6 months" draws the
+  same way. The draw moved out of `index.js` into `lib/seeded-draw.js` with it. Class of error: a ranking key that is
+  not unique, taken as if it named one record. The gate: `test/unit/seeded-draw.test.js`.
+
 ## [2.1.1-t15] — 2026-12-16
 
 ### Fixed

@@ -9,11 +9,12 @@ const DAY = 24 * 60 * 60 * 1000;
 const ALBUMS = [{ offset: 0, title: "A", subtitle: "x", image_key: "a" }, { offset: 1, title: "B", subtitle: "y" }, { offset: 2, title: "C", subtitle: "z" }];
 
 function mount(o = {}) {
-  const routes = {}; const asked = [];
+  const routes = {}; const asked = []; const drawn = [];
   mountHomeUnplayed({ get: (p, h) => { routes[p] = h; } }, Object.assign({
     connected: () => true, ensureIndex: async () => {}, albums: () => ALBUMS, firstPlay: () => Date.now() - 400 * DAY,
     heardSince: (cutoff) => { asked.push(cutoff); return new Set(["b"]); }, listenKey: (al) => al.title.toLowerCase(),
-    seed: (raw) => (raw === undefined ? null : Number(raw)), seededPick: (pool, n) => pool.slice(0, n),
+    seed: (raw) => (raw === undefined ? null : Number(raw)),
+    draw: (pool, n, seed) => { drawn.push(seed); return pool.slice(0, n); },
     withSource: (tile) => Object.assign({ source: "local" }, tile),
   }, o));
   const call = async (query = {}) => {
@@ -22,7 +23,7 @@ function mount(o = {}) {
     await routes["/api/home/unplayed"]({ query }, res);
     return { status, body };
   };
-  return { call, asked };
+  return { call, asked, drawn };
 }
 
 test("not connected: 503, as before", async () => {
@@ -54,4 +55,11 @@ test("everything heard: an empty row; a failure answers 500", async () => {
   assert.deepEqual((await mount({ heardSince: () => new Set(["a", "b", "c"]) }).call()).body, { albums: [], total: 0, months: 6 });
   const r = await mount({ ensureIndex: async () => { throw new Error("boom"); } }).call();
   assert.equal(r.status, 500);
+});
+
+test("#693: the row is the one-each draw, seeded or afresh", async () => {
+  const m = mount();
+  await m.call({ seed: "7" });
+  await m.call({});
+  assert.deepEqual(m.drawn, [7, null], "the seed, and none for a fresh draw: both through draw");
 });
