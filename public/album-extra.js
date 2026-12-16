@@ -1,8 +1,8 @@
 // @ts-check
 /*
- * album-extra.js — an album page's Extra (2.1.2-t4, dev/design/album-extra.md §4–§5): the artwork in the album's
- * folder in /music beyond its front cover, from /api/album/files (lib/routes/album-files.js), and a viewer to swipe
- * through it. Its look is album-extra.css, loaded beside it.
+ * album-extra.js — an album page's Extra (2.1.2-t4 and t5, dev/design/album-extra.md §4–§6): the artwork and booklets
+ * in the album's folder in /music beyond its front cover, from /api/album/files (lib/routes/album-files.js), and a
+ * viewer to swipe through them. Its look is album-extra.css, loaded beside it; a booklet opens in album-booklet.js.
  *
  * Where it shows (album-extra.css says which, by the screen):
  *   * a phone upright: the EXTRA tab, last (album-phone.js shows the tab once this says there is some:
@@ -11,14 +11,17 @@
  *   * landscape from 720px (the three columns, a phone on its side, a desktop): a button beside Share, which opens the
  *     viewer at the first.
  * Nothing at all when the album has none: no /music, an album not there (a streaming one), or nothing but the cover.
- * Booklets (PDFs) are listed by the server but left out here until their viewer comes (2.1.2-t5, §7).
+ * A booklet's tile is the booklet symbol over its name, and opens the booklet itself.
  *
- * The viewer: black, the picture as big as it fits; a swipe, or the arrow keys, to the next; "3 of 12" at the foot;
- * ‹ at the top left, Escape and Android's back (app-back.js) close it. The thumbnail stands in until the full file has
- * come, for the picture shown and the ones either side.
+ * The viewer: black, every item a slide as big as it fits, booklets first (the server's order): a booklet's slide is
+ * its symbol, its name and Open booklet, the way to it on a screen on its side, where no grid shows (the owner,
+ * 2026-12-16). A swipe, or the arrow keys, to the next; "3 of 12" at the foot; ‹ at the top left, Escape and Android's
+ * back (app-back.js) close it. The thumbnail stands in until the full file has come, for the picture shown and the
+ * ones either side.
  *
- *   RouenAlbumExtra.load()   read the open album's Extra again (tests)
- *   RouenAlbumExtra.view(i)  the viewer, at item i (tests)
+ *   RouenAlbumExtra.load()             read the open album's Extra again (tests)
+ *   RouenAlbumExtra.view(i)            the viewer, at item i (tests)
+ *   RouenAlbumExtra.pager(wrap, ctl)   a finger's drag through a strip of slides (the booklet's viewer's too)
  */
 (function albumExtra() {
   "use strict";
@@ -51,6 +54,8 @@
     }
     return s;
   }
+  /** An open book, the booklet's symbol. @param {number} size */
+  const bookIcon = (size) => icon(size, [["path", { d: "M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z" }], ["path", { d: "M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z" }]]);
 
   // ── The section (under the tracks; the phone's EXTRA tab) and the button beside Share ─────────────────────────────
   const sec = el("div", "more-section extra-section");
@@ -77,7 +82,7 @@
     return a && a.title ? { title: String(a.title), artist: String(a.subtitle || "").trim() } : null;
   }
   const open = () => !modal.classList.contains("hidden") && !modal.classList.contains("np-mode");
-  /** @typedef {{ id: string, name: string }} Item */
+  /** @typedef {{ id: string, name: string, kind: string }} Item */
   /** @type {Item[]} */
   let items = [];
   /** @type {{ title: string, artist: string } | null} */
@@ -100,14 +105,24 @@
     list.forEach((it, k) => {
       const tile = /** @type {HTMLButtonElement} */ (el("button", "extra-tile"));
       tile.type = "button";
-      tile.setAttribute("aria-label", it.name);
-      const img = /** @type {HTMLImageElement} */ (el("img", "extra-thumb"));
-      img.alt = "";
-      img.loading = "lazy";
-      img.decoding = "async";
-      img.src = urlOf(it, true);
-      tile.append(img, el("span", "extra-name", it.name));
-      tile.addEventListener("click", () => { view(k, tile); });
+      if (it.kind === "pdf") {
+        // No thumbnail: the booklet's symbol, and the booklet itself on a tap.
+        tile.classList.add("extra-booklet");
+        tile.setAttribute("aria-label", `${it.name}, booklet`);
+        const book = el("span", "extra-book");
+        book.appendChild(bookIcon(40));
+        tile.append(book, el("span", "extra-name", it.name));
+        tile.addEventListener("click", () => { booklet(k, tile); });
+      } else {
+        tile.setAttribute("aria-label", it.name);
+        const img = /** @type {HTMLImageElement} */ (el("img", "extra-thumb"));
+        img.alt = "";
+        img.loading = "lazy";
+        img.decoding = "async";
+        img.src = urlOf(it, true);
+        tile.append(img, el("span", "extra-name", it.name));
+        tile.addEventListener("click", () => { view(k, tile); });
+      }
       grid.appendChild(tile);
     });
     modal.dataset.extra = "some";
@@ -122,7 +137,7 @@
     shownFor = key;
     album = a;
     const mine = ++seq;
-    close();
+    shut();
     none("");
     if (!a) return;
     /** @type {any} */
@@ -130,15 +145,14 @@
     try { const r = await fetch("/api/album/files?" + new URLSearchParams(a), { cache: "no-store" }); j = r.ok ? await r.json() : null; }
     catch (e) { j = null; }   // Extra is extra: the page stands without it, and the album opened again asks again
     if (mine !== seq) return;
-    // Pictures only until the booklet's viewer comes (2.1.2-t5): a PDF in a new tab shows nothing in the Android apps.
     const list = (j && Array.isArray(j.items) ? j.items : [])
-      .filter((/** @type {any} */ it) => it && typeof it.id === "string" && it.id && it.kind === "image")
-      .map((/** @type {any} */ it) => ({ id: it.id, name: String(it.name || it.id) }));
+      .filter((/** @type {any} */ it) => it && typeof it.id === "string" && it.id && (it.kind === "image" || it.kind === "pdf"))
+      .map((/** @type {any} */ it) => ({ id: it.id, name: String(it.name || it.id), kind: String(it.kind) }));
     if (list.length) render(list); else none("none");
   }
 
   // ── The viewer ──────────────────────────────────────────────────────────────────────────────────────────────────
-  /** @type {{ wrap: HTMLElement, strip: HTMLElement, imgs: HTMLImageElement[], count: HTMLElement, x: HTMLButtonElement, at: number } | null} */
+  /** @type {{ wrap: HTMLElement, strip: HTMLElement, imgs: Array<HTMLImageElement | null>, count: HTMLElement, x: HTMLButtonElement, at: number } | null} */
   let v = null;
   /** @type {HTMLElement | null} */
   let from = null;
@@ -158,13 +172,24 @@
     wrap.setAttribute("aria-modal", "true");
     wrap.setAttribute("aria-label", "Extra artwork");
     const strip = el("div", "xv-strip");
-    const imgs = items.map((it) => {
+    const imgs = items.map((it, k) => {
       const slide = el("div", "xv-slide");
+      strip.appendChild(slide);
+      if (it.kind === "pdf") {
+        const book = el("div", "xv-book");
+        const opens = /** @type {HTMLButtonElement} */ (el("button", "xv-open", "Open booklet"));
+        opens.type = "button";
+        opens.addEventListener("click", () => { booklet(k, opens); });
+        const sym = bookIcon(72);
+        sym.classList.add("xv-book-sym");
+        book.append(sym, el("div", "xv-book-name", it.name), opens);
+        slide.appendChild(book);
+        return null;
+      }
       const img = /** @type {HTMLImageElement} */ (el("img", "xv-img"));
       img.alt = it.name;
       img.draggable = false;
       slide.appendChild(img);
-      strip.appendChild(slide);
       return img;
     });
     const x = /** @type {HTMLButtonElement} */ (el("button", "xv-close icon-btn"));
@@ -177,8 +202,8 @@
     count.setAttribute("aria-live", "polite");
     wrap.append(strip, x, count);
     document.body.appendChild(wrap);
-    v = { wrap, strip, imgs, count, x, at: 0 };
-    swipe(wrap);
+    const mine = v = { wrap, strip, imgs, count, x, at: 0 };
+    pager(wrap, { strip, at: () => mine.at, n: () => items.length, go, live: () => v === mine });
     go(i, false);
     x.focus({ preventScroll: true });
   }
@@ -187,7 +212,7 @@
   function fill(k) {
     if (!v || k < 0 || k >= items.length) return;
     const img = v.imgs[k];
-    if (img.dataset.asked) return;
+    if (!img || img.dataset.asked) return;
     img.dataset.asked = "1";
     img.src = urlOf(items[k], true);
     const full = new Image();
@@ -206,6 +231,18 @@
     for (const k of [v.at, v.at + 1, v.at - 1]) fill(k);
   }
 
+  /** The booklet at k, in album-booklet.js's viewer. @param {number} k @param {HTMLElement} opener */
+  function booklet(k, opener) {
+    const b = W.RouenAlbumBooklet;
+    if (b && items[k] && open()) b.open({ url: urlOf(items[k], false), name: items[k].name, opener });
+  }
+
+  /** The booklet's viewer, then the artwork's: what an album changed or closed leaves open. */
+  function shut() {
+    if (W.RouenAlbumBooklet) W.RouenAlbumBooklet.close();
+    close();
+  }
+
   function close() {
     if (!v) return;
     v.wrap.remove();
@@ -215,21 +252,27 @@
     if (back && document.contains(back) && open()) back.focus({ preventScroll: true });
   }
 
-  /** A finger's drag through the pictures: past a quarter of the width, or a flick, to the next. @param {HTMLElement} wrap */
-  function swipe(wrap) {
+  /**
+   * A finger's drag through a strip of slides: past a quarter of the width, or a flick, to the next; past either end it
+   * gives a little and comes back. Zoomed in by the browser's pinch, a finger pans and turns no page. A press on a
+   * button is that button's.
+   * @param {HTMLElement} wrap
+   * @param {{ strip: HTMLElement, at: () => number, n: () => number, go: (i: number, slide: boolean) => void, live: () => boolean }} c
+   */
+  function pager(wrap, c) {
     /** @type {{ id: number, x: number, y: number, t: number, dx: number, dragging: boolean } | null} */
     let p = null;
     const vv = W.visualViewport;
-    // Zoomed in by the browser's pinch: a finger pans the picture, and turns no page.
     const touch = () => { wrap.style.touchAction = zoomed() ? "manipulation" : "pinch-zoom"; };
     touch();
     if (vv) vv.addEventListener("resize", touch);
     wrap.addEventListener("pointerdown", (e) => {
-      if (!v || zoomed() || !e.isPrimary || e.target === v.x) return;
+      const on = /** @type {Element | null} */ (e.target);
+      if (!c.live() || zoomed() || !e.isPrimary || (on && on.closest && on.closest("button"))) return;
       p = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), dx: 0, dragging: false };
     });
     wrap.addEventListener("pointermove", (e) => {
-      if (!v || !p || e.pointerId !== p.id) return;
+      if (!c.live() || !p || e.pointerId !== p.id) return;
       const dx = e.clientX - p.x, dy = e.clientY - p.y;
       if (!p.dragging) {
         if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { p = null; return; }
@@ -237,43 +280,52 @@
         p.dragging = true;
         try { wrap.setPointerCapture(e.pointerId); } catch (err) { /* the pointer already gone: the drag ends on its own up */ }
       }
-      // Past either end, it gives a little and comes back.
-      const end = (dx > 0 && v.at === 0) || (dx < 0 && v.at === items.length - 1);
+      const at = c.at(), end = (dx > 0 && at === 0) || (dx < 0 && at === c.n() - 1);
       p.dx = end ? dx / 3 : dx;
-      v.strip.style.transition = "none";
-      v.strip.style.transform = `translateX(calc(${-v.at * 100}% + ${p.dx}px))`;
+      c.strip.style.transition = "none";
+      c.strip.style.transform = `translateX(calc(${-at * 100}% + ${p.dx}px))`;
     });
     const up = (/** @type {PointerEvent} */ e) => {
-      if (!v || !p || e.pointerId !== p.id) return;
+      if (!c.live() || !p || e.pointerId !== p.id) return;
       const was = p;
       p = null;
       if (!was.dragging) return;
       const w = wrap.clientWidth || 1, fast = Math.abs(was.dx) / Math.max(1, performance.now() - was.t) > 0.5;
-      if (e.type === "pointerup" && (was.dx < -w / 4 || (fast && was.dx < -20))) go(v.at + 1, true);
-      else if (e.type === "pointerup" && (was.dx > w / 4 || (fast && was.dx > 20))) go(v.at - 1, true);
-      else go(v.at, true);
+      if (e.type === "pointerup" && (was.dx < -w / 4 || (fast && was.dx < -20))) c.go(c.at() + 1, true);
+      else if (e.type === "pointerup" && (was.dx > w / 4 || (fast && was.dx > 20))) c.go(c.at() - 1, true);
+      else c.go(c.at(), true);
     };
     wrap.addEventListener("pointerup", up);
     wrap.addEventListener("pointercancel", up);
-    new MutationObserver(() => { if (!wrap.isConnected && vv) vv.removeEventListener("resize", touch); }).observe(document.body, { childList: true });
+    const gone = new MutationObserver(() => {
+      if (wrap.isConnected) return;
+      if (vv) vv.removeEventListener("resize", touch);
+      gone.disconnect();
+    });
+    gone.observe(document.body, { childList: true });
   }
 
   // The viewer's keys, before the album page hears them: Escape closes it (not the page), the arrows turn, and Tab
-  // stays on its one button.
+  // goes between its buttons.
   document.addEventListener("keydown", (e) => {
     if (!v) return;
     if (e.key === "Escape") { e.stopPropagation(); e.preventDefault(); close(); return; }
     if (e.key === "ArrowRight" || e.key === "ArrowLeft") { e.stopPropagation(); e.preventDefault(); go(v.at + (e.key === "ArrowRight" ? 1 : -1), true); return; }
-    if (e.key === "Tab") { e.preventDefault(); v.x.focus(); }
+    // Tab: between ‹ and a booklet's Open booklet, on the slide shown (two at most, so Shift+Tab is the same way).
+    if (e.key === "Tab") {
+      e.preventDefault();
+      const stops = [v.x, ...Array.from(v.strip.children[v.at].querySelectorAll("button"))];
+      stops[(stops.indexOf(/** @type {any} */ (document.activeElement)) + 1) % stops.length].focus();
+    }
   }, true);
 
   // An album opened (its title drawn), Now playing over it and back, the page closed: read again when it is shown.
   // Closed: its read stops, and nothing is left saying it has some; Now playing over it keeps them, the viewer shut.
   const changed = () => {
-    if (!open()) { close(); if (modal.classList.contains("hidden")) { shownFor = ""; seq++; none(""); } return; }
+    if (!open()) { shut(); if (modal.classList.contains("hidden")) { shownFor = ""; seq++; none(""); } return; }
     void load();
   };
   new MutationObserver(changed).observe(title, { childList: true, characterData: true, subtree: true });
   new MutationObserver(changed).observe(modal, { attributes: true, attributeFilter: ["class"] });
-  W.RouenAlbumExtra = { load: () => { shownFor = ""; return load(); }, view };
+  W.RouenAlbumExtra = { load: () => { shownFor = ""; return load(); }, view, pager };
 })();

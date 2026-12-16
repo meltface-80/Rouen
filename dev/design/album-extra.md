@@ -80,18 +80,21 @@ shows nothing. The same album is asked once while its page stays open.
 |---|---|
 | A phone upright (the tabs, `album-phone.md` §3) | An **EXTRA** tab, last, after VERSIONS when that is there. The tab is the grid. |
 | A tablet upright, and any page 720px or wider held upright | **Extra**, a section **under the tracks**, in their column: its heading, then the grid. |
-| Any screen 720px or wider held on its side: the three columns (`album-view-landscape.md`), a phone on its side, a desktop window | An **Extra** button in the top-right corner, **beside Share**, the same size and look (two pictures, one behind the other). It opens the viewer at the first item. While tracks are being chosen the selection's menu has that place, and the button gives way to it. |
+| Any screen 720px or wider held on its side: the three columns (`album-view-landscape.md`), a phone on its side, a desktop window | An **Extra** button in the top-right corner, **beside Share**, the same size and look (two pictures, one behind the other). It opens the viewer at the first item, a booklet when the album has one (§5). While tracks are being chosen the selection's menu has that place, and the button gives way to it. |
 
 **The grid**: square tiles, three across on a phone and four on a tablet, each the thumbnail (`object-fit: cover`),
 its name under it in one line cut with an ellipsis. **A booklet's tile** is the booklet symbol (an open book, drawn
 in the page's brass like the other icons) over the PDF's name, as there is no thumbnail to show. A tap on a tile
-opens the viewer at that item.
+opens the viewer at that item, and a booklet's tile the booklet itself (§6).
 
 ## 5. The viewer
 
 A layer over the album page, black, the item centred and as big as it fits: **full width in portrait, full height in
 landscape** (`object-fit: contain` within the screen less the safe areas).
 
+- **Every item is a slide**, in the listing's order, so a booklet comes first. A booklet's slide is its symbol, its name
+  and an **Open booklet** button, which opens the booklet (§6); with the grid hidden on a screen held on its side, this
+  is the way to a booklet there (the owner, 2026-12-16: "First slide in the viewer"). The count counts it.
 - **Swipe** left and right through the album's artwork (a finger that drags the item, which snaps to the next past a
   quarter of the width or on a flick), the arrow keys on a keyboard, and a count at the foot ("3 of 12").
 - **‹** at the top left closes it, as every Back in Rouen (2.1.2-t1); Escape and Android's back close it too
@@ -105,21 +108,42 @@ landscape** (`object-fit: contain` within the screen less the safe areas).
 
 ## 6. The booklet
 
-A booklet's tile opens the **booklet viewer**: the PDF paged, one page at a time, as big as it fits (full width in
-portrait, full height in landscape), swiped like the artwork, with "Page 3 of 24" at the foot and ‹ to close.
+A booklet's tile, or its slide's Open booklet, opens the **booklet viewer**: the PDF paged, one page at a time, as big
+as it fits (full width in portrait, full height in landscape), swiped like the artwork (the same drag, flick, arrow
+keys), with "Page 3 of 24" at the foot and ‹ to close. It lies over the page, and over the artwork viewer when opened
+from it; ‹, Escape and Android's back (`app-back.js`, before the artwork viewer) close it alone, and focus goes back
+to the tile or the button it was opened from. Closing the album page, or Now playing opening over it, closes it too.
 
-- Drawn by **pdf.js** (`pdfjs-dist`, Mozilla's, Apache-2.0), served by Rouen itself from `/vendor/pdfjs/` and loaded
-  only when a booklet is opened. Browsers' own PDF viewers can't be used: Android's WebView, which the Rouen apps
-  are, has none.
-- Each page is drawn at the screen's own pixel density; the pages either side are drawn ahead.
-- A PDF that can't be read says so in the viewer ("This booklet couldn't be opened") and the viewer stays closable.
+- Drawn by **pdf.js** (`pdfjs-dist` 6.5.438, Mozilla's, Apache-2.0), its legacy build (the one for older browsers and
+  WebViews), kept in `public/vendor/pdfjs/` as published: `pdf.min.mjs`, `pdf.worker.min.mjs`, and the decoders of
+  `wasm/` for JPEG 2000, JBIG2 and colour profiles (`openjpeg.wasm`, `jbig2.wasm`, `qcms_bg.wasm`), each with its
+  licence. Not the fonts or the character maps: a booklet is pictures, or carries its fonts, and a font it lacks is the
+  device's own. Loaded only when a booklet is opened (`import()`), never with the page. Browsers' own PDF viewers can't
+  be used: Android's WebView, which the Rouen apps are, has none. To move to a newer pdf.js: `npm pack pdfjs-dist@<v>`
+  and the same files from `legacy/build/` and `wasm/`, the version named here.
+- **Not in the phone's copy of the page** (`phone-page.md` §3.1): `vendor/` is left out of `/api/page/files`, so
+  Rouen for Android fetches pdf.js from Rouen the first time a booklet is opened rather than with every new version,
+  and Rouen sends `.mjs` as JavaScript, which the app's copy can't (it answers a type it doesn't know as bytes, and a
+  WebView runs no module sent so).
+- **Read in parts**: the first megabyte, then only the parts the pages shown need (HTTP `Range`, through the page's own
+  `fetch`, pdf.js's `PDFDataRangeTransport`), so a 60 MB booklet of scans shows its first page without waiting for
+  the rest, and pages never looked at are never fetched. A server that sends the whole file answers the first ask
+  whole, and that is used.
+- Each page is drawn at the screen's own pixel density, at most 4096 pixels on a side; the pages either side are
+  drawn ahead, and pages two or more away are let go, with what pdf.js keeps for them (their pictures read, their
+  drawing's steps: `cleanup()`), so a long booklet holds a phone's memory to three.
+- A PDF that can't be read says so in the viewer ("This booklet couldn't be opened"), and the viewer stays closable.
+  A part of it that doesn't come is asked again, after half a second and then two, before the viewer says the same.
+  A page that can't be drawn (a canvas the device won't give, a page pdf.js can't read) says so on its own slide
+  ("This page couldn't be drawn"), the rest of the booklet carrying on, and is tried again when turned to. Each is
+  said over a dark veil, readable over a white page. While the first page is coming, "Opening the booklet…".
 
 ## 7. Builds
 
 - **2.1.2-t4**: §2–§5, the server and the page: the tab, the grid, the button and the artwork viewer. The listing
   carries booklets, but the page leaves them out until t5: a PDF opened in a new tab shows nothing in the Android
   apps.
-- **2.1.2-t5**: §6, the booklet tiles and the booklet viewer.
+- **2.1.2-t5**: §6, the booklet tiles, the booklet's slide in the viewer and the booklet viewer.
 
 ## 8. Not in these builds
 

@@ -1,7 +1,8 @@
 "use strict";
 // ---------------------------------------------------------------------------
 // 2.1.2-t4: an album page's Extra (public/album-extra.js and .css, album-phone.js's tab, app-back.js's step;
-// dev/design/album-extra.md §4–§5). The owner, 2026-12-16: "Additional album cover artwork. … Phone: an Extra tab.
+// dev/design/album-extra.md §4–§5), with t5's booklet in it: its tile and its slide (the booklet's own viewer is
+// test/dom/album-booklet.test.js's). The owner, 2026-12-16: "Additional album cover artwork. … Phone: an Extra tab.
 // Tablet portrait: a grid under the tracks. Landscape: an Extra button next to Share. A swipe viewer, full width in
 // portrait and full height in landscape."
 //
@@ -73,8 +74,8 @@ const LOOK = `
       asked: Array.prototype.map.call(im, function (i) { var u = i.getAttribute("src"); return u ? new URLSearchParams(u.split("?")[1]).get("id") : null; }),
       focus: document.activeElement && document.activeElement.className, back: $(".xv-close") && $(".xv-close").getAttribute("aria-label") }; }
   function key(k) { document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true })); }
-  async function drag(dx, ms) {
-    var w = $(".xv-wrap"), x0 = innerWidth / 2, y = innerHeight / 2;
+  async function drag(dx, ms, on) {
+    var w = on || $(".xv-wrap"), x0 = innerWidth / 2, y = innerHeight / 2;
     function ev(type, x) { w.dispatchEvent(new PointerEvent(type, { pointerId: 7, isPrimary: true, clientX: x, clientY: y, bubbles: true })); }
     ev("pointerdown", x0); ev("pointermove", x0 + dx / 2); await window.__sleep(ms); ev("pointermove", x0 + dx); ev("pointerup", x0 + dx);
     await window.__sleep(100);
@@ -94,9 +95,10 @@ const PHONE = LOOK + `
     vw: innerWidth, scroll: [bar.scrollWidth, bar.clientWidth] });
   $('#album-tabs [data-tab="extra"]').click(); await window.__sleep(200);
   T("tab", { tiles: tiles(), tracks: seen($("#modal-tracks li")), heading: seen($("#album-extra > .section-label")), selected: $('#album-tabs [data-tab="extra"]').getAttribute("aria-selected"),
-    aside: getComputedStyle($("#modal-aside")).display });
+    aside: getComputedStyle($("#modal-aside")).display,
+    book: { sym: seen($("#album-extra .extra-booklet .extra-book svg")), label: $("#album-extra .extra-booklet").getAttribute("aria-label") } });
 
-  document.querySelectorAll("#album-extra .extra-tile")[1].click(); await window.__sleep(300);
+  document.querySelectorAll("#album-extra .extra-tile")[2].click(); await window.__sleep(300);
   var mb = $("#mini-transport"), mbb = mb && mb.getBoundingClientRect();
   var over = document.elementFromPoint(innerWidth / 2, innerHeight - 30);
   T("viewer", Object.assign(xv(), { vw: innerWidth, vh: innerHeight, overBar: !!(over && over.closest(".xv-wrap")), fit: getComputedStyle($(".xv-img")).objectFit,
@@ -105,7 +107,11 @@ const PHONE = LOOK + `
   key("ArrowLeft"); key("ArrowLeft"); key("ArrowLeft"); await window.__sleep(100); var l1 = xv().count;
   // Focus somehow behind it (a click on the page under it): Tab brings it back to ‹.
   document.getElementById("modal-close-btn").focus(); key("Tab"); var tabbed = document.activeElement && document.activeElement.className;
-  T("keys", { right: r1, left: l1, tabbed: tabbed, album: !$("#album-modal").classList.contains("hidden") });
+  // On the booklet's slide, Tab goes between ‹ and Open booklet.
+  key("Tab"); var tab2 = document.activeElement && document.activeElement.className; key("Tab"); var tab3 = document.activeElement && document.activeElement.className;
+  var bk = $(".xv-strip").children[0];
+  T("keys", { right: r1, left: l1, tabbed: tabbed, tabs: [tab2, tab3], album: !$("#album-modal").classList.contains("hidden"),
+    slide: { name: words(bk.querySelector(".xv-book-name")), open: words(bk.querySelector(".xv-open")), sym: !!bk.querySelector("svg.xv-book-sym"), img: !!bk.querySelector("img") } });
   await drag(-200, 50); var s1 = xv().count;
   await drag(-30, 400); var s2 = xv().count;
   await drag(200, 50); var s3 = xv().count;
@@ -113,15 +119,32 @@ const PHONE = LOOK + `
   await drag(60, 20); var s5 = xv().count;
   await drag(60, 600); var s6 = xv().count;
   T("swipe", [s1, s2, s3, s4, s5, s6]);
+
+  // A press on a button is that button's: a drag from Open booklet turns no page. Zoomed in by a pinch (the scale held
+  // here), a finger pans and turns no page; the viewer still hears the zoom after the page under it changed, and lets
+  // go of it once closed.
+  for (var i = 0; i < 6; i++) key("ArrowLeft");
+  await window.__sleep(100);
+  await drag(-200, 50, $(".xv-strip").children[0].querySelector(".xv-open")); var z0 = xv().count;
+  var sc = 1, let = 0, vvp = window.visualViewport, rm = vvp.removeEventListener;
+  Object.defineProperty(vvp, "scale", { configurable: true, get: function () { return sc; } });
+  vvp.removeEventListener = function (t) { if (t === "resize") let++; return rm.apply(this, arguments); };
+  var d = document.createElement("div"); document.body.appendChild(d); d.remove(); await window.__sleep(50);
+  sc = 2; vvp.dispatchEvent(new Event("resize")); var zt = $(".xv-wrap").style.touchAction;
+  await drag(-200, 50); var z1 = xv().count;
+  sc = 1; vvp.dispatchEvent(new Event("resize")); var zt2 = $(".xv-wrap").style.touchAction;
+  await drag(-200, 50); var z2 = xv().count; var held = let;
   key("Escape"); await window.__sleep(150);
+  T("zoom", { button: z0, zoomed: zt, zoomedDrag: z1, unzoomed: zt2, drag: z2, heldOpen: held, letGo: let > held });
+  vvp.removeEventListener = rm; delete vvp.scale;
   T("escaped", { viewer: !!$(".xv-wrap"), album: !$("#album-modal").classList.contains("hidden"), focus: document.activeElement && document.activeElement.className });
 
   // Android's back: the viewer first, then the album.
-  document.querySelectorAll("#album-extra .extra-tile")[0].click(); await window.__sleep(200);
+  document.querySelectorAll("#album-extra .extra-tile")[1].click(); await window.__sleep(200);
   var b1 = window.RouenBack.back(); await window.__sleep(150);
   T("back", { said: b1, viewer: !!$(".xv-wrap"), album: !$("#album-modal").classList.contains("hidden") });
   // ‹ closes it too.
-  document.querySelectorAll("#album-extra .extra-tile")[0].click(); await window.__sleep(200);
+  document.querySelectorAll("#album-extra .extra-tile")[1].click(); await window.__sleep(200);
   $(".xv-close").click(); await window.__sleep(150);
   T("closeBtn", { viewer: !!$(".xv-wrap"), album: !$("#album-modal").classList.contains("hidden") });
 
@@ -137,12 +160,12 @@ const PHONE = LOOK + `
   T("none", { tabs: tabs(), extra: $("#album-modal").dataset.extra, tracks: seen($("#modal-tracks li")), section: seen($("#album-extra")), tiles: tiles().length });
   await open(Object.assign({}, ${JSON.stringify(ALBUM)}, { offset: 4, title: "Broken" }));
   T("failed", { tabs: tabs(), extra: $("#album-modal").dataset.extra });
-  // Only booklets: nothing to show until their viewer comes (t5).
+  // A booklet alone: Extra, its one tile the booklet.
   await open(Object.assign({}, ${JSON.stringify(ALBUM)}, { offset: 5, title: "Aerial" }));
-  T("booklets", { tabs: tabs(), extra: $("#album-modal").dataset.extra });
+  T("booklets", { tabs: tabs(), extra: $("#album-modal").dataset.extra, tiles: tiles().map(function (t) { return t.name; }) });
   await open(Object.assign({}, ${JSON.stringify(ALBUM)}, { offset: 6 }));
   $('#album-tabs [data-tab="extra"]').click(); await window.__sleep(150);
-  document.querySelectorAll("#album-extra .extra-tile")[0].click(); await window.__sleep(200);
+  document.querySelectorAll("#album-extra .extra-tile")[1].click(); await window.__sleep(200);
   document.getElementById("modal-close-btn").click(); await window.__sleep(300);
   T("closed", { viewer: !!$(".xv-wrap"), extra: $("#album-modal").dataset.extra || "" });
 `;
@@ -154,7 +177,7 @@ const TABLET = LOOK + `
   T("tablet", { section: seen($("#album-extra")), heading: words($("#album-extra > .section-label")), under: Math.round(sec.top - list.bottom),
     sameColumn: Math.round(sec.left) === Math.round(list.left), tabs: seen($("#album-tabs")), button: seen($("#modal-extra-btn")),
     row: ts.filter(function (t) { return t.box.t === ts[0].box.t; }).length, square: ts[0].box.w, names: ts.map(function (t) { return t.name; }),
-    src: ts[0].src, clipped: (function () { var n = document.querySelectorAll("#album-extra .extra-name")[4]; return n.scrollWidth > n.clientWidth && getComputedStyle(n).textOverflow; })() });
+    src: ts[1].src, clipped: (function () { var n = document.querySelectorAll("#album-extra .extra-name")[5]; return n.scrollWidth > n.clientWidth && getComputedStyle(n).textOverflow; })() });
 `;
 
 const LANDSCAPE = LOOK + `
@@ -163,7 +186,8 @@ const LANDSCAPE = LOOK + `
   T("land", { button: seen($("#modal-extra-btn")), section: seen($("#album-extra")), b: b, s: s, label: $("#modal-extra-btn").getAttribute("aria-label"),
     bg: getComputedStyle($("#modal-extra-btn")).backgroundColor === getComputedStyle($("#modal-share-btn")).backgroundColor });
   $("#modal-extra-btn").click(); await window.__sleep(300);
-  T("landViewer", Object.assign(xv(), { vw: innerWidth, vh: innerHeight, img: bx(document.querySelectorAll(".xv-img")[0]) }));
+  T("landViewer", Object.assign(xv(), { vw: innerWidth, vh: innerHeight, img: bx(document.querySelectorAll(".xv-img")[0]),
+    first: { book: seen($(".xv-strip").children[0].querySelector(".xv-book")), open: seen($(".xv-strip").children[0].querySelector(".xv-open")) } }));
   key("Escape"); await window.__sleep(150);
   // Tracks being chosen: the selection's menu takes that place, and the button gives way.
   var panel = $("#album-modal .modal-panel"), fake = document.createElement("div");
@@ -178,16 +202,17 @@ test("Extra on a phone: the EXTRA tab, the viewer, its keys, swipes and back", a
   const r = harness.renderPage({ stub: STUB, driver: PHONE, name: "album-extra", windowSize: "390x844", budgetMs: 60000 });
   harness.assertNoPageError(assert, r);
 
-  await t.test("THE ONE: an album with artwork beyond its cover has the EXTRA tab, last; its grid, three across, pictures only", () => {
+  await t.test("THE ONE: an album with artwork beyond its cover has the EXTRA tab, last; its grid, three across, the booklet first", () => {
     assert.deepEqual(r.opened.tabs, ["tracks", "credits", "about", "versions", "extra"], "after VERSIONS");
     assert.deepEqual([r.opened.extra, r.opened.section, r.opened.tracks, r.opened.button], ["some", false, true, false], "opened on Tracks, no button");
     assert.match(r.opened.asked, /\/api\/album\/files\?title=Hounds\+of\+Love&artist=Kate\+Bush$/);
     assert.equal(r.tab.selected, "true");
     assert.deepEqual([r.tab.tracks, r.tab.heading, r.tab.aside], [false, false, "none"], "the tab shows the grid alone");
-    assert.deepEqual(r.tab.tiles.map((x) => x.name), ["Back", "Inlay 1", "Inlay 2", "Disc", "Obi strip, the long name of it"], "the booklet waits for t4");
+    assert.deepEqual(r.tab.tiles.map((x) => x.name), ["Booklet", "Back", "Inlay 1", "Inlay 2", "Disc", "Obi strip, the long name of it"], "the server's order");
     assert.equal(r.tab.tiles.filter((x) => x.box.t === r.tab.tiles[0].box.t).length, 3, "three across");
-    assert.equal(r.tab.tiles[0].box.w, r.tab.tiles[1].box.w);
-    assert.equal(r.tab.tiles[1].src, "/api/album/file/thumb?title=Hounds+of+Love&artist=Kate+Bush&id=Scans%2FInlay+1.jpg");
+    assert.deepEqual([r.tab.tiles[0].box.w, r.tab.tiles[0].box.h], [r.tab.tiles[1].box.w, r.tab.tiles[1].box.h], "the booklet's tile a picture's size");
+    assert.deepEqual([r.tab.tiles[0].src, r.tab.book], [null, { sym: true, label: "Booklet, booklet" }], "the booklet's symbol, no thumbnail");
+    assert.equal(r.tab.tiles[2].src, "/api/album/file/thumb?title=Hounds+of+Love&artist=Kate+Bush&id=Scans%2FInlay+1.jpg");
   });
 
   await t.test("five tabs fit a phone's width: none cut off at either edge", () => {
@@ -196,7 +221,7 @@ test("Extra on a phone: the EXTRA tab, the viewer, its keys, swipes and back", a
 
   await t.test("a tile opens the viewer at it: over everything, the mini bar too; the picture contained; it and both sides asked", () => {
     const v = r.viewer;
-    assert.deepEqual([v.role, v.modal, v.count, v.back], ["dialog", "true", "2 of 5", "Back"]);
+    assert.deepEqual([v.role, v.modal, v.count, v.back], ["dialog", "true", "3 of 6", "Back"]);
     assert.deepEqual([v.box.l, v.box.t, v.box.w, v.box.h], [0, 0, v.vw, v.vh]);
     assert.equal(v.overBar, true);
     assert.equal(v.fit, "contain");
@@ -205,14 +230,20 @@ test("Extra on a phone: the EXTRA tab, the viewer, its keys, swipes and back", a
     assert.match(v.focus, /xv-close/);
   });
 
-  await t.test("the arrow keys turn, and stop at the ends; Tab stays on ‹; the album stays under it", () => {
-    assert.deepEqual([r.keys.right, r.keys.left], ["3 of 5", "1 of 5"]);
+  await t.test("the arrow keys turn, and stop at the ends; Tab stays on ‹ and the booklet's Open; the album stays under it", () => {
+    assert.deepEqual([r.keys.right, r.keys.left], ["4 of 6", "1 of 6"]);
     assert.match(r.keys.tabbed, /xv-close/);
+    assert.match(r.keys.tabs[0], /xv-open/);
+    assert.match(r.keys.tabs[1], /xv-close/);
     assert.equal(r.keys.album, true);
   });
 
+  await t.test("the booklet is the first slide: its symbol, its name and Open booklet, no picture", () => {
+    assert.deepEqual(r.keys.slide, { name: "Booklet", open: "Open booklet", sym: true, img: false });
+  });
+
   await t.test("a swipe past a quarter turns; a short slow one springs back; a flick turns, either way", () => {
-    assert.deepEqual(r.swipe, ["2 of 5", "2 of 5", "1 of 5", "2 of 5", "1 of 5", "1 of 5"]);
+    assert.deepEqual(r.swipe, ["2 of 6", "2 of 6", "1 of 6", "2 of 6", "1 of 6", "1 of 6"]);
   });
 
   await t.test("the album's Extra gone while its tab is shown: back on Tracks, the tab hidden", () => {
@@ -229,10 +260,15 @@ test("Extra on a phone: the EXTRA tab, the viewer, its keys, swipes and back", a
     assert.deepEqual(r.closeBtn, { viewer: false, album: true });
   });
 
-  await t.test("nothing extra, a read that failed, booklets alone: no tab, back on Tracks, nothing said", () => {
+  await t.test("a drag from a button turns no page; zoomed in, a finger pans; the zoom heard while open, let go when closed", () => {
+    assert.deepEqual(r.zoom, { button: "1 of 6", zoomed: "manipulation", zoomedDrag: "1 of 6", unzoomed: "pinch-zoom", drag: "2 of 6",
+      heldOpen: 0, letGo: true });
+  });
+
+  await t.test("nothing extra, a read that failed: no tab, back on Tracks, nothing said; a booklet alone is Extra", () => {
     assert.deepEqual(r.none, { tabs: ["tracks", "credits", "about"], extra: "none", tracks: true, section: false, tiles: 0 });
     assert.deepEqual(r.failed, { tabs: ["tracks", "credits", "about"], extra: "none" });
-    assert.deepEqual(r.booklets, { tabs: ["tracks", "credits", "about"], extra: "none" });
+    assert.deepEqual(r.booklets, { tabs: ["tracks", "credits", "about", "extra"], extra: "some", tiles: ["Booklet"] });
   });
 
   await t.test("the album closed with the viewer open: the viewer goes, nothing left saying it has some", () => {
@@ -263,7 +299,8 @@ for (const [size, name] of [["1180x820", "three columns"], ["844x390", "a phone 
     assert.deepEqual([b.t, b.w, b.h], [s.t, s.w, s.h], "Share's size, on its line");
     assert.equal(s.l - b.r, 10, "beside it, one gap to its left");
     assert.equal(r.land.bg, true, "Share's look");
-    assert.deepEqual([r.landViewer.count, r.landViewer.box.w, r.landViewer.box.h], ["1 of 5", r.landViewer.vw, r.landViewer.vh]);
+    assert.deepEqual([r.landViewer.count, r.landViewer.box.w, r.landViewer.box.h], ["1 of 6", r.landViewer.vw, r.landViewer.vh]);
+    assert.deepEqual(r.landViewer.first, { book: true, open: true }, "the button's first slide is the booklet's, the way to it on its side");
     assert.deepEqual([r.landViewer.img.t, r.landViewer.img.h], [0, r.landViewer.vh], "the full height on its side");
     assert.equal(r.selecting, false, "gives way to the selection's menu");
     assert.equal(r.after.button, true);

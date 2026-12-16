@@ -6,6 +6,18 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.1.2-t5] — 2026-12-16
+
+### Added
+
+- **Booklets: an album's PDF booklet, paged.** A PDF in the album's folder shows in Extra with a booklet symbol, and a
+  tap opens it a page at a time, as big as it fits, swiped like the artwork, with "Page 3 of 24" at the foot; Back,
+  Escape or Android's back closes it. On a screen on its side, the booklet is the first slide of the Extra viewer, with
+  an Open booklet button. A booklet is read in parts, so a large one shows its first page without waiting for the
+  rest, and only the page shown and the ones either side are kept. A page that can't be drawn says so on its own
+  page. Drawn by pdf.js (Mozilla's, Apache-2.0), kept in Rouen and loaded only when a booklet is opened; Rouen for
+  Android fetches it from Rouen the first time rather than keeping a copy. Design: `dev/design/album-extra.md` §5–§6.
+
 ## [2.1.2-t4] — 2026-12-16
 
 ### Added

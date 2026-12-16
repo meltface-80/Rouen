@@ -1,6 +1,7 @@
-/* album-extra.css — an album page's Extra (2.1.2-t4, dev/design/album-extra.md §4–§5; public/album-extra.js): the
-   grid under the tracks or on the phone's EXTRA tab, the button beside Share in landscape, and the viewer. Shown only
-   while the album has some (#album-modal[data-extra="some"]), never on Now playing. */
+/* album-extra.css — an album page's Extra (2.1.2-t4 and t5, dev/design/album-extra.md §4–§6; public/album-extra.js,
+   public/album-booklet.js): the grid under the tracks or on the phone's EXTRA tab, the button beside Share in
+   landscape, the viewer, and the booklet's. Shown only while the album has some (#album-modal[data-extra="some"]),
+   never on Now playing. */
 
 .extra-section, .modal-extra { display: none; }
 .extra-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 10px; margin-top: 10px; }
@@ -11,6 +12,11 @@
 .extra-thumb {
   display: block; width: 100%; aspect-ratio: 1; object-fit: cover;
   border-radius: 6px; background: var(--bg-elev); box-shadow: 0 0 0 1px var(--border);
+}
+/* A booklet's tile: no thumbnail, the booklet's symbol in the page's brass. */
+.extra-book {
+  display: flex; align-items: center; justify-content: center; width: 100%; aspect-ratio: 1;
+  border-radius: 6px; background: var(--bg-elev); box-shadow: 0 0 0 1px var(--border); color: var(--accent);
 }
 .extra-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: calc(12px * var(--ui-chrome, 1)); }
 
@@ -42,27 +48,46 @@
 [data-palette] .modal .modal-extra:hover { background: var(--accent); color: var(--on-accent); filter: brightness(1.08); }
 
 /* The viewer: over everything (the mini bar too), black, a picture as big as it fits — the screen's width upright,
-   its height on its side. The browser's own pinch zooms it (album-extra.js lets a finger pan once zoomed). */
-.xv-wrap {
+   its height on its side. The browser's own pinch zooms it (album-extra.js lets a finger pan once zoomed). The
+   booklet's viewer (bv-) is the same, a page in place of a picture, over the artwork's when opened from it. */
+.xv-wrap, .bv-wrap {
   position: fixed; inset: 0; z-index: 420; overflow: hidden;
   background: #000; touch-action: pinch-zoom; overscroll-behavior: none;
   -webkit-user-select: none; user-select: none;
 }
-.xv-strip { display: flex; width: 100%; height: 100%; will-change: transform; }
-.xv-slide {
+.bv-wrap { z-index: 430; }
+.xv-strip, .bv-strip { display: flex; width: 100%; height: 100%; will-change: transform; }
+.xv-slide, .bv-slide {
   flex: 0 0 100%; width: 100%; height: 100%; box-sizing: border-box;
   display: flex; align-items: center; justify-content: center;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
 .xv-img { display: block; width: 100%; height: 100%; object-fit: contain; -webkit-user-drag: none; }
-.xv-close {
+.bv-slide { position: relative; }
+.bv-page { display: block; flex: none; background: #fff; }
+/* A booklet's slide in the artwork's viewer: its symbol, its name, and the way into it. */
+.xv-book { display: flex; flex-direction: column; align-items: center; gap: 14px; max-width: 32em; padding: 0 24px; color: #fff; text-align: center; }
+.xv-book-sym { color: var(--accent); }
+.xv-book-name { font-size: calc(17px * var(--ui-chrome, 1)); overflow-wrap: anywhere; }
+.xv-open {
+  min-height: var(--ctl-h); padding: 0 20px; border: 1px solid var(--accent); border-radius: 999px;
+  background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 600; cursor: pointer;
+}
+.xv-close, .bv-close {
   position: absolute; z-index: 1;
   top: calc(12px + env(safe-area-inset-top)); left: calc(12px + env(safe-area-inset-left));
   background: rgba(0,0,0,.42); border-color: rgba(255,255,255,.24); color: #fff;
 }
-[data-palette] .xv-close { border-radius: 50%; border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
-.xv-count {
+[data-palette] .xv-close, [data-palette] .bv-close { border-radius: 50%; border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.xv-count, .bv-count {
   position: absolute; left: 0; right: 0; bottom: calc(16px + env(safe-area-inset-bottom));
   color: #fff; font-size: calc(13px * var(--ui-chrome, 1)); text-align: center; text-shadow: 0 1px 3px rgba(0,0,0,.8);
   font-variant-numeric: tabular-nums; pointer-events: none;
 }
+/* What the viewer says (opening, or the booklet couldn't be read), and a page that couldn't be drawn on its own slide:
+   over a dark veil, readable over a white page. */
+.bv-msg, .bv-note {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px;
+  background: rgba(0,0,0,.72); color: #fff; font-size: calc(15px * var(--ui-chrome, 1)); text-align: center; pointer-events: none;
+}
+.bv-msg[hidden] { display: none; }

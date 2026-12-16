@@ -489,5 +489,5 @@
 // its length baseline), beside this script wherever it was served from (a test's copy rewrites the page's "/").
 (function loadNowDisc() {
   const here = document.currentScript && /** @type {HTMLScriptElement} */ (document.currentScript).src;
-  for (const f of ["now-disc.js", "album-phone.js", "signal-path.js", "album-versions.js", "album-extra.js"]) document.body.appendChild(Object.assign(document.createElement("script"), { src: here ? new URL(f, here).href : "/" + f, async: false }));
+  for (const f of ["now-disc.js", "album-phone.js", "signal-path.js", "album-versions.js", "album-extra.js", "album-booklet.js"]) document.body.appendChild(Object.assign(document.createElement("script"), { src: here ? new URL(f, here).href : "/" + f, async: false }));
 })();

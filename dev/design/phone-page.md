@@ -48,7 +48,9 @@ and that is what costs:
 - **Kept Rouen's own:** a new route, `GET /api/page/files`, answers Rouen's version and its page files, each with its
   size and SHA-256, worked out once as the server starts (with an ETag, so asking again costs one short answer). It
   also names the page's own paths and the file each is (`pages`: "/" is `index.html`, "/display" is `display.html`);
-  "/shelf" is left to Rouen, which sends it to "/" when the Shelf is switched off. It is behind Rouen's login like every
+  "/shelf" is left to Rouen, which sends it to "/" when the Shelf is switched off. `public/vendor/` (pdf.js, for the
+  album's booklet, `album-extra.md` §6) is not listed: it is fetched from Rouen when a booklet is opened. It is behind
+  Rouen's login like every
   `/api` route, and the app asks it with the WebView's own login, as the player does (`Api.kt`). The app asks it as it
   starts, whenever the way to Rouen changes, when the app comes back on screen, and when the page is loaded: a load
   waits for that one short answer (1.5 seconds to connect and 1.5 to answer, at most) and uses the store only when the
