@@ -300,11 +300,11 @@
 
           <div id="np-screen" class="np-screen hidden">
             <div class="np-track" id="np-track">—</div>
-            <div class="np-artist" id="np-artist">—</div>
+            <div class="np-meta"><div class="np-artist" id="np-artist">—</div>
             <button class="np-album" id="np-album" type="button" aria-label="Open album detail"></button>
-            <!-- What a phone's zone is hearing (v1.9.72-t12, Mandarin's): the Opus logo and 256kbps, or Lossless with its
-                 depth and rate. Filled by RouenNowPlaying.format from now_playing.format. -->
-            <div class="np-format hidden" id="np-format"></div>
+            <!-- What a phone's zone is hearing (v1.9.72-t12, Mandarin's): the Opus logo and 256kbps, or Lossless with its depth
+                 and rate, from now_playing.format. .np-meta: the rows under the title, one room of one height (np-title.css). -->
+            <div class="np-format hidden" id="np-format"></div></div>
 
             <div class="np-progress">
               <!-- Behind the seek input, not instead of it: the range is what
