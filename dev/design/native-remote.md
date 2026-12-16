@@ -2777,7 +2777,8 @@ those, sent in the turn and its answer waited for outside it. The server answers
 service has (`LibraryApi.GetLocalizedEntityText` awaits `MetadataTextProxy.GetEntityTextBlobs`), so it is the one
 **quiet** call (`methods.js` `QUIET`, `remoting.js`): its own limit of 30 seconds, and left unanswered it marks nothing
 uncertain, so a slow cloud never resets native mode's connection or holds another read up; its late answer is dropped.
-Any other call keeps the connection's 10 seconds and its rule. The `ExternalAlbumId` is read from the Album as it
+Any other call keeps the connection's 10 seconds and its rule; since 2.1.2-t8 a plain read past its limit leaves the
+connection trusted unless its answer is still out a minute later (`roon-native.md` §3, "A slow answer"). The `ExternalAlbumId` is read from the Album as it
 arrives, once: the server writes it whenever the album has one and sends the Album fully loaded (`Album_Adapter`,
 `_CompleteGetAlbumOnMutator`), so none there is Roon not having identified the album, answered at once.
 

@@ -6,6 +6,20 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.1.2-t8] — 2026-12-16
+
+### Fixed
+- **A slow answer from Roon no longer takes the whole connection down.** The owner's logs of 2026-12-16: from 22:18
+  the Core answered some reads in more than 10 seconds (a version's tracks, an album's formats, the edit-facts walk).
+  Each one made Rouen distrust the connection, so every album page said "The connection to your server is being
+  checked" for up to a minute, then the connection was replaced and the library read again (about 30 seconds of
+  "Your library hasn't been read on this connection yet"). Class of error: a plain read treated as if it could have
+  opened something on the server. A read that changes nothing and opens nothing (an album, its tracks, an artist,
+  genres, tags, edit facts, the queue, Listen later, device settings) now only fails for the caller after 10 seconds,
+  and only a read still unanswered a minute later makes the connection uncertain. Queries, pages, writes, plays, a
+  TIDAL or Qobuz album's read and the review's and services' quiet calls keep their rules. Design: `roon-native.md` §3,
+  "A slow answer"; `native-remote.md` §16.8. Gate: `test/unit/roon-direct-slow-read.test.js`.
+
 ## [2.1.2-t7] — 2026-12-16
 
 ### Changed

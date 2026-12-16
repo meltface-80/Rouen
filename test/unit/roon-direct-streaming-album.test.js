@@ -80,7 +80,7 @@ test("an album of a list: GetAlbum on the list's album object, its page as LoadA
     shown: 3 } });
   assert.deepEqual(ACTIONS.map((a) => [a.kind, a.title]), [["play_now", "Play Now"], ["play_next", "Add Next"], ["queue", "Queue"], ["radio", "Start Radio"]]);
   assert.deepEqual(listed, [["tidal", "newAlbums"]]);
-  assert.deepEqual(calls.map((c) => [c.oid, c.sig, c.args, c.opts]), [[5n, SIG.getAlbum, new BinaryWriter().long(101n).toBuffer().toString("hex"), { timeoutMs: 20000 }]]);
+  assert.deepEqual(calls.map((c) => [c.oid, c.sig, c.args, c.opts]), [[5n, SIG.getAlbum, new BinaryWriter().long(101n).toBuffer().toString("hex"), { timeoutMs: 20000, late: false }]], "not late: its answer names an object the server holds");
   assert.deepEqual(lines, ['[streaming] album "Blue": 2 tracks from your server']);
   await album.level("tidal", [...NEW, ["Blue", 0]], 0, 60);
   assert.equal(calls.length, 1, "opened again: the Album the connection holds");
