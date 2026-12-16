@@ -16,7 +16,9 @@
  *   setBanner      app.js's banner (text, sticky)
  *   loadZones      the zones, read again every 15 s once started
  *   land           Home, or the filtered wall that survived a reload
- *   reopen         the album that was open, if any
+ *   early          an album the Shelf handed over (shelf-handoff.js), opened before anything is painted; true when it
+ *                  did (2.1.2-t2: Home showed first otherwise, for as long as the server took to answer)
+ *   reopen         the album that was open, if any (not asked when early opened one)
  * window.RouenStart.timing: the waits. window.RouenStart.why(r): what a screen says for a 503 from a route that needs
  * the library.
  */
@@ -27,6 +29,7 @@
 
   /** @param {any} h */
   async function start(h) {
+    const early = h.early();
     // The layout is server-persisted, so it is the same on every device. Read it before the first paint; on failure
     // the table's own default order stands, which is a working Home rather than a blank one.
     await h.layout();
@@ -47,7 +50,7 @@
         h.setBanner(null);
         await h.loadZones();
         h.land();
-        h.reopen();
+        if (!early) h.reopen();
         setInterval(h.loadZones, timing.zonesEvery);
         return;
       }

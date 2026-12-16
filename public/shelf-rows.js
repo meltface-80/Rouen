@@ -3,8 +3,8 @@
  * shelf-rows.js — the Shelf as rows on a phone or a tablet held upright (dev/design/shelf-rows.md, 2.0.9-t6; Mandarin's
  * item 569, as Mallard's items 250, 252 and 256, ported unchanged): the albums run down the screen as spines lying down,
  * and you swipe up and down. Each row: a small cover at the left, the artist over the album, and at the right edge the
- * genre over "quality • year". No big cover in the middle. A tap opens the album view, as a tap on the case in front
- * does.
+ * genre over "quality • year". No big cover in the middle. A tap opens the album page at once, as a tap on the case in
+ * front does once it has turned (2.1.2-t2, dev/design/album-view.md §7).
  * Copyright (c) 2026 Lewis Menzies (Music Duck / MusicD)
  * Released under the MIT License. See the LICENSE file for details.
  *
@@ -44,7 +44,7 @@
   /** @param {any} h */
   function create(h) {
     const { $, esc, imageUrl } = h;
-    const root = document.documentElement, rowsEl = /** @type {HTMLElement} */ ($("#rows")), ov = $("#open");
+    const root = document.documentElement, rowsEl = /** @type {HTMLElement} */ ($("#rows"));
     const spacer = document.createElement("div");
     spacer.className = "rows-spacer";
     rowsEl.appendChild(spacer);
@@ -138,7 +138,8 @@
     const startFollow = () => { if (!following) following = requestAnimationFrame(follow); };
     $("#spin-btn").addEventListener("click", () => setTimeout(startFollow, 0));
 
-    // A tap: the album view, as a tap on the case in front opens it — the shelf at that album, turned over.
+    // A tap: the album page, as a tap on the case in front opens it — the shelf at that album, turned over (shelf-back.js
+    // opens it at once: a row has no case to turn).
     rowsEl.addEventListener("click", (e) => {
       const row = /** @type {HTMLElement|null} */ (/** @type {HTMLElement} */ (e.target).closest(".row"));
       if (!row || !h.N) return;
@@ -148,11 +149,6 @@
       h.mode = "idle"; h.vp = 0; h.p = v; h.target = v; h.flippedV = v;
       h.kick();
       mark(i);
-      // the view grows out of the row (shelf-back.js set it from the case, which isn't drawn), before its unfolding starts
-      requestAnimationFrame(() => {
-        const o = ov.getBoundingClientRect(), r = row.getBoundingClientRect();
-        ov.style.transformOrigin = `${(r.left + r.width / 2 - o.left).toFixed(1)}px ${(r.top + r.height / 2 - o.top).toFixed(1)}px`;
-      });
     });
 
     // Rows while the screen is an upright phone or tablet; the shelf as it was otherwise. Entering, the album in front

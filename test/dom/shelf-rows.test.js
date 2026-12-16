@@ -3,7 +3,8 @@
 // The Shelf as rows on a phone or a tablet held upright (dev/design/shelf-rows.md, 2.0.9-t6; Mandarin's item 569): the
 // albums down the screen, each row its cover, the artist over the album, and the genre at the right edge; the album in
 // front marked and at the top on entering, the gestures' help waiting. On its side and on a desktop, the 3D shelf.
-// A tap on a row opens its album view, as a tap on the case in front does. The list is made by the REAL lib/shelf.js.
+// A tap on a row opens its album page at once (2.1.2-t2: the remote's own, shelf-handoff.js), as a tap on the case in
+// front does once it has turned. The list is made by the REAL lib/shelf.js.
 // ---------------------------------------------------------------------------
 
 const test = require("node:test");
@@ -67,8 +68,11 @@ const DRIVER = `
     await window.__sleep(200);
     var kob = Array.prototype.find.call(document.querySelectorAll("#rows .row"), function (r) { return r.querySelector(".row-album").textContent === "Kind of Blue"; });
     T("kob", read(kob));
-    if (kob) { kob.click(); await window.__sleep(900); }
-    T("opened", { shown: !$("#open").classList.contains("hidden"), title: S().title });
+    // where the page would go, without going (the Navigation API's navigate event, cancelled)
+    navigation.addEventListener("navigate", function (e) { window.__went = new URL(e.destination.url).pathname; if (e.cancelable) e.preventDefault(); });
+    if (kob) { kob.click(); await window.__sleep(60); }
+    var handed = JSON.parse(sessionStorage.getItem("rra-modal") || "null");
+    T("opened", { went: window.__went || null, title: S().title, album: handed && handed.album.title, source: handed && handed.source });
   }
 `;
 
@@ -91,9 +95,9 @@ test("Shelf rows on an upright phone or tablet; the 3D shelf on its side and on 
     await t.test(size + ": the stage stands over the rows, its size not taken from the bar's --foot-h", () => {
       assert.deepEqual(r.stage, { overRows: true, moved: 0 });
     });
-    await t.test(size + ": a row is its cover, the artist over the album, and the genre; a tap opens it", () => {
+    await t.test(size + ": a row is its cover, the artist over the album, and the genre; a tap opens its album page at once", () => {
       assert.deepEqual(r.kob, { artist: "Miles Davis", album: "Kind of Blue", genre: "Jazz", cover: true, label: "Kind of Blue by Miles Davis" });
-      assert.deepEqual(r.opened, { shown: true, title: "Kind of Blue" });
+      assert.deepEqual(r.opened, { went: "/", title: "Kind of Blue", album: "Kind of Blue", source: "shelf" });
     });
   }
   for (const size of ["844x390", "1440x900"]) {

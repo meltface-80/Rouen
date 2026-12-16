@@ -6,6 +6,21 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.1.2-t2] — 2026-12-16
+
+### Changed
+
+- **An album on the Shelf opens Rouen's own album page.** The case in front still turns over; once it has turned, the
+  album opens on the same album page as from the Library, Home or a search, in the Shelf's zone. Its Back (‹) returns
+  to the Shelf at the album you left. The Shelf's own album view is gone, and with it tapping the cover to go back.
+
+### Fixed
+
+- **"‹ Remote" over the cover of a Shelf album on a tablet in portrait, and a Shelf album that looked unlike every
+  other album in Rouen.** Class of error: two album views kept side by side, one drifting from the other. The gate is
+  `test/dom/shelf-handoff.test.js`, which has the Shelf hand its album to the album page and the page's Back return to
+  the Shelf where it was left.
+
 ## [2.1.2-t1] — 2026-12-16
 
 ### Changed

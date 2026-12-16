@@ -4,7 +4,8 @@
 // track times show for landscape album screens … Use the official API mixed with the native mode reverse engineered
 // code. I want reliability".
 //   - The Shelf's album view — the full-screen album screen on a tablet or a TV — had no lengths: v1.9.70-t14 gave
-//     them to the remote's album view alone. Now both views take them from the one module.
+//     them to the remote's album view alone. Both took them from the one module until 2.1.2-t2, when the Shelf's view
+//     went: a Shelf album opens on the remote's (shelf-handoff.test.js), tested here at the sizes the Shelf's was.
 //   - The rows are the official API's and the lengths your server's: joined by title, then, when both lists have as
 //     many tracks, by place — so a title written differently in the two lists (a remaster note) still gets its length,
 //     and a count that disagrees never borrows another track's.
@@ -13,8 +14,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const harness = require("./harness");
-const { buildShelf, shelfSignature } = require("../../lib/shelf");
-const { KINDS } = require("../../lib/release-facts");
 
 const TOUCH = ["--blink-settings=primaryPointerType=2,availablePointerTypes=2,primaryHoverType=1,availableHoverTypes=1"];
 const REMOTE = ["--blink-settings=primaryPointerType=1,availablePointerTypes=1,primaryHoverType=1,availableHoverTypes=1"];
@@ -25,78 +24,7 @@ const ROWS = ["Untitled", "Archangel (2007 Remaster)", "Near Dark", "Ghost Hardw
 const TIMES = [{ disc: 1, number: 1, title: "Untitled", seconds: 59 }, { disc: 1, number: 2, title: "Archangel", seconds: 238 },
   { disc: 1, number: 3, title: "Near Dark", seconds: 236 }, { disc: 1, number: 4, title: "Ghost Hardware", seconds: 293 }];
 
-// ---- the Shelf's album view ------------------------------------------------------------------------------------
-const SHELF = buildShelf(
-  [["Burial", "Untrue"], ["Burial", "Archangel"], ["Bonobo", "Black Sands"]].map(([artist, title], i) =>
-    ({ offset: 100 + i, title, subtitle: artist, image_key: "k" + i, g: ["Electronic"], f: artist.toLowerCase(), l: null, c: null, ty: "album", y: 2007 })),
-  { genresOf: (al) => al.g, firstOf: (al) => al.f, yearOf: (al) => al.y, labelOf: (al) => al.l, catOf: (al) => al.c, typeOf: (al) => al.ty });
-const ANSWER = Object.assign({ total: SHELF.albums.length, rev: "1.0", sig: shelfSignature(SHELF), kinds: KINDS }, SHELF);
-const ZONE = { zone_id: "z1", display_name: "Living Room", state: "paused" };
-
-const shelfStub = (times) => `
-window.requestAnimationFrame = function (cb) { return setTimeout(function () { cb(performance.now()); }, 16); };
-window.cancelAnimationFrame = function (id) { clearTimeout(id); };
-navigation.addEventListener("navigate", function (e) { if (e.cancelable) e.preventDefault(); });
-window.__asked = [];
-try { localStorage.clear(); localStorage.setItem("rra-zone", "z1"); localStorage.setItem("rra-shelf-look", "spines");
-      localStorage.setItem("rra-shelf-help", JSON.stringify({ seen: "1.9.71", never: true })); } catch (e) { /* always there here */ }
-window.__installFetch(function (u) {
-  if (u.indexOf("/api/album/track-times") > -1) {
-    window.__asked.push(decodeURIComponent((u.match(/title=([^&]*)/) || [])[1] || "").replace(/\\+/g, " "));
-    return window.__json({ tracks: ${JSON.stringify(times)}, status: "ok" });
-  }
-  if (u.indexOf("/api/shelf/albums") > -1) return window.__json(${JSON.stringify(ANSWER)});
-  if (u.indexOf("/api/live") > -1) return window.__json({ rev: { library: "1.0", settings: "1" } });
-  if (u.indexOf("/api/settings/display") > -1) return window.__json({ enabled: false, seconds: 10 });
-  if (u.indexOf("/api/zones") > -1) return window.__json({ zones: [${JSON.stringify(ZONE)}] });
-  if (u.indexOf("/api/zone-state") > -1) return window.__json({ zone: ${JSON.stringify(ZONE)} });
-  if (u.indexOf("/api/album?") > -1) return window.__json({ tracks: ${JSON.stringify(ROWS.map((title) => ({ title })))}, discs: null });
-  if (u.indexOf("/api/update/status") > -1) return window.__json({ current: "1.9.71-t1" });
-  return undefined;
-});`;
-const SHELF_DRIVER = `
-  var S = function () { return window.__shelfState(); };
-  for (var i = 0; i < 80 && !(S() && S().N); i++) await window.__sleep(100);
-  await window.__sleep(400);
-  var stage = document.getElementById("stage");
-  var front = document.querySelector('.it[data-v="' + Math.round(S().p) + '"]'), b = front.getBoundingClientRect();
-  stage.dispatchEvent(new PointerEvent("pointerdown", { pointerId: 9, clientX: b.left + b.width / 2, clientY: b.top + b.height / 2, bubbles: true, pointerType: "touch", isPrimary: true }));
-  stage.dispatchEvent(new PointerEvent("pointerup", { pointerId: 9, clientX: b.left + b.width / 2, clientY: b.top + b.height / 2, bubbles: true, pointerType: "touch", isPrimary: true }));
-  await window.__sleep(1500);
-  T("rows", Array.prototype.map.call(document.querySelectorAll("#open .bk-tracks li.bk-t"), function (li) {
-    var len = li.querySelector(".bk-len"), title = li.querySelector("span");
-    var a = len && len.getBoundingClientRect(), t = title.getBoundingClientRect(), r = li.getBoundingClientRect();
-    return { title: title.textContent, len: len ? len.textContent : null,
-             right: len ? a.left >= t.right - 1 && r.right - a.right < 16 : null, line: len ? Math.abs(a.top - t.top) <= 6 : null };
-  }));
-  T("album", document.querySelector("#open .ov-title").textContent);
-  T("asked", window.__asked);
-`;
-
-for (const [name, size, args] of [["iPad landscape", "1180x820", TOUCH], ["TV", "1920x1080", REMOTE]]) {
-  test(`v1.9.71-t1 (${name}): the Shelf's album view shows each track's length, joined by title, then by place`, { skip: !harness.available }, async (t) => {
-    const r = harness.renderPage({ name: "times-shelf-" + size, page: "shelf", windowSize: size, chromeArgs: args, budgetMs: 40000, stub: shelfStub(TIMES), driver: SHELF_DRIVER });
-    harness.assertNoPageError(assert, r);
-    await t.test("THE one: every row its length, at its right on its title's line — the remaster note's row by its place", () => {
-      assert.deepEqual(r.rows.map((x) => [x.title, x.len]), [["Untitled", "0:59"], ["Archangel (2007 Remaster)", "3:58"], ["Near Dark", "3:56"], ["Ghost Hardware", "4:53"]]);
-      for (const x of r.rows) assert.deepEqual([x.right, x.line], [true, true], JSON.stringify(x));
-    });
-    await t.test("asked once, for the album open, by its title", () => {
-      assert.deepEqual(r.asked, [r.album]);
-    });
-  });
-}
-
-test("v1.9.71-t1: a count that disagrees borrows nothing: the row whose title differs has no length", { skip: !harness.available }, async (t) => {
-  // your server's list one short: the titles still join, the place does not
-  const r = harness.renderPage({ name: "times-shelf-short", page: "shelf", windowSize: "1180x820", chromeArgs: TOUCH, budgetMs: 40000, stub: shelfStub(TIMES.slice(0, 3)), driver: SHELF_DRIVER });
-  harness.assertNoPageError(assert, r);
-  await t.test("by title only", () => {
-    assert.deepEqual(r.rows.map((x) => x.len), ["0:59", null, "3:56", null]);
-  });
-});
-
-// ---- the remote's album view: the same join -------------------------------------------------------------------
+// ---- the album view -------------------------------------------------------------------------------------------
 const ALBUM = { offset: 0, title: "Untrue", subtitle: "Burial", image_key: "k" };
 const albumStub = `
 window.__installFetch(function (url) {
@@ -117,16 +45,30 @@ window.__installFetch(function (url) {
   return undefined;
 });`;
 
-test("v1.9.71-t1 (iPad landscape): the remote's album view joins them the same way", { skip: !harness.available }, async (t) => {
-  const r = harness.renderPage({ name: "times-album-ipad", windowSize: "1180x820", chromeArgs: TOUCH, budgetMs: 20000, stub: albumStub, driver: `
+const LENS = `
     await window.__sleep(700);
     window.__openAlbum(${JSON.stringify(ALBUM)}, { source: "search" });
     await window.__sleep(1500);
     T("lens", Array.prototype.map.call(document.querySelectorAll("#modal-tracks li.t-row"), function (li) { var l = li.querySelector(".t-len"); return l ? l.textContent : null; }));
-  ` });
+  `;
+for (const [name, size, args] of [["iPad landscape", "1180x820", TOUCH], ["TV", "1920x1080", REMOTE]]) {
+  test(`v1.9.71-t1 (${name}): the album view shows each track's length, joined by title, then by place`, { skip: !harness.available }, async (t) => {
+    const r = harness.renderPage({ name: "times-album-" + size, windowSize: size, chromeArgs: args, budgetMs: 20000, stub: albumStub, driver: LENS });
+    harness.assertNoPageError(assert, r);
+    await t.test("the remaster note's row by its place", () => {
+      assert.deepEqual(r.lens, ["0:59", "3:58", "3:56", "4:53"]);
+    });
+  });
+}
+
+test("v1.9.71-t1: a count that disagrees borrows nothing: the row whose title differs has no length", { skip: !harness.available }, async (t) => {
+  // your server's list one short: the titles still join, the place does not
+  const short = albumStub.replace(`tracks: ${JSON.stringify(TIMES)}, status: "ok"`, `tracks: ${JSON.stringify(TIMES.slice(0, 3))}, status: "ok"`);
+  assert.notEqual(short, albumStub, "the stub's answer was replaced");
+  const r = harness.renderPage({ name: "times-album-short", windowSize: "1180x820", chromeArgs: TOUCH, budgetMs: 20000, stub: short, driver: LENS });
   harness.assertNoPageError(assert, r);
-  await t.test("the remaster note's row by its place", () => {
-    assert.deepEqual(r.lens, ["0:59", "3:58", "3:56", "4:53"]);
+  await t.test("by title only", () => {
+    assert.deepEqual(r.lens, ["0:59", null, "3:56", null]);
   });
 });
 

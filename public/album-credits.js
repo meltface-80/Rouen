@@ -17,10 +17,8 @@
  * same rows, after its bio and before its albums; none for a person or an act with none listed.
  *   RouenAlbumCredits.members(name, grid, { open(name), mine() })      app.js, as the artist page opens
  *
- * And the Shelf's album view (v1.9.71-t1, shelf-back.js), which makes its own section in its own look, from the same
- * answer and the same rows:
- *   RouenAlbumCredits.ask(album, trackCount, mine, got(credits))      the credits, each time some come
- *   RouenAlbumCredits.section(credits, { className, label })          a section of rows to read, not to tap, with More
+ * The Shelf's own album view made its own section from them until 2.1.2-t2 (ask and section, v1.9.71-t1): the Shelf
+ * opens this album page now (dev/design/album-view.md §7).
  */
 (function albumCredits() {
   "use strict";
@@ -73,16 +71,6 @@
     });
     toggle.classList.toggle("hidden", credits.length <= SHOWN);
     toggle.setAttribute("aria-expanded", "false"); toggle.textContent = "More";
-  }
-
-  /**
-   * A whole section for another album view (the Shelf's), in its own look: the rows to read, not to tap.
-   * @param {any[]} credits @param {{ className: string, label: string }} look
-   */
-  function section2(credits, look) {
-    const s = made("section", look.className, look.label);
-    fill(s, credits, null);
-    return s;
   }
 
   /** Which tracks, runs of three or more as a range: "track 4", "tracks 1, 2", "tracks 1–3, 5". @param {number[]} tracks */
@@ -223,5 +211,5 @@
     if (bio) bio.after(box); else grid.prepend(box);
   }
 
-  window.RouenAlbumCredits = { show, reset, members, trackList, ask, section: section2 };
+  window.RouenAlbumCredits = { show, reset, members, trackList };
 })();
