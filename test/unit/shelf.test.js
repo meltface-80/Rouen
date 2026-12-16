@@ -101,9 +101,10 @@ test("each letter is one unbroken run of the shelf, in libraryView's own artist 
   });
   const L = loadIndexFunctions(
     ["libraryView", "artistSortName", "libraryPrefix", "libraryPrefixMax", "albumMatchesPrefix", "normalize",
-     "albumYearOf", "albumYearKey", "albumDateOf", "albumAddedOf", "libFacetDefs", "facetMatch", "albumReleaseOf",
-     "albumGenresOf", "albumGenresBest", "albumFileFactsOf", "albumFileFacts", "libAddedWindows"],
+     "albumYearOf", "albumYearKey", "albumDateOf", "albumAddedOf", "libFacetDefs", "albumReleaseOf",
+     "albumGenresOf", "albumGenresBest", "albumFileFactsOf", "albumFileFacts"],
     {
+      ...require("../../lib/library-focus"),   // the Focus vocabulary, moved out of index.js in 2.1.1-t20
       ...require("../../lib/album-quality"), seededRank: require("../../lib/seeded-draw").seededRank, formatFacetDefs: require("../../lib/album-format-facets").formatFacetDefs, releaseFacts: createReleaseFacts(), compareCatalogue, TYPE_NAMES, albumKeys: () => [],
       labelsEnabled: false, albumYearCache: new Map(), albumDateCache: new Map(), albumSeenCache: new Map(),
       albumGenreCache: new Map(), albumFileCache: new Map(),

@@ -2178,7 +2178,8 @@
   // Label & catalogue № sort and the Album type facet came with it). Read here, above libView, because the
   // persisted-state migration below calls libSortDefaultDir().
   const { LIB_SORT_OPTIONS, LIB_PLAYED_OPTIONS, libSortHasDir, libSortDefaultDir, LIB_FACET_IDS, libEmptyFacets, SMART_VIEW_KEYS,
-          describeLibView, SMART_LIMITS, SMART_LIMIT_DEFAULT, SMART_MODES, SMART_MODE_DEFAULT, SMART_ORDERS, SMART_ORDER_DEFAULT } = window.RouenLibView;
+          describeLibView, SMART_LIMITS, SMART_LIMIT_DEFAULT, SMART_MODES, SMART_MODE_DEFAULT, SMART_ORDERS, SMART_ORDER_DEFAULT,
+          facetState, facetCycle } = window.RouenLibView;
   // A seed the server hasn't just served, so a reshuffle visibly reorders
   // instead of repainting the same shuffle. 1..100000: the server does
   // `parseInt(seed) || 1`, so 0 would silently mean "the default seed".
@@ -2299,19 +2300,6 @@
   const libFocusCount = () =>
     libAvailableFacets.reduce((n, id) => n + (libView[id] || []).length, 0) +
     (libView.played !== "any" ? 1 : 0);
-  // Chip state, encoding Roon's tap-again-to-invert: a value prefixed with "!"
-  // is EXCLUDED. Kept inside the value so the whole selection stays a plain
-  // string array that saved playlists and the query string round-trip unchanged.
-  const facetState = (sel, value) =>
-    sel.indexOf(value) > -1 ? "on" : (sel.indexOf("!" + value) > -1 ? "not" : "off");
-  // off → on → not → off, which is Roon's cycle (green, then red, then clear).
-  function facetCycle(sel, value) {
-    const i = sel.indexOf(value), j = sel.indexOf("!" + value);
-    if (i > -1)      { sel.splice(i, 1, "!" + value); }
-    else if (j > -1) { sel.splice(j, 1); }
-    else             { sel.push(value); }
-    return sel;
-  }
   // Any view that takes over the shared grid without going through showHome/
   // showWall (labels browser, label deep-link, artist view) must call this so
   // the wall's infinite scroll can't append library tiles into that view.
@@ -3912,6 +3900,7 @@
         for (const facet of (f.facets || [])) {
           const sel = libView[facet.id];
           if (!Array.isArray(sel)) continue;   // a facet this client doesn't know
+          if (!facet.values.length && !sel.length) continue;   // sent empty (Tag, #683): shown only while chosen
           const s = section(facet.id, facet.label, sel.length);
           if (!s) continue;
           for (const v of facet.values) {

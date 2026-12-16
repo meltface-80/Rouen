@@ -3451,7 +3451,8 @@ already holds, with no call (`lib/library-genres.js`). The official browse stays
   `GetGenre(name)`), so no two share one. The genre harvest still walks when Rescan is pressed.
 - **Tags:** each album's own `Tags` (`AlbumLite::Tags`, a `DataList<TagLite>` the server sends with every album:
   album-facts.js `tagsOf`, new), read with the album, as its genres are, and let go then (`release.js`'s 30 s for the
-  rest is well past it). An album is in a tag its tags name. The list is every tag with albums, by name.
+  rest is well past it). An album is in a tag its tags name. The list is every tag with albums, by name. Since
+  2.1.1-t20 the Library Focus has a Tag facet from the same tags (`shelf-focus.md` §4.4, #683).
 - **Counts:** every album of the index, the hidden ones too (§19.2 point 1). Roon's own genre count
   (`LibraryGenreUtils.ComputeAlbumsPerformers`) leaves hidden albums out unless asked, and counts only an album that
   names the genre itself, so a parent genre may count more here than in Roon's own Genres list. Its filter, which is
