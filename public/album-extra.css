@@ -1,0 +1,68 @@
+/* album-extra.css — an album page's Extra (2.1.2-t4, dev/design/album-extra.md §4–§5; public/album-extra.js): the
+   grid under the tracks or on the phone's EXTRA tab, the button beside Share in landscape, and the viewer. Shown only
+   while the album has some (#album-modal[data-extra="some"]), never on Now playing. */
+
+.extra-section, .modal-extra { display: none; }
+.extra-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 10px; margin-top: 10px; }
+.extra-tile {
+  display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 0; margin: 0;
+  border: 0; background: none; color: var(--text-dim); font: inherit; text-align: left; cursor: pointer;
+}
+.extra-thumb {
+  display: block; width: 100%; aspect-ratio: 1; object-fit: cover;
+  border-radius: 6px; background: var(--bg-elev); box-shadow: 0 0 0 1px var(--border);
+}
+.extra-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: calc(12px * var(--ui-chrome, 1)); }
+
+/* A phone upright: the EXTRA tab is the grid, three across (album-phone.css says what the other tabs show). */
+@media (max-width: 719px) {
+  .extra-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 14px; }
+  .modal:not(.np-mode)[data-extra="some"][data-album-tab="extra"] .extra-section { display: block; order: 9; }
+  .modal:not(.np-mode)[data-album-tab="extra"] .track-list-wrap,
+  .modal:not(.np-mode)[data-album-tab="extra"] .modal-aside { display: none; }
+  .modal:not(.np-mode)[data-album-tab="extra"] .extra-section > .section-label { display: none; }
+}
+/* Upright from 720px (a tablet): a section under the tracks. */
+@media (min-width: 720px) and (orientation: portrait) {
+  .modal:not(.np-mode)[data-extra="some"] .extra-section { display: block; margin-top: 22px; }
+}
+/* On its side from 720px (the three columns, a phone on its side, a desktop): a button beside Share, Share's size and
+   look (style.css's .modal-share rules, its scrim on the cover and the palette's brass disc), one control and the gap
+   to its left. Not while tracks are being chosen: the selection's menu sits in that place then. */
+@media (min-width: 720px) and (orientation: landscape) {
+  .modal:not(.np-mode)[data-extra="some"] .modal-extra { display: inline-flex; }
+  .modal:has(.sel-menu-wrap.in-modal:not(.hidden)) .modal-extra { display: none; }
+}
+.modal-extra {
+  position: absolute; z-index: 2;
+  top: calc(12px + env(safe-area-inset-top)); right: calc(12px + var(--ctl-h) + 10px + env(safe-area-inset-right));
+}
+.modal:not(.np-mode) .modal-extra { background: rgba(0,0,0,.42); border-color: rgba(255,255,255,.24); color: #fff; }
+[data-palette] .modal .modal-extra { border-radius: 50%; border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+[data-palette] .modal .modal-extra:hover { background: var(--accent); color: var(--on-accent); filter: brightness(1.08); }
+
+/* The viewer: over everything (the mini bar too), black, a picture as big as it fits — the screen's width upright,
+   its height on its side. The browser's own pinch zooms it (album-extra.js lets a finger pan once zoomed). */
+.xv-wrap {
+  position: fixed; inset: 0; z-index: 420; overflow: hidden;
+  background: #000; touch-action: pinch-zoom; overscroll-behavior: none;
+  -webkit-user-select: none; user-select: none;
+}
+.xv-strip { display: flex; width: 100%; height: 100%; will-change: transform; }
+.xv-slide {
+  flex: 0 0 100%; width: 100%; height: 100%; box-sizing: border-box;
+  display: flex; align-items: center; justify-content: center;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+.xv-img { display: block; width: 100%; height: 100%; object-fit: contain; -webkit-user-drag: none; }
+.xv-close {
+  position: absolute; z-index: 1;
+  top: calc(12px + env(safe-area-inset-top)); left: calc(12px + env(safe-area-inset-left));
+  background: rgba(0,0,0,.42); border-color: rgba(255,255,255,.24); color: #fff;
+}
+[data-palette] .xv-close { border-radius: 50%; border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+.xv-count {
+  position: absolute; left: 0; right: 0; bottom: calc(16px + env(safe-area-inset-bottom));
+  color: #fff; font-size: calc(13px * var(--ui-chrome, 1)); text-align: center; text-shadow: 0 1px 3px rgba(0,0,0,.8);
+  font-variant-numeric: tabular-nums; pointer-events: none;
+}
