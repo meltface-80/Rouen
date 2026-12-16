@@ -8139,7 +8139,6 @@
       closeLabelLogoSheet();
       exitLabelSelectMode();
       exitAlbumSelectMode();
-      if (window.__labelsStatus) window.__labelsStatus.hide();   // public/labels-status.js
       if (labelUnmergeSheet) labelUnmergeSheet.classList.add("hidden");
     }
     window.__exitLabels       = exitLabels;
@@ -8335,8 +8334,6 @@
       setBanner(null);
       setCountText("Labels");
       if (!isRepoll) { renderSkeletons(computeAlbumCount()); _lastLabelCount = -1; }
-      // The scan said plainly at the head of the list (public/labels-status.js, labels.md §5).
-      if (!isRepoll && window.__labelsStatus) window.__labelsStatus.show(grid, () => mode === "list" && labelsActive);
       try {
         const r = await fetch("/api/filters/labels").finally(() => { if (seq === labelsListSeq) labelsFirstLoad = false; });
         const j = await r.json();
@@ -8347,7 +8344,9 @@
         if (!labels.length) {
           if (!isRepoll) grid.innerHTML = "";
           if (j.scanning) {
-            // The scan's own card says how far it has come (public/labels-status.js). Re-poll every 4 s while it runs
+            // How far the scan has come is Settings → Record labels' card (public/labels-status.js, #679), so the
+            // empty screen points there. Re-poll every 4 s while it runs
+            setBanner("Looking up your record labels. Settings → Record labels says how far the scan has come.", false);
             setTimeout(() => { if (mode === "list") showLabelsList(true); }, 4000);
           } else {
             setBanner("No labels found yet — the background scan looks up labels via iTunes and MusicBrainz. This can take a few minutes for large libraries.", false);
@@ -10349,29 +10348,9 @@ document.body.appendChild(Object.assign(document.createElement("script"), { src:
   const radioToggle = document.getElementById("radio-toggle");
   const roonRadioToggle = document.getElementById("roon-radio-toggle");
   const zoneSelect  = document.getElementById("zone-select");
-  const labelOrderSelect = document.getElementById("label-order-select");
-  const labelMinSelect   = document.getElementById("label-min-select");
   if (!openBtn || !overlay) return;
 
-  // Label album order (alphabetical default). Persisted in localStorage and
-  // read by the labels browser when it loads a label's albums.
-  if (labelOrderSelect) {
-    labelOrderSelect.value =
-      localStorage.getItem("rra-label-order") === "random" ? "random" : "alpha";
-    labelOrderSelect.addEventListener("change", () => {
-      const v = labelOrderSelect.value === "random" ? "random" : "alpha";
-      localStorage.setItem("rra-label-order", v);
-    });
-  }
-
-  // Minimum albums per label — hides one-off outliers from the labels grid.
-  if (labelMinSelect) {
-    const stored = localStorage.getItem("rra-label-min");
-    labelMinSelect.value = (stored === "1" || stored === "5" || stored === "10") ? stored : "2";
-    labelMinSelect.addEventListener("change", () => {
-      localStorage.setItem("rra-label-min", labelMinSelect.value);
-    });
-  }
+  // ----- Record labels: public/labels-settings.js since 2.1.1-t17 -----
 
   // The two radios for the selected zone. Both answer "what plays when this
   // queue runs out", so both on means two things racing to fill one queue: the
@@ -10532,32 +10511,6 @@ document.body.appendChild(Object.assign(document.createElement("script"), { src:
         }
       }
     } catch (e) {} // network error loading version — settings panel shows without version, non-critical
-  }
-
-  const forceRescanBtn    = document.getElementById("force-rescan-btn");
-  const forceRescanStatus = document.getElementById("force-rescan-status");
-  if (forceRescanBtn) {
-    forceRescanBtn.addEventListener("click", async () => {
-      if (forceRescanBtn.disabled) return;
-      forceRescanBtn.disabled = true;
-      forceRescanBtn.textContent = "Starting…";
-      if (forceRescanStatus) forceRescanStatus.classList.add("hidden");
-      try {
-        const r = await fetch("/api/labels/rescan-force", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
-        const j = await r.json();
-        if (!r.ok) throw new Error(j.error || "HTTP " + r.status);
-        forceRescanBtn.textContent = "Rescan started";
-        if (forceRescanStatus) { forceRescanStatus.textContent = "Full rescan started — this may take several minutes. Label data will update as results come in."; forceRescanStatus.classList.remove("hidden"); }
-        setTimeout(() => {
-          forceRescanBtn.disabled = false;
-          forceRescanBtn.textContent = "Force rescan";
-        }, 5000);
-      } catch (e) {
-        forceRescanBtn.disabled = false;
-        forceRescanBtn.textContent = "Force rescan";
-        if (forceRescanStatus) { forceRescanStatus.textContent = "Error: " + e.message; forceRescanStatus.classList.remove("hidden"); }
-      }
-    });
   }
 
   // The key boxes say whether the key that is set WORKS (v1.8.74): the server
@@ -10778,43 +10731,6 @@ document.body.appendChild(Object.assign(document.createElement("script"), { src:
     });
     displaySeconds.addEventListener("change", saveDisplaySettings);
   }
-  const lfdInput  = document.getElementById("label-folder-depth-input");
-  const lfdSave   = document.getElementById("label-folder-depth-save");
-  const lfdStatus = document.getElementById("label-folder-depth-status");
-
-  async function loadLabelFolderDepth() {
-    try {
-      const r = await fetch("/api/settings/label-folder-depth");
-      const j = await r.json();
-      if (lfdInput && document.activeElement !== lfdInput) lfdInput.value = j.depth || 0;
-      if (lfdStatus) lfdStatus.textContent = j.depth ? ("Using folder depth " + j.depth) : "Off — using file label tags";
-    } catch (_) { /* display-only status — stale on failure is fine */ }
-  }
-
-  if (lfdSave) {
-    lfdSave.addEventListener("click", async () => {
-      const depth = parseInt(lfdInput ? lfdInput.value : "0", 10) || 0;
-      lfdSave.disabled = true;
-      try {
-        const r = await fetch("/api/settings/label-folder-depth", {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ depth })
-        });
-        const j = await r.json();
-        if (j.ok) {
-          showToast(j.rescanning ? "Saved — re-scanning labels…" : "Saved", "ok");
-          loadLabelFolderDepth();
-        } else {
-          showToast(j.error || "Failed to save", "error");
-        }
-      } catch (e) {
-        showToast("Failed: " + e.message, "error");
-      } finally {
-        lfdSave.disabled = false;
-      }
-    });
-  }
-
   // ----- The Qobuz and TIDAL sign-ins, for waveforms only: public/waveform-signins.js since v1.9.72-t76 -----
 
   // ----- Share card: services and reviews -----
@@ -11352,47 +11268,6 @@ document.body.appendChild(Object.assign(document.createElement("script"), { src:
     });
   }
 
-  // ----- Labels on/off -----
-  const labelsEnabledEl = document.getElementById("labels-enabled");
-  const labelsEnabledNote = document.getElementById("labels-enabled-note");
-  async function loadLabelsEnabled() {
-    if (!labelsEnabledEl) return;
-    try {
-      const r = await fetch("/api/settings/labels");
-      if (!r.ok) return;
-      const j = await r.json();
-      labelsEnabledEl.checked = !!j.enabled;
-      if (window.__applyFeatureMenu) window.__applyFeatureMenu({ labels: !!j.enabled });
-      if (labelsEnabledNote) {
-        labelsEnabledNote.textContent = j.enabled
-          ? (j.scanning ? "Scanning now…"
-             : (j.count ? j.count + " label" + (j.count === 1 ? "" : "s") + " found."
-                        : "No labels yet — the first scan runs in the background."))
-          : "Off. Your /music tags are still read, so the Decade, Format and quality filters keep working.";
-      }
-    } catch (e) { /* keep the last shown value */ }
-  }
-  if (labelsEnabledEl) {
-    labelsEnabledEl.addEventListener("change", async () => {
-      const on = labelsEnabledEl.checked;
-      try {
-        const r = await fetch("/api/settings/labels", {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ enabled: on })
-        });
-        const j = await r.json().catch(() => ({}));
-        if (!r.ok || j.error) throw new Error(j.error || "Couldn't save");
-        showToast(on ? "Labels on — the first scan is running now"
-                     : "Labels off — no label lookups will run");
-        if (window.__applyFeatureMenu) window.__applyFeatureMenu({ labels: on });
-        loadLabelsEnabled();
-      } catch (e) {
-        labelsEnabledEl.checked = !on;   // the server refused — do not lie about it
-        showToast(e.message, "error");
-      }
-    });
-  }
-
   // ----- Home Screen: which rows show, and in what order -----
   //
   // Rendered from the same HOME_ROWS table the Home screen itself loops, via
@@ -11562,7 +11437,7 @@ document.body.appendChild(Object.assign(document.createElement("script"), { src:
     if (window.__uiSettings) window.__uiSettings.setLayout(uiSelects.layout.value);
   });
 
-  const open = () => { showView("home"); loadUiSettings(); pendingThemeId = null; renderThemeList(); loadRadio(); loadVersion(); loadDiscogsToken(); loadFanartKey(); loadLastfmKey(); loadDisplaySettings(); loadLabelFolderDepth(); if (window.RouenWaveformSignins) window.RouenWaveformSignins.load(); loadSmartPicksSettings(); loadDiscoverSettings(); if (window.RouenPlugins) window.RouenPlugins.settingsOpened(); loadLabelsEnabled(); loadWaveformEnabled(); loadHomeRowsSettings(); overlay.classList.remove("hidden"); };
+  const open = () => { showView("home"); loadUiSettings(); pendingThemeId = null; renderThemeList(); loadRadio(); loadVersion(); loadDiscogsToken(); loadFanartKey(); loadLastfmKey(); loadDisplaySettings(); if (window.RouenLabelsSettings) window.RouenLabelsSettings.load(); if (window.RouenWaveformSignins) window.RouenWaveformSignins.load(); loadSmartPicksSettings(); loadDiscoverSettings(); if (window.RouenPlugins) window.RouenPlugins.settingsOpened(); loadWaveformEnabled(); loadHomeRowsSettings(); overlay.classList.remove("hidden"); };
   const close = () => {
     overlay.classList.add("hidden");
     // Closing Settings ends the client side of any pending Tidal device flow

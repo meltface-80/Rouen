@@ -136,11 +136,16 @@ native off: no wait). Each broken on purpose once.
 - `nextAt`: when the 12-hour rescan next runs (added in 2.0.9-t27, for "next in 10 h"; the timer moved to
   `lib/labels/rescan-timer.js` to know it).
 
-The Labels screen shows these as a short block in place of the thin bar, in plain words, for example: "Asking
-MusicBrainz: 312 of 1,140 albums, about 20 minutes left", "Waiting for Roon's labels: 6,200 of 13,300 albums read",
-and under it "13,300 albums: 9,950 from Roon, 2,100 from your files, 640 from outside services, 610 with none". The
-block lives in a new module, `public/labels-status.js`. It is new UI: its layout is shown to the owner as renders of
-the real page (a phone and a tablet, light and dark) before it is built.
+Settings → Record labels shows these as a short block under Label data and Force rescan, in plain words, for
+example: "Asking MusicBrainz: 312 of 1,140 albums, about 20 minutes left", "Waiting for Roon's labels: 6,200 of
+13,300 albums read", and under it "13,300 albums: 9,950 from Roon, 2,100 from your files, 640 from outside services,
+610 with none". The block lives in a module of its own, `public/labels-status.js`. It is there while that page is open
+and Record labels is on, asks again at once when a scan begins from that page (Force rescan, the switch turned on, a
+new folder depth), and goes, with its polls, when the page is left, Settings closed or the switch turned off.
+
+From 2.0.9-t27 the block led the Labels screen, in place of the thin bar; the owner moved it to Settings, beside the
+rescan it reports on, on 2026-12-15 (#679, 2.1.1-t17), so the Labels screen is the labels alone. Its layout there was
+shown to the owner as renders of the real page (a phone and a tablet, light and dark).
 
 ## 6. L3: the Focus probe (read only, by hand)
 
