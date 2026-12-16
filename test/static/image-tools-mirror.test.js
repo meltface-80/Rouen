@@ -1,11 +1,12 @@
 "use strict";
 // ---------------------------------------------------------------------------
-// 2.1.2: the image workflows take their build tools from Google's mirror of Docker Hub.
+// 2.1.2-t3: the image is built from Google's mirror of Docker Hub alone: its build tools and every base image.
 //
 // On 2026-12-16 Docker Hub refused the GitHub runner's pulls ("authentication required - incorrect username or
-// password"), and every image build failed booting BuildKit (moby/buildkit), before any of Rouen was built. The
-// Dockerfile already takes Go from mirror.gcr.io for the same reason; QEMU's binfmt and BuildKit now come from there
-// too, in each workflow that builds an image, and a step that sets them up without it fails here.
+// password", then "429 Too Many Requests: too many failed login attempts"), and every image build failed: first
+// booting BuildKit (moby/buildkit), then, with that from the mirror, reading Node's base image. The Dockerfile already
+// took Go from mirror.gcr.io for the same reason; QEMU's binfmt, BuildKit and Node now come from there too, in each
+// workflow that builds an image, and a step or a FROM that reaches Docker Hub itself fails here.
 // ---------------------------------------------------------------------------
 
 const test = require("node:test");
@@ -27,3 +28,9 @@ for (const wf of ["test-image", "release", "latest"]) {
     for (const s of kit) assert.match(s, /\n\s+driver-opts: image=mirror\.gcr\.io\/moby\/buildkit:/, "BuildKit from the mirror");
   });
 }
+
+test("Dockerfile: every base image from mirror.gcr.io", () => {
+  const froms = read("Dockerfile").split("\n").filter((l) => /^FROM\s/i.test(l));
+  assert.ok(froms.length >= 2, "the Dockerfile's stages: Go's and Node's");
+  for (const l of froms) assert.match(l, /^FROM\s+(--platform=\S+\s+)?mirror\.gcr\.io\//, "a base image straight from Docker Hub: " + l);
+});

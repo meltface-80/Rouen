@@ -13,7 +13,7 @@ COPY musicdnet/*.go ./
 RUN CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-amd64} \
     go build -trimpath -ldflags "-s -w -X main.version=server" -o /out/musicdnet .
 
-FROM node:20-bookworm-slim
+FROM mirror.gcr.io/library/node:20-bookworm-slim
 
 RUN apt-get update && apt-get install -y git tar python3 make g++ && rm -rf /var/lib/apt/lists/*
 
