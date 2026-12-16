@@ -230,10 +230,10 @@ test("refused before anything is read: native off or not connected, no such zone
   assert.deepEqual(await rig({ on: false }).edit.edit({ zoneId: ZONE_ID, action: "remove", ids: [1] }), { ok: false, error: "Native mode is off.", status: 503 });
   assert.equal((await rig({ session: false }).edit.edit({ zoneId: ZONE_ID, action: "remove", ids: [1] })).status, 503);
   assert.equal((await rig().edit.edit({ zoneId: "nope", action: "remove", ids: [1] })).status, 404);
-  const big = rig({ size: 1001 });
+  const big = rig({ size: 4001 });
   const b = await big.edit.edit({ zoneId: ZONE_ID, action: "remove", ids: [idOf("205")] });
   assert.equal(b.status, 409);
-  assert.match(b.error, /1001 tracks .* more than the 1000/);
+  assert.match(b.error, /4001 tracks .* more than the 4000/);
   assert.equal(big.reads(), 0, "a queue past the cap is not read");
   assert.equal((await rig().edit.edit({ zoneId: ZONE_ID, action: "shuffle", ids: [1] })).status, 400);
   assert.equal((await rig().edit.edit({ zoneId: ZONE_ID, action: "next", ids: [] })).status, 400);
@@ -252,8 +252,11 @@ test("offered: said from what is held, with no call; by the zone's id or one of 
   assert.equal(r.reads(), 0);
   assert.equal(r.sent.length, 0);
   assert.deepEqual(rig({ on: false }).edit.offered(ZONE_ID), { offered: false, why: "Native mode is off." });
-  const long = rig({ size: 1500 }).edit.offered(ZONE_ID);
-  assert.match(long.why, /1500 tracks/);
+  const long = rig({ size: 4500 }).edit.offered(ZONE_ID);
+  assert.match(long.why, /4500 tracks/);
+  // The owner's queue (2.1.2-t6): 1,204 items with its history, Select offered (the owner, 2026-12-16: "Raise Select to
+  // 4,000").
+  assert.deepEqual(rig({ size: 1204 }).edit.offered(ZONE_ID), { offered: true });
   assert.equal(long.tooLong, true, "so the tab shows Select dimmed, saying why");
   assert.equal(rig({ on: false }).edit.offered(ZONE_ID).tooLong, undefined);
   assert.deepEqual(rig().edit.offered("x"), { offered: false, why: "No zone of that id." });

@@ -21,7 +21,8 @@ function route(core) {
 }
 
 test("not paired, or no zone: said", async () => {
-  assert.equal((await route(null)({ zone: "z" })).status, 503);
+  // With no native read to say why, the 503 is as it was (2.1.2-t6 adds why only when there is one).
+  assert.deepEqual(await route(null)({ zone: "z" }), { status: 503, body: { error: "Not paired with Roon Core" } });
   assert.equal((await route({})({})).status, 400);
 });
 
@@ -97,6 +98,10 @@ test("the official way when your server's can't be had, the reason said once unt
     handler({ query: { zone: "z1" } }, res);
   });
   assert.deepEqual(failed, { status: 500, body: { error: "bad history" } });
-  // Not paired and the native read not had: 503, as before.
-  assert.equal((await nativeRoute(null, async () => ({ fallback: "x" })).call({ zone: "z1" })).status, 503);
+  // Not paired and the native read not had: 503, saying why your server's way couldn't (2.1.2-t6), not only "Not
+  // paired with Roon Core": the owner saw only that, and the reason was in the log alone.
+  const long = await nativeRoute(null, async () => ({ fallback: "This zone's queue holds 5000 items with its history, more than 4000." })).call({ zone: "z1" });
+  assert.deepEqual(long, { status: 503, body: { error: "Not paired with Roon Core, and your server's own way couldn't read this queue: This zone's queue holds 5000 items with its history, more than 4000." } });
+  const threw = await nativeRoute(null, async () => { throw new Error("the connection closed"); }).call({ zone: "z1" });
+  assert.deepEqual(threw, { status: 503, body: { error: "Not paired with Roon Core, and your server's own way couldn't read this queue: the connection closed" } });
 });

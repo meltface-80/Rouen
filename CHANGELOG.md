@@ -6,6 +6,17 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.1.2-t6] — 2026-12-16
+
+### Fixed
+
+- **The Queue tab without the extension.** A queue holding more than 1,000 tracks, counting what it had already played,
+  was read only through Rouen's extension in Roon, so with the extension off the tab said it couldn't be read (HTTP
+  503). Rouen now reads queues of up to 4,000 through your server, and Select works on them too. A longer queue still
+  needs the extension, and when it isn't enabled the answer now says why. The class of error: a limit set below a real
+  queue's length, with the reason lost when the way back failed too. Tests now read a 1,204-track queue (the owner's)
+  and check that the 503 gives the reason. Design: `dev/design/native-remote.md` §19.7, `queue-select.md` §1.3.
+
 ## [2.1.2-t5] — 2026-12-16
 
 ### Added
