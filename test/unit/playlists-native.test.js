@@ -20,6 +20,8 @@ function rig(o = {}) {
   let own = 3;
   const show = (fn) => { if (!o.hidden) fn(); };
   const native = {
+    // o.held: why adds would be refused at once (first-writes.js heldWhy).
+    addsHeld: () => o.held || null,
     async list() { return o.off ? { notSent: "" } : { playlists: [{ id: "aa", name: "Morning", tracks: own, readOnly: false }, { id: "bb", name: "Daily Mix", tracks: 25, readOnly: true }] }; },
     async create(name) {
       calls.push(["create", name]);
@@ -30,6 +32,7 @@ function rig(o = {}) {
     async addTracks(id, tracks) {
       calls.push(["tracks", id, tracks.map((t) => t.title)]);
       if (o.refused) return { error: "Your server refused the tracks (\"Refused\")." };
+      if (o.misplaced) return Object.assign({ error: "put elsewhere", made: true }, o.misplaced === "partly" ? { failed: [tracks[0].title], why: "Refused." } : {});
       const p = official.find((x) => x.title === (id === "aa" ? "Morning" : "From Rouen"));
       // o.allFound: a server that takes every track; otherwise the last one sent isn't found.
       const miss = o.allFound ? 0 : 1;
@@ -245,6 +248,28 @@ test("the routes: a malformed request is 400; what is answered is passed on", as
   assert.deepEqual((await call("GET /api/roon-playlists", {})).body, { available: true, playlists: [{ id: "aa", name: "Morning", tracks: 3 }] });
 });
 
+test("gap 6: a change that threw may have been made, so it says where to look; a read that threw didn't reach", async () => {
+  const routes = {};
+  const app = { get: (p, h) => { routes["GET " + p] = h; }, post: (p, h) => { routes["POST " + p] = h; } };
+  const late = () => { throw new Error("the Core did not answer call 12 within 10000 ms"); };
+  mountNativePlaylists(app, { limits: () => ({ tracks: 200, albums: 30, name: 60 }), maybeCopy() {}, add: late, rename: late, remove: late,
+    list: late, copyProgress: late }, { timers: false });
+  const call = async (k, req) => {
+    const res = { code: 200, body: null, set() {}, status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; } };
+    await routes[k](req, res);
+    return res;
+  };
+  const MAYBE = { ok: false, error: "That didn't finish (the Core did not answer call 12 within 10000 ms), so Rouen can't tell whether your server did it. Look in Roon before trying again." };
+  for (const [k, body] of [["POST /api/roon-playlists/add", { name: "X", tracks: [T("A")] }], ["POST /api/roon-playlists/rename", { id: "aa", name: "Y" }],
+    ["POST /api/roon-playlists/delete", { id: "aa" }]]) {
+    const r = await call(k, { body });
+    assert.deepEqual([r.code, r.body], [502, MAYBE], k);
+  }
+  for (const k of ["GET /api/roon-playlists", "GET /api/roon-playlists/copy"]) {
+    assert.deepEqual((await call(k, {})).body, { ok: false, error: "That didn't reach your server: the Core did not answer call 12 within 10000 ms" }, k);
+  }
+});
+
 // P2 (2.0.7-t4, profiles.md §5, §10.17): a device's own routes act in Roon for its Rouen profile's Roon profile; the
 // moves onto Roon's are the household's, so they run outside the request that set them going (lib/profiles/context.js).
 const { deviceCtx } = require("../lib/device-context");
@@ -259,4 +284,25 @@ test("P2: Rouen's playlists are copied onto the household's Roon profile (§13.2
   await d.run(async () => { assert.deepEqual(w.np.maybeCopy(), { running: true, total: 1 }); await settled(w.np); });
   assert.ok(seen.length, "nothing was sent");
   assert.deepEqual(seen.filter((v) => v.viewer !== null || v.roon !== null), [], "THE one: the copy ran as the device's request");
+});
+
+test("2.1.1-t22: an add taken and put somewhere other than the end (its first since an update read back) is said, never also kept in Rouen's", async () => {
+  const { np, calls } = rig({ misplaced: true });
+  assert.deepEqual(await np.add({ id: "aa", tracks: [T("A")] }), { ok: false, error: "put elsewhere", name: "Morning", made: false, kept: [], why: null },
+    "no fallback: the page would add the tracks to Rouen's own playlist as well");
+  assert.deepEqual(calls.map((c) => c[0]), ["tracks"]);
+  // What the server didn't take still named, for the page to keep in Rouen's own (the review).
+  const partly = rig({ misplaced: "partly" });
+  assert.deepEqual(await partly.np.add({ id: "aa", tracks: [T("A"), T("B")] }),
+    { ok: false, error: "put elsewhere", name: "Morning", made: false, kept: ["A"], why: "Refused." });
+});
+
+test("2.1.1-t22: adds held (off since a read-back, or an update's check pending): no new playlist made only to stand empty", async () => {
+  const { np, calls } = rig({ held: "Adds go to Rouen's own playlists." });
+  assert.deepEqual(await np.add({ name: "Evening", tracks: [T("A")] }),
+    { ok: false, fallback: true, why: "Adds go to Rouen's own playlists.", name: "Evening", made: false });
+  assert.deepEqual(calls, [], "made in Roon, or sent");
+  // To one there is: no making, so the add's own gate says it (playlists.js).
+  await np.add({ id: "aa", tracks: [T("A")] });
+  assert.deepEqual(calls.map((c) => c[0]), ["tracks"]);
 });

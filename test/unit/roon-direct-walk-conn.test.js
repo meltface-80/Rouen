@@ -18,12 +18,13 @@ function world(o = {}) {
   const asked = [], kept = [], opened = [], closed = [];
   const albums = o.albums || 20;
   const known = () => new Map([...Array(albums).keys()].map((i) => [String(i), { oid: String(i), title: "T" + i, artist: "A" }]));
-  let calls = 0;
+  let calls = 0, clock = 0;
   let stopIt = () => {};
+  const sleeps = [], logs = [];
   const conn = (name) => {
     const graph = { maxObjects: 200000, objects: { size: o.fullFromStart ? 190000 : 0 }, overflowed: false };
     return { name, g: { uncertain: () => "", defineType: () => 9, call: async () => {
-      asked.push(name); calls++;
+      asked.push(name); calls++; clock += o.answerMs || 0;
       if (o.throwAt === calls) { if (o.stopFirst) stopIt(); throw new Error("call 1 failed: no answer in 10000 ms"); }
       graph.objects.size += o.grow || 60000;
       if (o.overflowAt === calls) graph.overflowed = true;
@@ -37,18 +38,19 @@ function world(o = {}) {
     if (o.refuseOpen) return { why: "Your server didn't take a connection for the walk." };
     const c = conn("own" + ++n);
     opened.push(c.name);
-    return { session: c, known: known(), close: () => closed.push(c.name) };
+    // o.readMs: how long its library read took, as walk-conn.js times it
+    return { session: c, known: known(), readMs: o.readMs, close: () => closed.push(c.name) };
   };
   const timers = [];
   const ef = createEditFacts({ link: { session: () => main }, inTurn: (fn) => fn(), on: () => true, known: () => known(),
     keep: (records, whole) => { kept.push([records.length, whole]); return { kept: records.length }; },
-    batch: 2, pauseMs: 0, retryMs: 600000, keepEvery: 2, now: () => 0, sleep: async () => {},
+    batch: 2, pauseMs: o.pauseMs || 0, retryMs: 600000, keepEvery: 2, now: () => clock, sleep: async (ms) => { sleeps.push(ms); }, log: (line) => logs.push(line),
     timer: (fn, ms) => { timers.push({ fn, ms }); return timers.length; }, clearTimer: () => {},
     itemsOf: (g, payload, ids) => ({ items: [...ids].map((oid) => ({ oid, facts: { catno: null, types: ["album"], labels: [] } })), unpaired: 0 }),
     fresh });
   stopIt = () => ef.stop();
   const records = [];
-  return { ef, main, asked, kept, opened, closed, timers, records };
+  return { ef, main, asked, kept, opened, closed, timers, records, sleeps, logs };
 }
 
 test("THE one for the owner's server: the walk never calls on native mode's connection, and goes on from one connection of its own to the next until the library is whole", async () => {
@@ -98,12 +100,14 @@ test("walk-conn: a connection opened, its root and library read, the albums by o
     return { session: { remoting: { getService: async () => ({}) }, graph, close: () => closed.push(1) } };
   };
   const core = () => ({ host: "h", coreId: "c" });
-  const mk = (o) => createWalkConnections({ core: o.unpaired ? () => null : core, connect: async () => s0(o), settleMs: 1,
+  let clock = 0;
+  const mk = (o) => createWalkConnections({ core: o.unpaired ? () => null : core, connect: async () => s0(o), settleMs: 1, now: () => (clock += 700),
     read: async () => (o.readFails ? { ok: false, why: "timed out" } : { ok: true, albums: [{ oid: 5n, title: "X", artist: "Y" }] }) });
   // readRoot is the real one: a graph that sends nothing gives no Library, so the connection is closed and said.
   const ok = await mk({}).open();
   assert.deepEqual([...ok.known.keys()], ["5"], "the albums by object id, as the walk names them");
   assert.equal(ok.session.root.library.oid, 3n);
+  assert.equal(ok.readMs, 700, "how long the library read took, the Core's own time (gap 10)");
   assert.equal(closed.length, 0, "closed before the walk had it");
   ok.close();
   assert.equal(closed.length, 1);
@@ -162,4 +166,15 @@ test("native mode turned off between two of the walk's connections: no next one 
   assert.ok(await until(() => !w.ef.status().running));
   assert.deepEqual(w.opened, ["own1"], "THE one: a connection opened after native mode was turned off");
   assert.deepEqual(w.timers, []);
+});
+
+test("gap 10 (2.1.1-t6): before the next connection of its own, a rest four times as long as the last one's library read took", async () => {
+  const w = world({ pauseMs: 1500, readMs: 10000, answerMs: 500, grow: 50000 });   // the fourth answer leaves no room at all
+  assert.equal(w.ef.start(w.main), true);
+  assert.ok(await until(() => !w.ef.status().running && w.ef.status().last && w.ef.status().last.whole));
+  assert.deepEqual(w.opened, ["own1", "own2", "own3"]);
+  // Four calls on each of the first two, a rest of 2 s after each but the one that fills it (the review: no rest before
+  // a call that won't be made), two on the third; 40 s before each next connection.
+  assert.deepEqual(w.sleeps, [2000, 2000, 2000, 40000, 2000, 2000, 2000, 40000, 2000]);
+  assert.match(w.logs[0], /, answers 0\.5 s typical, 0\.5 s slowest, the library read on its connection in 10\.0 s/, "the log measures the Core");
 });

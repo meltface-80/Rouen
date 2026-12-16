@@ -8,7 +8,8 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { createQueueEdit, NOT_TAKEN, UNSEEN, MAX_IDS } = require("../../lib/roon-direct/queue-edit");
+const { createQueueEdit, NOT_TAKEN, UNSEEN, MAX_IDS, MOVES_OFF } = require("../../lib/roon-direct/queue-edit");
+const { createFirstWrites } = require("../../lib/roon-direct/first-writes");
 const { mountQueueEdit } = require("../../lib/routes/queue-edit");
 const { SIG } = require("../../lib/roon-direct/methods");
 const { queueArgs } = require("../../lib/roon-direct/args");
@@ -21,8 +22,9 @@ const ID = 1000;
  * Items 200.. in order: three played, the one playing (203), then `toCome` to come.
  * @param {{ toCome?: number, size?: number, ignore?: boolean, refuseAt?: number, throwMove?: boolean, unread?: boolean,
  *   on?: boolean, session?: boolean, noNowPlaying?: boolean, stubs?: number, swapSession?: boolean, radio?: boolean,
- *   ignoreRemove?: string, noId?: string, idMs?: number, nullOid?: string }} [o]
- *   nullOid: an item the read names without a reference (its place kept)
+ *   ignoreRemove?: string, noId?: string, idMs?: number, nullOid?: string, first?: any, other?: (items: string[]) => string[] }} [o]
+ *   nullOid: an item the read names without a reference (its place kept); first: the first writes since an update (2.1.1-t10);
+ *   other: another app's change to the queue, made once the change has been sent, before it is read back (2.1.1-t13)
  */
 function rig(o = {}) {
   const toCome = o.toCome ?? 5;
@@ -86,13 +88,15 @@ function rig(o = {}) {
   const read = async () => {
     reads++;
     if (o.unread && reads > 1) return { error: "the Core did not answer call 12 within 10000 ms" };
+    if (o.other && reads === 2) items = o.other(items);
     return { count: items.length, current: o.noNowPlaying ? null : items.indexOf("203"), remaining: null,
       oids: items.map((x) => (x === o.nullOid ? null : x)), tail: [] };
   };
   const zones = [{ zone_id: ZONE_ID, display_name: "Lounge", outputs: [{ output_id: "o1" }] }];
   const turns = { n: 0 };
   const edit = createQueueEdit({ link: o.session === false ? null : { session: () => s }, inTurn: (fn) => { turns.n++; return fn(); },
-    on: () => o.on !== false, zones: () => zones, log: (l) => log.push(l), settleMs: 0, sleep: async () => {}, read, items: itemsOf, idMs: o.idMs ?? 400 });
+    on: () => o.on !== false, zones: () => zones, log: (l) => log.push(l), settleMs: 0, sleep: async () => {}, read, items: itemsOf, idMs: o.idMs ?? 400,
+    first: o.first });
   return { edit, sent, log, items: () => items, session, turns, reads: () => reads };
 }
 
@@ -211,7 +215,8 @@ test("the review: a move refused part way stops there and says how many moved; a
   const first = await rig({ refuseAt: 1 }).edit.edit({ zoneId: ZONE_ID, action: "end", ids: [idOf("205")] });
   assert.match(first.error, /nothing was moved/);
   const t = await rig({ throwMove: true }).edit.edit({ zoneId: ZONE_ID, action: "next", ids: [idOf("207")] });
-  assert.match(t.error, /^That didn't reach your server: the Core did not answer/);
+  // A move sent and never answered may have been made (roon-native.md §3): said so, never "didn't reach".
+  assert.equal(t.error, "That didn't finish (the Core did not answer call 9 within 10000 ms), so Rouen can't tell whether your server did it. Look in Roon before trying again.");
 });
 
 test("the review: Roon Radio adding at the end, or the connection changing before the read-back", async () => {
@@ -298,4 +303,55 @@ test("the route: GET says whether it's offered; POST checks what it's sent, and 
   mountQueueEdit(a2, null);
   assert.deepEqual((await call2("GET /api/roon-queue/edit", { query: { zone: ZONE_ID } })).body, { offered: false, why: "Native mode isn't available here." });
   assert.equal((await call2("POST /api/roon-queue/edit", { body: {} })).code, 503);
+});
+
+// 2.1.1-t10 (gap 5, roon-native.md §3): the first move since an update read back, Queue::MoveItems' insertion point being
+// a number whose meaning an update could change; off since it showed elsewhere, until the next update.
+const firstWrites = () => { let kept = null; return createFirstWrites({ store: { load: () => kept, save: (v) => { kept = v; } }, since: () => "2.1.1|2.0|core" }); };
+const movesState = (f) => f.status().kinds.find((k) => k.kind === "queueMoves");
+
+test("the first move since an update: read back where it was sent, checked; the next moves as before", async () => {
+  const f = firstWrites();
+  const r = rig({ first: f });
+  assert.equal((await r.edit.edit({ zoneId: ZONE_ID, action: "next", ids: [idOf("207")] })).ok, true);
+  assert.equal(movesState(f).state, "checked");
+  assert.equal((await r.edit.edit({ zoneId: ZONE_ID, action: "end", ids: [idOf("204")] })).ok, true);
+});
+
+test("the first move read back elsewhere: moves off until an update, said; removing still works", async () => {
+  const f = firstWrites();
+  const a = await rig({ ignore: true, first: f }).edit.edit({ zoneId: ZONE_ID, action: "next", ids: [idOf("207")] });
+  assert.deepEqual(a, { ok: false, error: MOVES_OFF, status: 502 });
+  assert.deepEqual([movesState(f).state, movesState(f).why], ["off", MOVES_OFF]);
+  const r = rig({ first: f });
+  assert.deepEqual(await r.edit.edit({ zoneId: ZONE_ID, action: "end", ids: [idOf("204")] }), { ok: false, error: MOVES_OFF, status: 409 });
+  assert.equal(r.sent.filter((x) => x.sig === SIG.queueMoveItems).length, 0, "a move sent while moves are off");
+  assert.equal((await r.edit.edit({ zoneId: ZONE_ID, action: "remove", ids: [idOf("205")] })).ok, true, "removing turned off with moving");
+});
+
+test("a first move never read back, refused, or with nothing to move leaves the next as the first", async () => {
+  const f = firstWrites();
+  assert.equal((await rig({ unread: true, first: f }).edit.edit({ zoneId: ZONE_ID, action: "next", ids: [idOf("207")] })).error, UNSEEN);
+  assert.equal(movesState(f).state, "unused");
+  assert.match((await rig({ refuseAt: 1, first: f }).edit.edit({ zoneId: ZONE_ID, action: "end", ids: [idOf("205")] })).error, /nothing was moved/);
+  assert.equal(movesState(f).state, "unused", "a refusal read as the queue showing it elsewhere");
+  assert.equal((await rig({ toCome: 2, first: f }).edit.edit({ zoneId: ZONE_ID, action: "end", ids: [idOf("205"), idOf("204")] })).ok, true);
+  assert.equal(movesState(f).state, "unused", "tracks already in place read back as a move");
+  assert.equal((await rig({ first: f }).edit.edit({ zoneId: ZONE_ID, action: "remove", ids: [idOf("205")] })).ok, true);
+  assert.equal(movesState(f).state, "unused", "a removal counted as a move");
+});
+
+test("the review: another app changing the queue while the first move is read back: not known, never moves off", async () => {
+  const f = firstWrites();
+  const next = (other) => rig({ ignore: true, first: f, other }).edit.edit({ zoneId: ZONE_ID, action: "next", ids: [idOf("207")] });
+  // A track to come removed meanwhile, two swapped, or the one moved removed: not this move's read-back.
+  assert.deepEqual(await next((it) => it.filter((x) => x !== "205")), { ok: false, error: NOT_TAKEN, status: 502 });
+  assert.equal(movesState(f).state, "unused", "a track removed elsewhere read as the move shown elsewhere");
+  assert.equal((await next((it) => it.map((x) => (x === "205" ? "206" : x === "206" ? "205" : x)))).error, NOT_TAKEN);
+  assert.equal(movesState(f).state, "unused", "two tracks swapped elsewhere read as the move shown elsewhere");
+  assert.equal((await next((it) => it.filter((x) => x !== "207"))).error, NOT_TAKEN);
+  assert.equal(movesState(f).state, "unused", "the track itself removed elsewhere read as the move shown elsewhere");
+  // A track Roon Radio adds at the end changes nothing that was there: still the move's own read-back.
+  assert.deepEqual(await next((it) => it.concat(["399"])), { ok: false, error: MOVES_OFF, status: 502 });
+  assert.equal(movesState(f).state, "off");
 });

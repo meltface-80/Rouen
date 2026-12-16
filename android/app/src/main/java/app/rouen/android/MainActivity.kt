@@ -46,7 +46,7 @@ import androidx.activity.OnBackPressedCallback
  * switch of way loads nothing again and covers nothing; only when the port can't be had is the page loaded from the
  * way itself, and loaded again on a switch, as before.
  *
- * On opening, Rouen's logo for 3 seconds ([Splash], v1.9.72-t58): what is below shows only if the page isn't up by then.
+ * Rouen's logo while not connected, 10 seconds at most, each time the app comes on screen ([Splash], 2.1.1-t21, #687).
  *
  * Never a black screen, never a silent one (§4.15): while the page loads, "Connecting to Rouen…" is
  * shown until it is on screen, and a page that has not come in [LOAD_MS] is said not to answer (it may
@@ -76,7 +76,7 @@ class MainActivity : ComponentActivity() {
     private var pageShown = false
     /** The way said Rouen can't be reached (or is being connected), and the page is covered. */
     private var covered = false
-    /** The logo over everything on opening, until the page is up or 3 seconds pass; null once gone. */
+    /** Rouen's logo over everything while not [connected] (§4.15, #687); null if the activity finished at once. */
     private var splash: Splash? = null
     /** The page loaded last has not come in [LOAD_MS]: said, and the way looked at again; the load goes on. */
     private val stuck = Runnable {
@@ -157,8 +157,7 @@ class MainActivity : ComponentActivity() {
         root.addView(web, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         failure = failureView()
         root.addView(failure, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
-        // An opening, not a screen turned (the page is restored at once then): the logo first.
-        if (savedInstanceState == null) splash = Splash(this, root)
+        splash = Splash(this, root, Bars.COLOR)   // up from onStart while not connected, on a restore too (#687)
         setContentView(root)
         Bars.apply(this, root)
         setUpWebView()
@@ -247,7 +246,12 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+        splash?.follow(connected())   // reached, the logo goes; lost while it may stand, it comes back (#687)
     }
+
+    /** Rouen reached, and its page on screen with nothing over it: Rouen's logo stands until then (#687). */
+    private fun connected(): Boolean =
+        pageShown && !covered && !failed && !PageRelay.offline && Away.active(this)?.reach == Way.Reach.YES
 
     /** The page told that what RouenPhone.settings() says has changed, when it has (not by the page itself). */
     private fun tellPage() {
@@ -269,6 +273,7 @@ class MainActivity : ComponentActivity() {
         startService(Intent(this, PlayerService::class.java))
         // A load left while the app was away (its time limit counts only while on screen): timed again from now.
         if (loadedBase != null && !pageShown && !failed) { web.removeCallbacks(stuck); web.postDelayed(stuck, LOAD_MS) }
+        splash?.onScreen(connected())
         val a = Away.active(this)
         if (a != null) follow(a) else if (loadedBase == null) showLooking() else tellPage()
         // Back on screen: Rouen's list asked again, and a newer copy of its page whole on the phone loaded now (phone-page.md §3.1).
@@ -319,7 +324,7 @@ class MainActivity : ComponentActivity() {
 
     /** The page from [base], on the path it is on now when that is Rouen's (a switch keeps the screen); [fresh]: Home. */
     private fun load(base: String, fresh: Boolean = false) {
-        val path = if (fresh) "/" else web.url?.let { Uri.parse(it) }?.takeIf { isOwn(it) }?.let { u ->
+        val path = if (fresh) "/" else web.url?.let { Uri.parse(it) }?.takeIf { Away.isOwn(this, it) }?.let { u ->
             (u.encodedPath ?: "/") + (u.encodedQuery?.let { "?$it" } ?: "") + (u.encodedFragment?.let { "#$it" } ?: "")
         } ?: "/"
         forgetHistory = loadedBase != null
@@ -335,6 +340,7 @@ class MainActivity : ComponentActivity() {
     private fun showLooking() = showWaiting("Looking for Rouen…")
 
     private fun showWaiting(text: String) {
+        splash?.follow(connected())   // a load or a look within the logo's time: the logo, not this (#687)
         failureText.text = text
         failure.visibility = View.VISIBLE
     }
@@ -347,11 +353,10 @@ class MainActivity : ComponentActivity() {
         if (!covered) uncover()
     }
 
-    /** The page on screen, nothing over it: the cover goes, and the logo with it if still up. */
+    /** The page on screen, nothing over it: the cover goes, and the logo with it once [connected]. */
     private fun uncover() {
         failure.visibility = View.GONE
-        splash?.done()
-        splash = null
+        splash?.follow(connected())
     }
 
     private fun setUpWebView() {
@@ -364,7 +369,7 @@ class MainActivity : ComponentActivity() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? = PageFiles.answer(request)
 
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                if (isOwn(request.url)) return false
+                if (Away.isOwn(this@MainActivity, request.url)) return false
                 try {
                     startActivity(Intent(Intent.ACTION_VIEW, request.url))
                 } catch (e: ActivityNotFoundException) {
@@ -378,7 +383,7 @@ class MainActivity : ComponentActivity() {
                 pageStarted = android.os.SystemClock.elapsedRealtime()
                 AppLog.line("PAGE", "loading ${url?.let { Uri.parse(it).path?.ifEmpty { "/" } } ?: "?"} from $url")
                 // The bridge answers this page only if it is Rouen's (RouenPhone checks the origin).
-                phone.origin = url?.let { hostPort(Uri.parse(it)) }
+                phone.origin = url?.let { Away.hostPort(Uri.parse(it)) }
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
@@ -410,27 +415,14 @@ class MainActivity : ComponentActivity() {
 
     /** [url] is of the origin loaded last, not an earlier load's, cut short by a switch of way (null: can't tell, so taken). */
     private fun isCurrent(url: String?): Boolean {
-        val at = url?.let { hostPort(Uri.parse(it)) } ?: return true
-        val base = loadedBase?.let { hostPort(Uri.parse(it)) } ?: return true
+        val at = url?.let { Away.hostPort(Uri.parse(it)) } ?: return true
+        val base = loadedBase?.let { Away.hostPort(Uri.parse(it)) } ?: return true
         return at.equals(base, ignoreCase = true)
-    }
-
-    /** A link to Rouen (its home address, its tailnet address, or the built-in Tailscale's port), as against anywhere else. */
-    private fun isOwn(url: Uri): Boolean {
-        val at = hostPort(url) ?: return false
-        return Away.origins(this).any { it.equals(at, ignoreCase = true) }
-    }
-
-    /** An http(s) address's "host:port" (the port said or the scheme's), or null for anything else. */
-    private fun hostPort(url: Uri): String? {
-        val scheme = url.scheme ?: return null
-        if (scheme != "http" && scheme != "https") return null
-        val port = if (url.port != -1) url.port else if (scheme == "https") 443 else 80
-        return "${url.host}:$port"
     }
 
     /** Rouen not reached: [why] the way says so (§4.15), or else what the page's load met ([reason]), with a hint. */
     private fun showFailure(reason: String?, why: String? = null) {
+        splash?.follow(connected())   // within the logo's time: the logo over this (#687)
         // The way says Rouen can't be reached, and why: that stands over what a load met meanwhile.
         if (why == null && covered) { failure.visibility = View.VISIBLE; return }
         if (why != null) {

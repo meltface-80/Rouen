@@ -21,7 +21,8 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const zlib = require("node:zlib");
-const { loadIndexFunctions } = require("../lib/extract");
+// The rungs, containment and the credit checks: lib/shared-album.js since 2.1.1-t18, wired to these same helpers.
+const { loadWithSharedAlbum } = require("../lib/shared-album-load");
 
 // A tiny stand-in library. `nTitle`/`nArtist` are what the real snapshot
 // precomputes, so the resolver sees exactly the shape it sees in production.
@@ -46,8 +47,8 @@ const ALBUMS = [
 const {
   userTrackRecord, userPlaylistRecord, decodeSharePayload,
   encodeSharePayload, buildShareDoc, shareMagic,
-  userPlNameMax, userPlTracksMax, albumKeys, resolveSharedEntry, findSharedAlbum,
-} = loadIndexFunctions(
+  userPlNameMax, userPlTracksMax, albumKeys, resolveSharedEntry,
+} = loadWithSharedAlbum(
   ["userTrackRecord", "userPlaylistRecord", "decodeSharePayload", "shareTrackRecord",
    "encodeSharePayload", "buildShareDoc", "shareMagic", "shareText", "shareInt",
    "shareUriList", "sharePrune", "shareTrackEntry",
@@ -59,13 +60,12 @@ const {
    // falls back to the play history when the shared album is not this
    // library's grouping. All of it is EXTRACTED — a stubbed matcher would be
    // testing the stub's tolerance, which is the whole subject here.
-   "resolveSharedAlbum", "findSharedAlbum", "libraryLookup", "playsForTrack",
+   "resolveSharedAlbum", "libraryLookup", "playsForTrack",
    "resolveSharedEntry", "namesEqualLoose",
    // v1.7.46: the resolver stopped letting a bare title outvote the artist,
    // gained a containment rung for Roon's longer names, and gained a track
-   // index. All extracted for the same reason as above.
-   "isCompilationCredit", "sharedCreditAgrees", "titleContainsPhrase",
-   "findSharedAlbumByContainment", "sharedContainmentMinWords",
+   // index. All extracted for the same reason as above; the rungs themselves
+   // are lib/shared-album.js since 2.1.1-t18, wired to these same helpers.
    "trackTitleKeys", "albumKeysForTrack", "resolveSharedByTrackIndex", "albumKey"],
   {
     zlib,

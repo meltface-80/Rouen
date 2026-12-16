@@ -55,7 +55,7 @@ methods catalogued; typed wrappers generated for all of them.
 | Roon's own Listen Later | `Library.SetListenLaterState(...)`, `GetListenLater(...)` | `GetListenLater` proven (v1.9.37); `SetListenLaterState` proven, its add (Pending) by the copy and its removal (None) by hand (v1.9.45–47, `native-remote.md` §10.5) |
 | Roon's smart playlists: their tracks, and played | `Playlist::VirtualItemsQuery` and its pages (read); `Transport::PlayPlaylist(Zone, Sooid, PlayParameters, Playlist, PlaylistItem, ResultCallback<PlayFeedback>)` (N2e-1, v1.9.51, `native-remote.md` §12.3) | The items query proven on the owner's server (v1.9.50, §12.2); `PlayPlaylist` **proven on the owner's server**, Play and Shuffle (v1.9.51, 2026-10-22, `native-remote.md` §12.4) |
 | A Roon smart playlist made from one of Rouen's Dynamic Playlists | `Playlists::CreatePlaylistFromParameters(PlaylistParameters, ResultCallback<Playlist>)` (N2e-2b, v1.9.53, `native-remote.md` §12.7: the one test, by hand) | **Proven on the owner's server** (v1.9.53, 2026-10-22, `native-remote.md` §12.8): checked in Roon |
-| A Roon profile made, and renamed (two-way profiles, `profiles.md` §13) | `Account::CreateProfile(ProfileCreate, ResultCallback<Profile>)` on the root graph's Account, only its Name sent; `Profile::Edit(ProfileEdit, ResultCallback)`, only its Name (P3-probe, `profile-probe.js`, by hand: `GET /api/debug/roon-profile-probe?run=1`) | **Proven on the owner's server** (P3-probe, 2026-11-26 19:45): made, on the Account's own list, renamed and read back. `Profile::Delete`: catalogue only, sent by the probe on the profile it made (2.0.8-t7), until the owner's run shows it |
+| A Roon profile made, and renamed (two-way profiles, `profiles.md` §13) | `Account::CreateProfile(ProfileCreate, ResultCallback<Profile>)` on the root graph's Account, only its Name sent; `Profile::Edit(ProfileEdit, ResultCallback)`, only its Name (P3-probe, `profile-probe.js`, by hand: `GET /api/debug/roon-profile-probe?run=1`) | **Proven on the owner's server** (P3-probe, 2026-11-26 19:45): made, on the Account's own list, renamed and read back. A rename from Rouen kept what Roon links to the profile (the owner, 2026-12-15: an imported Roon profile renamed in Rouen took the new name in Roon and kept its ListenBrainz account; `profiles.md` §13.5). `Profile::Delete`: never sent; on no allowlist since 2.1.1-t8 (the owner, 2026-12-15: `profiles.md` "Deleting, both ways") |
 | A Roon smart playlist's Focus changed from Rouen | `Playlists::UpdatePlaylist(Playlist, PlaylistParameters, ResultCallback)` (N2e-3a, v1.9.55, `native-remote.md` §12.9: tried once, by hand; its form varied by hand in v1.9.56, §12.10: the parameters with or without `PlaylistId` and `Profile`, and with the playlist's `Description` and `PlaylistFolderId`, never without `Name`) | **Refused "InvalidArgument"** on the owner's server in its v1.9.55 form (§12.10) |
 | Play, pause, next, previous, stop, seek, shuffle, repeat, Radio, volume and mute | `Zone::Play()` / `Pause()` / `PlayPause()` / `Stop()` / `Next()` / `Previous()` / `Seek(int, ResultCallback)` / `SetShuffle(bool)` / `SetLoop(LoopMode)` / `SetAutoSwim(bool)`; `Endpoint::SetVolumeDouble(double, ResultCallback)` / `IncrementVolumeDouble(double, ResultCallback)` / `SetMute(bool)` (N3-2, v1.9.65, `native-remote.md` §14.3; the zone found by its id, proven by §14.2's probe) | `Zone::Pause` run live upstream; the rest not run by Rouen before v1.9.65 |
 | TIDAL / Qobuz favourites, as Roon sees them | `Tidal.GetFavoriteAlbums`, `Qobuz.GetFavoriteAlbums` | Not run live |
@@ -114,10 +114,106 @@ methods catalogued; typed wrappers generated for all of them.
   its connection closes. That assumption is unverified; it is why stage 0 is a one-off by hand and
   not a connection Rouen keeps open.
 - **Reads before writes.** No mutating call ships until the read path has run on the owner's Core.
+- **A write that threw is said as maybe done** (2.1.1-t3; gap 6 of the risk analysis of Rouen's writes, the owner,
+  2026-12-15). A write route whose calls threw can't tell what your server did: the call may have gone out and got
+  no answer in time, the connection may have dropped while it waited, or an earlier call of the same change (a batch
+  of tracks, a move of several) or the write before a read-back may already have been taken. So it never says "That
+  didn't reach your server"; it says "That didn't finish (…), so Rouen can't tell whether your server did it. Look in
+  Roon before trying again." Nothing is sent again. One helper says it (`lib/roon-direct/unanswered.js`); reads keep
+  their wording, since a read that threw changed nothing.
+- **A write tried by hand waits for a switch** (2.1.1-t9; gap 8 of the risk analysis of Rouen's writes, the owner,
+  2026-12-15: "Switch, off after 1 h"). The links that try a write by hand are plain GET links: the profile probe
+  (`/api/debug/roon-profile-probe?run=1`), the playlist-edit probe (`roon-playlist-edit?run=1`), the queue-edit probe
+  (`roon-queue-edit?run=1`, but not its read-only `&ids=1`), a Dynamic Playlist made in Roon
+  (`roon-smart-make?…&make=1`), a smart playlist updated (`roon-smart-update?…&update=1`) and a Parametric EQ band sent
+  (`roon-peq?…&send=1`). A link opened by mistake, or one a browser loaded ahead, used to write. Now each of those
+  writes runs only while Settings → Updates' **Allow write tests** is on (Updates & Logging in the app), and answers 403
+  with what to turn on while it is off. The switch turns itself off an hour after it is turned on (turning it on again
+  starts the hour again) and is off at every start of Rouen: it is kept in memory only. What the links read, and their
+  previews and "how" answers, are unchanged, but a write link asks the switch first: while it is off the link answers
+  403 before it looks at its own input, so a link with a mistake in it says only to turn the switch on, and says the
+  mistake once it is. The guard wraps the objects the links reach, where services.js hands them out
+  (`lib/roon-direct/write-tests.js`), not the routes, so what else holds the same objects keeps them unguarded: the
+  Dynamic Playlists' move uses the same maker, and Rouen's own writes (hearts, playlists, the queue tab, a zone's
+  settings) are not tests and never wait for it. The page shows the switch with one note, and "On until <time>." while
+  it is on, and reads the switch again when the server says the hour is up (the answer carries the time left by the
+  server's clock as well as the time it ends, so a phone whose clock is wrong still turns it off on time). If Rouen
+  can't be reached, the page says whether write tests are allowed isn't known and the switch can't be flipped; a flip
+  that fails is put back, saying whether Rouen refused it or wasn't reached. It is the one addition to the Updates page
+  Mandarin's look otherwise keeps to its version rows (`test/dom/updates-like-mandarin.test.js`). A server without the
+  switch shows no block.
 - **Checked after every update, closed on any failure** (owner, 2026-10-14, §8.5). After a Rouen or
   a Roon Core update, nothing read before it is used until a read-only check has passed; a failure
   of that check, or of anything else, turns the feature off and says why. It does not retry in a
   loop.
+- **The first write of each kind after an update is read back** (2.1.1-t10; gap 5 of the risk analysis of Rouen's writes,
+  the owner, 2026-12-15: "Read back first write"). Some writes carry a state as a plain number: a heart's favourite or
+  ban, Listen Later's state, a queue move's place (before or after), a zone's repeat mode, and from 2.1.1-t22 (the owner,
+  2026-12-16: "Yes, add them to the read-back") a play's place in the queue and an add's or a move's in a Roon playlist.
+  If an update of Rouen or of your server changed what a number means, the write would still be taken, and wrong. So after each update the first
+  write of each of these kinds is read back from the server before a second one is sent, and a kind whose first write
+  reads back otherwise stays off until Rouen or your server updates again, kept across restarts.
+  - **The kinds**, each checked on its own: album hearts and track hearts (`Library::FavoriteOrBan`, its two forms),
+    Listen Later (`SetListenLaterState`, a put on and a take off alike), queue moves (`Queue::MoveItems`: played next and
+    moved to the end; a removal carries no number and is not one), and repeat (`Zone::SetLoop`; shuffle and Radio are
+    true or false and are not); and (2.1.1-t22, `first-places.js`, `first-queue.js`) Add Next plays and Queue plays
+    (`PlayParameters`' Priority, Next 3 and Queue 4, as `PlayAlbum`, `PlayTrack` and `PlayPlaylist` send it, for an album,
+    a track or a playlist of the library or of TIDAL or Qobuz; Play Now and Shuffle send none, and Start Radio is
+    `PlaySwim`'s, which has none), playlist adds (`InsertTracks` and `InsertAlbums` at End, 1) and playlist moves
+    (`Playlists::MoveItems`, After 2 or Before 3; a removal carries none).
+  - **An update** is what the check after every update (above) already finds: Rouen's version, your server's version or
+    your server itself differing from what was recorded. A version not known on one side (your server found before it
+    has said its version, or by a way that doesn't say it) is no update, as that check counts it: the state is kept, and
+    the version recorded once it is known. Until that check has passed, none of these kinds is sent. Once it has, every
+    kind starts unchecked. A new install starts unchecked too.
+  - **Read back as sent**: the server's own value, read after the write, is what was asked — a track's favourite as the
+    server pushes the track back; an album's at the next read of the library (the server does not push the album back,
+    `native-remote.md` §8.5), or a push showing it; Listen Later's list read again; the queue read again; the zone's
+    repeat as the official API shows it once the control's watch ends; for a play, the zone's queue read before it is
+    sent and again after (`Queue::GetItems`), the new tracks all straight after the one playing, which still plays (Add
+    Next), or all straight after the last track to come (Queue); for a playlist add, the playlist's page holding its last
+    track read before and after (`VirtualItemsQuery`), longer, with that track still where it stood; a playlist move, as
+    every move is (`playlist-edit.md` §4.2). The kind is checked, and its writes go as before until the next update.
+  - **Read back otherwise**: the server's own value, read after the write, is something else (for repeat, a mode that is
+    neither the one sent nor the one before: still the one before is not read back, below; for a track heart, a push
+    that doesn't show it is waited past for twice as long again, as it may be one for something else; for a queue move,
+    only a queue otherwise as it was: one another app changed meanwhile is not read back; for a play, none of the new
+    tracks where asked, the new ones one run, and from the one playing on every track as it was, in order (new tracks in
+    two places, or a track to come moved, gone or not read, may be another app's: not read back), Roon Radio off, since
+    a track it adds may stand where the new ones would go; for a playlist add, the playlist's old last track still its
+    last, so what was added went before it; for a playlist move, only a page otherwise as it was, with the moved track on
+    it and not at its old place: still there, the move wasn't made, and that is not read back). The kind is off until the
+    next update: each write of it is refused with why, naming what was written so it can be looked at in your server's
+    own app, and what has a fallback falls back to it (repeat to the official API; Add Next and Queue to the official
+    API, as any play native mode can't send, except an album of the Library read from your server while your library is
+    being read, which has no official way yet (`native-remote.md` §19.30): refused, why said and that it plays once the
+    library has been read; a playlist add to Rouen's own playlist of that name, as an add Roon didn't take, and with
+    adds off or the check after an update pending no new playlist is made for one in Roon, to stand there empty);
+    queue moves and playlist moves are refused, removing tracks still works. The write read back otherwise is
+    answered with that why, not as done (it was made, somewhere else), and never made again another way; a playlist
+    add's tracks your server didn't take are still kept in Rouen's own playlist of that name, as on an add believed. Listen Later off is as native mode off for it (2.1.1-t13, the review): Rouen's own list is the
+    list, shown and changed, and nothing is sent until the next update moves it onto your server's. Album hearts off
+    leaves the album's heart shown as your server has it, a tap on it saying why, and track hearts as they are: each kind
+    is checked on its own. Nothing is written to undo it: an undo would send the same number.
+  - **Not read back** (refused, no answer, the connection gone, nothing pushed in time, the list or queue not readable, a
+    queue move with nothing to move, a repeat the zone left as it was or already showed; a play on a queue with no track
+    to come, where Add Next's place is Queue's, or whose one playing moved on under an Add Next, where Play Now's place
+    looks the same; an add to an empty playlist, where its end is its start): nothing is known, so the kind
+    is not counted checked, each kind's own fallback for that connection applies as before, and its next write is read
+    back as the first. An album heart's read-back at the next library read (or a push) still decides it, while the kind
+    is unchecked.
+  - **One at a time**: while a kind's first write waits to be read back, a second of that kind waits for it (2.1.1-t13,
+    the review: refused, a second tap would have gone through a fallback, or been lost), up to 30 s, then goes as the
+    read-back decided: as before, refused when the kind went off, or as the first again when it was not read back; still
+    waiting after 30 s, it is refused ("checking"), and a play or a playlist add refused so goes its fallback's way. A
+    first play or playlist add is answered once it is read back (a second or so; up to three reads a second apart).
+    Track hearts, queue edits and playlist edits already go one at a time. Rouen's own
+    Listen Later moving onto your server's sends its first album alone and the rest only once that one reads back. Album
+    hearts are the exception: their read-back waits for the next library read, so each is answered at once, and each sent
+    before that read is judged by it.
+  - **Where it shows**: the Native mode board's row "Checked since the last update" lists each kind: checked, off and why,
+    or not used yet; each line logged. Kept in settings.json's `roonDirect.firstWrites` with the versions it is for
+    (`lib/roon-direct/first-writes.js`).
 
 ## 4. Scope by stage
 
@@ -152,7 +248,7 @@ run on the owner's Core.
 | **Hidden albums shown** (`native-remote.md` §19.6, 2.0.10-t6) | The library and its Focus as Roon's "Show hidden" has them: hidden albums (duplicates, and albums hidden by hand) listed as their own tiles, and every track on an album page | none new: `IncludeHidden` (`AlbumQueryCriteria`, the stock schema's member, never sent before) in the library read's `VirtualAlbumQuery` and the Focus's `GetAlbumQueryInfo` and per-value `VirtualAlbumQuery`; track lengths read with `GetAlbumTrackLitesIncludingHidden` first (on the allowlist since 2.0.3-t21), the plain read when refused | read only |
 | **The queue** (`native-remote.md` §19.7, 2.0.10-t8) | The Queue tab's list, the waveform's and the zone dump's peek at the next tracks, and play from here, from the server's own queue, each item said as the official API's `MakeQueueItem` says it; the official API the way back when the queue is over 1,000 items, an item is not whole in time, or the call can't be sent | `Queue::GetItems` (proven, §16.5); `Queue::PlayFromHere(long)` (method 174, never sent: the proxy's form, the item's `TransportItemId` as a long; the official API's own `play_from_here` calls it on the server) | play from here: the zone plays from that item |
 | **Devices** (`native-remote.md` §19.8, 2.0.10-t9) | Grouping and ungrouping, transfer (and the phone's handover), pause all, mute all, a device's standby and its toggle, and the convenience switch, each as the official API's own handler calls it; the official API the way back when not sent, refused, or (pause all, mute all, standby) not seen | `Transport::LinkEndpoints(Zone, IEnumerable<Endpoint>, cb)`, `UnlinkEndpoints(IEnumerable<Endpoint>, cb)`, `Transfer(Zone, Zone, cb)`, `PauseZones()`; `Endpoint::Standby()`, `ConvenienceSwitch(cb)`; `SourceControl::Standby()`, `ToggleStandby()`, `ConvenienceSwitch(cb)`: TypeDirectory's strings, the proxies' forms, none sent before. `Endpoint::SetMute(bool)` (proven, §14.3) on each available output for mute all | a device's power and grouping; never its configuration |
-| **Genres and tags** (`native-remote.md` §19.9, 2.0.10-t10) | The filter sheet's Genre and Tag lists, Home's genre buttons and the walls they open, from the server's own albums: an album in a genre when one of its genres is it or under it (the server's `LibraryAlbumMatcher`), in a tag its own tags name; the official browse the way back when not read | none: `AlbumLite::GenreObjects` and `GenreLite::Parent` (read since v1.9.70-t7 and 2.0.9), and `AlbumLite::Tags`, a `DataList<TagLite>` the library read is already sent, now read with its album | read only |
+| **Genres and tags** (`native-remote.md` §19.9, 2.0.10-t10) | The filter sheet's Genre and Tag lists, the Library Focus's Tag (2.1.1-t20, `shelf-focus.md` §4.4), Home's genre buttons and the walls they open, from the server's own albums: an album in a genre when one of its genres is it or under it (the server's `LibraryAlbumMatcher`), in a tag its own tags name; the official browse the way back when not read | none: `AlbumLite::GenreObjects` and `GenreLite::Parent` (read since v1.9.70-t7 and 2.0.9), and `AlbumLite::Tags`, a `DataList<TagLite>` the library read is already sent, now read with its album | read only |
 | **Playing a playlist** (`native-remote.md` §19.10, 2.0.10-t11) | A whole Roon playlist's Play Now, Shuffle, Add Next and Queue, the playlist at its place with its name, else the one of that name (§19.11), played by the server itself; the official browse the way back when the call can't be sent or is refused | `Transport::PlayPlaylist` (proven for smart playlists, §12.4) with no item, and `PlayParameters.Priority` Next 3 or Queue 4 as §19.4 sends it to `PlayAlbum`; Now 0 is the default, left out | a play: the zone's queue changes |
 | **Playlist pages** (`native-remote.md` §19.11, 2.0.10-t12) | The playlist list, a playlist's page (each row's title, artists and cover as the server's own browse makes them), and its tracks' Play Now, Add Next and Queue and a run in the order shown; the official browse the way back when the list or the page can't be read whole, or the play can't be sent | none new: `Playlist::VirtualItemsQuery` (proven, §12.2) read page by page, `Transport::PlayTrack` (§19.5) | a track play: the zone's queue changes |
 | **TIDAL and Qobuz levels** (`native-remote.md` §19.12, 2.0.10-t13) | A service's menus and lists (albums, playlists, tracks, artists, moods, genres) as the server's own browse makes them; an item of a list, a search and every play stay the official browse's; the official browse the way back when a list can't be read whole | 33 new reads, none sent before: `Tidal::Get…` (17) and `Qobuz::Get…` (16), `streaming-sig.js`, each believed when the owner's levels show as before | none: reads only |
@@ -575,6 +671,20 @@ This replaces §3's "Optional, and off until proven", §8.5's "it turns off and 
   - "Off: The container was started with ROUEN_NATIVE=off." (the emergency off).
   - A server whose address Rouen doesn't know is a suspension like any other (it used to turn native mode off), said
     with that why and tried again as below.
+- **What Rouen writes by itself, said in plain sight** (2.1.1-t7; a review of what Rouen writes to the server,
+  2026-12-15). Under "Native mode: always on", beside its note, a second note: "What Rouen writes to your library by
+  itself: Rouen's own Listen later, Dynamic Playlists and playlists move onto your server's own each time Rouen
+  connects, and a Dynamic Playlist or playlist again when you save one in Rouen. What has moved leaves Rouen's own list
+  and is shown from your server's (a Dynamic Playlist's is kept as a backup). Anything else Rouen changes in your
+  library, such as a heart, an add or an edit, waits for you to ask." Hidden while native mode is off by
+  `ROUEN_NATIVE=off`, when nothing is written. These three moves are the only writes to the library no tap asks for,
+  each tried on its own: Listen later's (`lib/routes/listen-later.js`, `later.js`) on a read of the server's list (the
+  Listen later screen, its 5-minute read, the status board), once a connection; the Dynamic Playlists'
+  (`lib/routes/smart-playlists.js`, `smart-move.js`) every 5 minutes and on a save, once a connection and again after a
+  save; Rouen's own playlists' (`lib/playlists-native.js`) every 5 minutes, on a read of the server's list and on a
+  save, once the library is read on a connection and again after a save. Until now the page said so only inside its
+  ⓘs. "Library", not "server": a zone's Random Album Radio, once its switch is on, queues albums by itself, which is
+  playback, not the library. Like the rest of the page outside the notice, it doesn't name Roon.
 - The notice says how to turn it off in an emergency (`ROUEN_NATIVE=off`; Rouen Lite's settings file) and that a
   server update can break it, Rouen then using only the official API until the next try.
 - **An install that answered No** sees no Native mode page, as now.

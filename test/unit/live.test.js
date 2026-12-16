@@ -15,7 +15,8 @@
 //   * the memoised library views key on plays where they READ plays, or a
 //     Most played wall re-read after a play gets the order from before it;
 //   * the random rows are a DRAW that can be re-read: a seed fixes it, and a
-//     re-read returns the same albums less any that stopped qualifying.
+//     re-read returns the same albums less any that stopped qualifying
+//     (test/unit/seeded-draw.test.js since 2.1.1-t16).
 // ---------------------------------------------------------------------------
 
 const test = require("node:test");
@@ -119,12 +120,12 @@ const ALBUMS = [rec(0, "Alpha", "A"), rec(1, "Bravo", "B"), rec(2, "Charlie", "C
 function viewAt(playsVersion, cache, stats, viewer = "*") {
   return loadIndexFunctions(
     ["libraryView", "artistSortName", "libraryPrefix", "libraryPrefixMax", "albumMatchesPrefix", "normalize",
-     "albumYearOf", "albumYearKey", "albumDateOf", "albumAddedOf", "seededRank",
-     "libFacetDefs", "facetMatch", "albumReleaseOf", "albumGenresOf", "albumGenresBest", "albumFileFactsOf", "albumFileFacts",
-     "libAddedWindows"],
+     "albumYearOf", "albumYearKey", "albumDateOf", "albumAddedOf",
+     "libFacetDefs", "albumReleaseOf", "albumGenresOf", "albumGenresBest", "albumFileFactsOf", "albumFileFacts"],
     {
+      ...require("../../lib/library-focus"),   // the Focus vocabulary, moved out of index.js in 2.1.1-t20
       labelsEnabled: true,
-      ...require("../../lib/album-quality"), formatFacetDefs: require("../../lib/album-format-facets").formatFacetDefs, releaseFacts: createReleaseFacts(), compareCatalogue, TYPE_NAMES, albumKeys: () => [],
+      ...require("../../lib/album-quality"), seededRank: require("../../lib/seeded-draw").seededRank, formatFacetDefs: require("../../lib/album-format-facets").formatFacetDefs, releaseFacts: createReleaseFacts(), compareCatalogue, TYPE_NAMES, albumKeys: () => [],
       albumYearCache: new Map([["alpha||a", "1990"], ["bravo||b", "2000"], ["charlie||c", "2010"]]),
       albumDateCache: new Map(), albumSeenCache: new Map(),
       albumGenreCache: new Map(), albumFileCache: new Map(),
@@ -183,89 +184,7 @@ test("the view cache cannot serve a play-ordered view from before a play", async
   });
 });
 
-// ---------------------------------------------------------------------------
-// Seeded draws.
-// ---------------------------------------------------------------------------
-const S = loadIndexFunctions(["seededPick", "seededMix", "seededRank", "requestSeed", "pickFromIndex"], {
-  withSource: (a) => a,
-});
-
-function pool(n, len) {
-  // Keys of one fixed length when `len` is given: the case seededRank handles
-  // worst, because the seed then shifts every key by the same amount.
-  const out = [];
-  for (let i = 0; i < n; i++) {
-    const t = len ? ("t" + String(i).padStart(len - 1, "0")) : ("title " + i);
-    out.push({ offset: i, title: t, subtitle: "x", nTitle: t, nArtist: "x", image_key: null });
-  }
-  return out;
-}
-
-test("a seeded draw is the same draw every time it is read", async (t) => {
-  const P = pool(200);
-
-  await t.test("same pool and seed: the same albums in the same order", () => {
-    const a = S.seededPick(P, 30, 12345).map(x => x.offset);
-    const b = S.seededPick(P.slice(), 30, 12345).map(x => x.offset);
-    assert.deepEqual(a, b);
-    assert.equal(new Set(a).size, 30, "a draw held the same album twice");
-  });
-
-  await t.test("THE one: an album dropping out moves nothing but the ones after it", () => {
-    // Played from "Not played in 6 months", it leaves the pool. The row the
-    // user is looking at loses that tile and gains one at the end — it is not
-    // a new draw.
-    const drawn = S.seededPick(P, 30, 777);
-    const gone = drawn[10];
-    const again = S.seededPick(P.filter(x => x !== gone), 30, 777);
-    assert.deepEqual(again.slice(0, 29).map(x => x.offset),
-      drawn.filter(x => x !== gone).map(x => x.offset),
-      "removing one album reshuffled the rest of the draw");
-    assert.ok(!drawn.includes(again[29]), "the last place was not taken by the next album");
-  });
-
-  await t.test("another seed is another draw", () => {
-    const a = S.seededPick(P, 30, 1).map(x => x.offset);
-    const b = S.seededPick(P, 30, 2).map(x => x.offset);
-    const shared = a.filter(x => b.includes(x)).length;
-    assert.ok(shared < 20, "two seeds drew nearly the same albums (" + shared + " of 30)");
-  });
-
-  await t.test("seededMix exists because seededRank only ROTATES keys of one length", () => {
-    // seededRank is (seed * 31^n + H(key)) mod 2^32: for keys of one length
-    // the seed adds the same constant to all of them, and sorting values after
-    // adding a constant mod 2^32 is a rotation of one fixed order. Replace
-    // seededMix with seededRank and every "random" draw is a window onto the
-    // same circle of albums.
-    const P8 = pool(64, 8);
-    const order = (fn, seed) => P8.slice().sort((x, y) => fn(x.nTitle + x.nArtist, seed) - fn(y.nTitle + y.nArtist, seed))
-      .map(x => x.offset);
-    const isRotation = (a, b) => (b.concat(b)).join(",").includes(a.join(","));
-    assert.equal(isRotation(order(S.seededRank, 11), order(S.seededRank, 99)), true,
-      "seededRank no longer rotates — this test's premise changed, re-read seededMix");
-    assert.equal(isRotation(order(S.seededMix, 11), order(S.seededMix, 99)), false,
-      "seededMix still only rotates keys of one length: a new seed is not a new shuffle");
-    // And the draw itself is built on the mix, not on the rank beneath it.
-    const drawOrder = (seed) => S.seededPick(P8, P8.length, seed).map(x => x.offset);
-    assert.equal(isRotation(drawOrder(11), drawOrder(99)), false,
-      "seededPick orders by something that only rotates between seeds");
-  });
-
-  await t.test("pickFromIndex: seeded is the seeded draw, unseeded is any `want` distinct albums", () => {
-    const seeded = S.pickFromIndex(P, 12, 4242).map(x => x.offset);
-    assert.deepEqual(seeded, S.seededPick(P, 12, 4242).map(x => x.offset));
-    const free = S.pickFromIndex(P, 12, null);
-    assert.equal(free.length, 12);
-    assert.equal(new Set(free.map(x => x.offset)).size, 12);
-  });
-
-  await t.test("requestSeed: a positive integer or nothing — every other caller is unchanged", () => {
-    assert.equal(S.requestSeed("12"), 12);
-    for (const bad of [undefined, "", "0", "-4", "abc", null]) {
-      assert.equal(S.requestSeed(bad), null, JSON.stringify(bad) + " was taken as a seed");
-    }
-  });
-});
+// Seeded draws: test/unit/seeded-draw.test.js, with the draw itself (lib/seeded-draw.js, moved out in 2.1.1-t16).
 
 // ---------------------------------------------------------------------------
 // The writers move the revisions. Each is loaded WITH liveRevisions, so the

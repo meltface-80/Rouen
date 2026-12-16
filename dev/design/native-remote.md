@@ -912,6 +912,9 @@ Otherwise:
   or delete is only said;
 - **partly taken** (one album's tracks refused): believed for the rest, and the tracks not taken go
   to Rouen's own playlist of that name.
+- **the first add after an update** (2.1.1-t22, `roon-native.md` §3): End is a plain number (1), so the playlist's
+  last track is read before it and after; put anywhere but the end, it is said and not also kept in Rouen's own (it
+  was made), and adds are not sent until the next update: each goes to Rouen's own playlist, as one not sent.
 
 "Rouen's own playlist of that name" is the one there is, else a new one; the reason Roon didn't take
 it is the last thing said. An add takes no more than Rouen's own playlists do (200 tracks, 30
@@ -1581,6 +1584,15 @@ asks `GET /api/roon-smart/edit?id=`):
   `OrderVariousArtistsByAlbumTitle`) are sent again as read; one Rouen can't encode stops the save, named.
 - A name another playlist has is refused, as is a playlist of another profile. Each genre is the `GenreLite` the
   playlist holds, else the one the server has sent of that name.
+- **One with a description, or in a folder, is refused (2.1.1-t5).** The proven form below leaves the parameters'
+  `Description` and `PlaylistFolderId` out, and whether the server then keeps the playlist's own or clears them has
+  never been seen. So a playlist whose `Description` reads as a non-empty string, or whose `PlaylistFolderId` reads as
+  a Sooid with a byte set, is refused (how the server writes "no folder" is unseen, so null, an empty Sooid and one of
+  all zeros are read as none: a server that wrote "none" so would otherwise refuse every playlist) when the editor opens it and again at the save: "This smart playlist has a
+  description or sits in a folder in Roon, and Rouen's save hasn't been shown to keep them: edit it in Roon." Nothing
+  is sent. This lifts only once a save that carries both (§12.10's `carry=description,folder`) or one that leaves them
+  out has been read back in Roon with both kept. If the owner's server doesn't send these members on a `Playlist`,
+  nothing is refused, and that limit stands as it was.
 - Sent once in §12.13's proven form: `Playlists::UpdatePlaylist`, the Playlist by reference, then the parameters with
   the Profile, the Name and the album Focus, and no `PlaylistId`. Believed once the playlist reads back, by its own
   object, with the name sent, smart, its profile kept (or, for one that named none, the one the parameters named; read
@@ -3180,7 +3192,9 @@ the household's alone until then).
 - **PlayParameters** as `Roon_Broker_Api_PlayParameters_Adapter` writes it, each member left out at its default:
   `Priority` (an enum, the protocol's integer) **Now 0** for Play Now and Shuffle, left out; **Next 3** for Add Next;
   **Queue 4** for Queue (the values read from `Roon.Broker.Api.dll`'s `PlayPriority`, 2026-12-14: Now 0, Interrupt 1,
-  PlayBefore 2, Next 3, Queue 4). `Shuffle` true for Shuffle alone. Nothing else is sent.
+  PlayBefore 2, Next 3, Queue 4). `Shuffle` true for Shuffle alone. Nothing else is sent. Next and Queue are read back
+  from the zone's queue on their first after an update (2.1.1-t22, `roon-native.md` §3): put anywhere else, the kind
+  goes the official way until the next update.
 - **The album** is the server's own: the record at that place in the whole library (no list narrowing it, or a
   Decade's, whose places are the whole library's; a Genre's, Tag's or Label's place is in the official API's list of
   it, not the library's) whose server album native mode read, and, when the caller names the album it means, that
@@ -3442,7 +3456,8 @@ already holds, with no call (`lib/library-genres.js`). The official browse stays
   `GetGenre(name)`), so no two share one. The genre harvest still walks when Rescan is pressed.
 - **Tags:** each album's own `Tags` (`AlbumLite::Tags`, a `DataList<TagLite>` the server sends with every album:
   album-facts.js `tagsOf`, new), read with the album, as its genres are, and let go then (`release.js`'s 30 s for the
-  rest is well past it). An album is in a tag its tags name. The list is every tag with albums, by name.
+  rest is well past it). An album is in a tag its tags name. The list is every tag with albums, by name. Since
+  2.1.1-t20 the Library Focus has a Tag facet from the same tags (`shelf-focus.md` §4.4, #683).
 - **Counts:** every album of the index, the hidden ones too (§19.2 point 1). Roon's own genre count
   (`LibraryGenreUtils.ComputeAlbumsPerformers`) leaves hidden albums out unless asked, and counts only an album that
   names the genre itself, so a parent genre may count more here than in Roon's own Genres list. Its filter, which is
@@ -4324,7 +4339,9 @@ hidden copy's own tile the hidden copy:
   the server after an update), as a playlist's play does (§19.10), not for the read (`readsOff`, §19.4: the list in
   force read on this connection), which is what it stands in for. None kept on this connection (it reconnected since):
   "That album hasn't been sent on this connection to your server yet; open the Library again." The official way is
-  never taken for a live offset: the official list has no such place.
+  never taken for a live offset: the official list has no such place. A play of one not sent the server's way (refused,
+  or Add Next or Queue off since a read-back, `roon-native.md` §3, whose why names the official way) is answered with
+  why and "This album plays the official way only once your library has been read." (2.1.1-t22, the review).
 
 Those three routes answer a live offset while reached; every other offset, and everything else that needs the list
 (hearts, Listen later, an album's extras, the Shelf), still says "Reading your library…" until it is read.

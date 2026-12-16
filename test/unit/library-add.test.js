@@ -116,6 +116,12 @@ test("the routes: a malformed request is 400; the add and its state answered; th
   assert.deepEqual((await call("POST /api/tidal/unfavorite", { body: { album_id: " 5 " } })).body, { ok: true });
   assert.deepEqual((await call("POST /api/qobuz/favorite", { body: { album_id: 6 } })).body, { ok: true });
   assert.deepEqual(set, [["tidal", "5", false], ["qobuz", "6", true]]);
+  // Gap 6: an add that threw may have been made (roon-native.md §3): said so, never "didn't reach".
+  const app2 = { get() {}, post: (p, h) => { if (p === "/api/library/add") routes.late = h; } };
+  mountLibraryAdd(app2, { add: async () => { throw new Error("call 3 failed: the connection closed"); } });
+  const res = { code: 200, body: null, set() {}, status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; } };
+  await routes.late({ body: { title: "Evil Twin", artist: "Green Eyes, Witch Hands", service: "tidal" } }, res);
+  assert.deepEqual([res.code, res.body], [502, { ok: false, error: "That didn't finish (call 3 failed: the connection closed), so Rouen can't tell whether your server did it. Look in Roon before trying again." }]);
 });
 
 test("§13.2, the review: a device with no Roon profile of its own adds nothing — no service favourite in its place", async () => {

@@ -2178,7 +2178,8 @@
   // Label & catalogue № sort and the Album type facet came with it). Read here, above libView, because the
   // persisted-state migration below calls libSortDefaultDir().
   const { LIB_SORT_OPTIONS, LIB_PLAYED_OPTIONS, libSortHasDir, libSortDefaultDir, LIB_FACET_IDS, libEmptyFacets, SMART_VIEW_KEYS,
-          describeLibView, SMART_LIMITS, SMART_LIMIT_DEFAULT, SMART_MODES, SMART_MODE_DEFAULT, SMART_ORDERS, SMART_ORDER_DEFAULT } = window.RouenLibView;
+          describeLibView, SMART_LIMITS, SMART_LIMIT_DEFAULT, SMART_MODES, SMART_MODE_DEFAULT, SMART_ORDERS, SMART_ORDER_DEFAULT,
+          facetState, facetCycle } = window.RouenLibView;
   // A seed the server hasn't just served, so a reshuffle visibly reorders
   // instead of repainting the same shuffle. 1..100000: the server does
   // `parseInt(seed) || 1`, so 0 would silently mean "the default seed".
@@ -2299,19 +2300,6 @@
   const libFocusCount = () =>
     libAvailableFacets.reduce((n, id) => n + (libView[id] || []).length, 0) +
     (libView.played !== "any" ? 1 : 0);
-  // Chip state, encoding Roon's tap-again-to-invert: a value prefixed with "!"
-  // is EXCLUDED. Kept inside the value so the whole selection stays a plain
-  // string array that saved playlists and the query string round-trip unchanged.
-  const facetState = (sel, value) =>
-    sel.indexOf(value) > -1 ? "on" : (sel.indexOf("!" + value) > -1 ? "not" : "off");
-  // off → on → not → off, which is Roon's cycle (green, then red, then clear).
-  function facetCycle(sel, value) {
-    const i = sel.indexOf(value), j = sel.indexOf("!" + value);
-    if (i > -1)      { sel.splice(i, 1, "!" + value); }
-    else if (j > -1) { sel.splice(j, 1); }
-    else             { sel.push(value); }
-    return sel;
-  }
   // Any view that takes over the shared grid without going through showHome/
   // showWall (labels browser, label deep-link, artist view) must call this so
   // the wall's infinite scroll can't append library tiles into that view.
@@ -3912,6 +3900,7 @@
         for (const facet of (f.facets || [])) {
           const sel = libView[facet.id];
           if (!Array.isArray(sel)) continue;   // a facet this client doesn't know
+          if (!facet.values.length && !sel.length) continue;   // sent empty (Tag, #683): shown only while chosen
           const s = section(facet.id, facet.label, sel.length);
           if (!s) continue;
           for (const v of facet.values) {
@@ -6423,7 +6412,9 @@
     try {
       const r = await fetch(`/api/queue?zone=${encodeURIComponent(zoneId)}`);
       if (seq !== queueSeq) return;
-      if (silent && !r.ok) return;
+      // Not 200: the queue couldn't be read, which is not a queue of nothing (2.1.1-t12, queue-rows.js). The catch says
+      // so, or, for a live re-read, keeps the rows on screen.
+      if (!r.ok) throw new Error(window.RouenQueueRows.unread(r.status));
       const j = await r.json();
       if (seq !== queueSeq) return;
       const items = j.items || [];
@@ -6450,11 +6441,7 @@
         return;
       }
       empty.classList.add("hidden");
-      let totalSec = 0;
-      for (const it of items) if (it.length) totalSec += it.length;
-      summary.textContent = items.length
-        ? `${items.length} track${items.length === 1 ? "" : "s"} · ${fmtDuration(totalSec)} remaining`
-        : "Nothing more queued";
+      summary.textContent = window.RouenQueueRows.summary(items);
 
       // Above the "Now playing" divider, because that is where it happened.
       renderQueueHistory(out, history);
@@ -6462,31 +6449,9 @@
       const toCome = [];
       for (let i = 0; i < items.length; i++) {
         const it = items[i];
-        if (i === 0) {
-          // Roon-style "Now playing" divider above the current track
-          const div = document.createElement("li");
-          div.className = "q-divider";
-          div.setAttribute("aria-hidden", "true");
-          div.innerHTML =
-            '<span class="q-divider-line"></span>' +
-            '<span class="q-divider-label">Now playing</span>' +
-            '<span class="q-divider-line"></span>';
-          out.appendChild(div);
-        }
-        const li = document.createElement("li");
-        if (i === 0) li.classList.add("is-now");
-        else li.classList.add("is-tappable");
-
-        const art = document.createElement("img"); art.className = "q-art";
-        if (it.image_key) art.src = `/api/image/${encodeURIComponent(it.image_key)}?size=120`;
-        else art.style.visibility = "hidden";
-        const tx = document.createElement("div"); tx.className = "q-text";
-        const tt = document.createElement("div"); tt.className = "q-title";  tt.textContent = it.title || "";
-        const ts = document.createElement("div"); ts.className = "q-sub";    ts.textContent = it.subtitle || "";
-        tx.appendChild(tt); tx.appendChild(ts);
-        const len = document.createElement("span"); len.className = "q-len";
-        if (it.length) len.textContent = fmtDuration(it.length);
-        li.appendChild(art); li.appendChild(tx); li.appendChild(len);
+        // The "Now playing" divider above the current track, then the row (queue-rows.js).
+        if (i === 0) out.appendChild(window.RouenQueueRows.divider());
+        const li = window.RouenQueueRows.row(it, i);
 
         if (i !== 0) {
           toCome.push({ li, item: it });
@@ -8163,7 +8128,6 @@
       closeLabelLogoSheet();
       exitLabelSelectMode();
       exitAlbumSelectMode();
-      if (window.__labelsStatus) window.__labelsStatus.hide();   // public/labels-status.js
       if (labelUnmergeSheet) labelUnmergeSheet.classList.add("hidden");
     }
     window.__exitLabels       = exitLabels;
@@ -8359,8 +8323,6 @@
       setBanner(null);
       setCountText("Labels");
       if (!isRepoll) { renderSkeletons(computeAlbumCount()); _lastLabelCount = -1; }
-      // The scan said plainly at the head of the list (public/labels-status.js, labels.md §5).
-      if (!isRepoll && window.__labelsStatus) window.__labelsStatus.show(grid, () => mode === "list" && labelsActive);
       try {
         const r = await fetch("/api/filters/labels").finally(() => { if (seq === labelsListSeq) labelsFirstLoad = false; });
         const j = await r.json();
@@ -8371,7 +8333,9 @@
         if (!labels.length) {
           if (!isRepoll) grid.innerHTML = "";
           if (j.scanning) {
-            // The scan's own card says how far it has come (public/labels-status.js). Re-poll every 4 s while it runs
+            // How far the scan has come is Settings → Record labels' card (public/labels-status.js, #679), so the
+            // empty screen points there. Re-poll every 4 s while it runs
+            setBanner("Looking up your record labels. Settings → Record labels says how far the scan has come.", false);
             setTimeout(() => { if (mode === "list") showLabelsList(true); }, 4000);
           } else {
             setBanner("No labels found yet — the background scan looks up labels via iTunes and MusicBrainz. This can take a few minutes for large libraries.", false);
@@ -9609,292 +9573,13 @@
     progFill.style.width = pct.toFixed(2) + "%";
   }
 
-  // Paint the elapsed portion of the scrubber blue (before the thumb).
-  // `pos` is passed in rather than read back out of the input: the input is
-  // step-quantised, so round-tripping through it threw away the sub-second part
-  // and the fill could only ever move in whole-second jumps.
   /* ---------------- Waveform ---------------- */
-  /*
-   * The shape of the track, drawn under the seek bar.
-   *
-   * Local files and streamed ones alike: Roon sends audio to the endpoint and
-   * never to an extension, so the server reads a local file directly and
-   * fetches a streamed track from Qobuz or TIDAL with the user's own account to
-   * measure it. Either way this end is the same — it asks /api/waveform for a
-   * few thousand levels and draws them; a track the server cannot identify
-   * answers with none and keeps the plain bar.
-   *
-   * The canvas is decoration UNDER the range input, never a replacement for it:
-   * the input keeps the drag, the keyboard, the thumb and the disabled state,
-   * and if any of this fails the bar is exactly what it was before.
-   */
-  const npWave = document.getElementById("np-wave");
-  const npProgressEl = document.querySelector(".np-progress");
-  let npWavePeaks = null;     // Uint8Array for the current track, or null
-  let npWaveKey = "";         // which track those peaks are for
-  let npWaveReq = 0;          // generation, so a slow answer cannot land late
-
-  // Redraw when the canvas changes size. drawWave sizes its bars from the
-  // canvas's width AT THE TIME IT DRAWS, and while a track is paused nothing
-  // else redraws it — so a reflow after the draw (the theme's web font
-  // arriving and moving the time labels, a rotation, a resize) left the
-  // shape stretched to the old width, its silences a couple of pixels off
-  // the playhead (v1.8.74, found when the fonts were added).
-  if (npWave && typeof ResizeObserver === "function") {
-    let lastW = -1, lastH = -1;
-    new ResizeObserver(() => {
-      const w = npWave.clientWidth, h = npWave.clientHeight;
-      if (w === lastW && h === lastH) return;
-      lastW = w; lastH = h;
-      if (npWavePeaks && npWavePeaks.length) drawWave();
-    }).observe(npWave);
-  }
-
-  function npWaveIdentity() {
-    const np = (currentZone && currentZone.now_playing) || null;
-    if (!np) return null;
-    const t3 = np.three_line || {};
-    const track  = t3.line1 || np.line1 || "";
-    const artist = t3.line2 || np.line2 || "";
-    const album  = t3.line3 || np.line3 || "";
-    return track ? { track, artist, album, key: track + " " + album } : null;
-  }
-
-  function drawWave(pos) {
-    if (!npWave || !npProgressEl) return;
-    const peaks = npWavePeaks;
-    if (!peaks || !peaks.length) {
-      npWave.classList.add("hidden");
-      npProgressEl.classList.remove("has-wave");
-      return;
-    }
-    npWave.classList.remove("hidden");
-    npProgressEl.classList.add("has-wave");
-
-    // Size the backing store to the DEVICE pixels actually on screen, or the
-    // bars are soft on every phone made in the last decade.
-    const dpr = Math.min(3, window.devicePixelRatio || 1);
-    const w = Math.max(1, Math.round(npWave.clientWidth));
-    const h = Math.max(1, Math.round(npWave.clientHeight));
-    if (npWave.width !== w * dpr || npWave.height !== h * dpr) {
-      npWave.width = w * dpr; npWave.height = h * dpr;
-    }
-    const ctx = npWave.getContext("2d");
-    if (!ctx) return;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, w, h);
-
-    const cs = getComputedStyle(document.documentElement);
-    const played = cs.getPropertyValue("--accent").trim() || "#4cb7e6";
-    // The track ahead is drawn in the TEXT colour, not the border colour: it is
-    // the shape of the music and it should be as legible as the title above it.
-    // `--text` is near-white on the dark palettes and near-black on the light
-    // ones, so "white" here means "reads clearly", in both.
-    const ahead  = cs.getPropertyValue("--text").trim() || "#e9eaec";
-    const at = Number.isFinite(pos) ? pos : npNow();
-    const frac = npLen > 0 ? Math.max(0, Math.min(1, at / npLen)) : 0;
-
-    /*
-     * WHERE THE THUMB ACTUALLY IS, which is not frac * width.
-     *
-     * A range input cannot let its thumb hang off either end, so the CENTRE
-     * travels from thumbW/2 to width - thumbW/2 rather than from 0 to width.
-     * The bars were laid from 0 to w regardless, so the two mappings from TIME
-     * to X disagreed by thumbW * (0.5 - frac): half a thumb ahead of the music
-     * at the start, level in the middle, half a thumb behind it at the end. On
-     * a phone that is seven pixels of a ~350px bar — several seconds of a
-     * five-minute track — and it reads as the waveform failing to keep up.
-     * Zero in the middle, which is how it survived being looked at.
-     *
-     * So the shape is inset to the thumb's travel and both are computed from
-     * `span`. A peak is then under the dot at the moment you hear it, at every
-     * point in the track rather than only halfway through.
-     */
-    // Read from the PROGRESS block, which is where --seek-thumb is declared —
-    // a custom property inherits downward, so asking documentElement (its
-    // ancestor, not its descendant) would silently get nothing and fall back.
-    const thumbW = parseFloat(
-      getComputedStyle(npProgressEl).getPropertyValue("--seek-thumb")) || 14;
-    const inset = thumbW / 2;
-    const span = Math.max(1, w - thumbW);
-    const head = inset + frac * span;
-
-    /*
-     * ONE BAR PER DEVICE-PIXEL PITCH, not per 2 CSS pixels.
-     *
-     * A phone has three device pixels to every CSS one and the old step threw
-     * two of them away: ~190 bars for a five-minute track, a second and a half
-     * each, which is a coarse picture of a record however well it is measured.
-     * Two device pixels of ink and one of gap gives ~360 on the same phone, and
-     * each one lands on a whole device pixel, so they stay separate instead of
-     * blurring into a band. The store holds 4000 values, so there is data for
-     * them.
-     *
-     * Drawn in DEVICE pixels for that reason — the transform is dropped here
-     * and put back at the end. A screen with no pixels to spare keeps the old
-     * one-and-one, because at 1x a two-pixel bar and a one-pixel gap is a
-     * different, worse drawing rather than a finer one.
-     */
-    const pitch = dpr >= 2 ? 3 : 2;
-    const ink = pitch - 1;
-    const devSpan = span * dpr, devInset = inset * dpr, devHead = head * dpr;
-    const bars = Math.max(1, Math.floor(devSpan / pitch));
-    // Fractional so the bars fill the travel exactly; the LEFT EDGE of each is
-    // rounded, which is what keeps them crisp.
-    const step = devSpan / bars;
-    const mid = Math.round((h / 2) * dpr);
-    const height = (h - 2) * dpr;
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    for (let i = 0; i < bars; i++) {
-      /*
-       * Folded the way the server folds, and for the same reason: these are RMS
-       * levels, so the RMS of them is exactly the level of the whole span — a
-       * bar drawn from eleven stored values is the same height it would be if
-       * the track had been analysed straight into this many buckets. A MAXIMUM
-       * here would put the flattening straight back, because the loudest bucket
-       * in a bar of a limited record is the same number in every bar of it.
-       */
-      const a = Math.floor(i * peaks.length / bars);
-      const b = Math.min(peaks.length, Math.max(a + 1, Math.floor((i + 1) * peaks.length / bars)));
-      let sum = 0;
-      for (let j = a; j < b; j++) sum += peaks[j] * peaks[j];
-      const v = Math.sqrt(sum / (b - a));
-      /*
-       * NOT ROUNDED TO A WHOLE PIXEL. Everything up to here is exact and then
-       * the height used to be snapped to a pixel, which threw away more than
-       * the stored value ever had: at 34px a whole pixel is 2.9% of full scale
-       * against a stored value good to 0.4%. A fractional height antialiases
-       * the two END CAPS and nothing else — the bar stays on whole device
-       * pixels horizontally, so the top edge gains precision rather than the
-       * whole shape losing crispness.
-       *
-       * The floor stays, in device pixels: silence is a line rather than a gap,
-       * because a gap reads as "the waveform stopped loading".
-       */
-      const barH = Math.max(1, (v / 255) * height);
-      const x = Math.round(devInset + i * step);
-      // A bar counts as played once its MIDDLE is behind the playhead, so the
-      // boundary lands where the dot is rather than a bar's width either side.
-      const done = (x + ink / 2) <= devHead;
-      ctx.fillStyle = done ? played : ahead;
-      // The played side goes to full strength so the accent still reads as the
-      // position marker against a now-bright track ahead of it.
-      ctx.globalAlpha = done ? 1 : 0.72;
-      // Centred on the midline exactly. Rounding the offset as well as the
-      // height pushed an odd-numbered bar half a pixel upwards, every time.
-      ctx.fillRect(x, mid - barH / 2, ink, barH);
-    }
-    ctx.globalAlpha = 1;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  }
-
-  // The switch's state, fetched once. loadWaveformEnabled() in the settings
-  // module also writes window.__waveformOn, but that only runs when the
-  // Settings pane is opened — without this the waveform stayed invisible on a
-  // fresh load until you happened to go and look at the setting.
-  let waveFlagPending = null;
-  function waveformOn() {
-    if (window.__waveformOn !== undefined) return Promise.resolve(window.__waveformOn);
-    if (!waveFlagPending) {
-      waveFlagPending = fetch("/api/settings/waveform")
-        .then(r => (r.ok ? r.json() : null))
-        .then(j => { window.__waveformOn = !!(j && j.enabled); return window.__waveformOn; })
-        .catch(() => { window.__waveformOn = false; return false; });
-    }
-    return waveFlagPending;
-  }
-
-  async function loadWaveform() {
-    if (!npWave) return;
-    const on = await waveformOn();
-    const id = npWaveIdentity();
-    if (!id || !on) {
-      npWavePeaks = null; npWaveKey = "";
-      drawWave();
-      return;
-    }
-    if (id.key === npWaveKey) return;    // same track: what we have still applies
-    npWaveKey = id.key;
-    npWavePeaks = null;
-    drawWave();                          // plain bar while we ask
-    const mine = ++npWaveReq;
-    try {
-      // The LENGTH goes with it. For a streaming track the server has no file
-      // and matches the track on the service by title AND duration — without
-      // this it cannot tell a song from a remaster of it that shares the title,
-      // so it declines rather than guessing and nothing is ever drawn.
-      const q = "track=" + encodeURIComponent(id.track) +
-                "&album=" + encodeURIComponent(id.album) +
-                "&artist=" + encodeURIComponent(id.artist) +
-                "&length=" + encodeURIComponent(npLen || 0);
-      const r = await fetch("/api/waveform?" + q);
-      if (!r.ok) return;
-      const j = await r.json();
-      // The track may have moved on while the server was decoding. Landing a
-      // stale waveform under a different song is worse than none: it looks
-      // authoritative and it is simply the wrong shape.
-      //
-      // The KEY check is the one that does the work, and it catches two things:
-      // a skip (the key is now the next track's) and the setting being switched
-      // off mid-decode (__repaintWaveform blanks the key without touching the
-      // generation). The generation is belt and braces — every path that bumps
-      // it without changing the key is a repeat request for the SAME track, so
-      // a late answer there is the right shape anyway. It stays because it is
-      // what keeps this correct if the key logic is ever changed.
-      if (mine !== npWaveReq || npWaveKey !== id.key) return;
-      // "busy" means the server is decoding a DIFFERENT track and will be free
-      // in a moment. Leaving the key set would latch this track to no waveform
-      // for as long as it plays, so drop it and let the next poll ask again —
-      // the request costs nothing while the server is busy, because it answers
-      // without decoding.
-      if (j && j.reason === "busy") { npWaveKey = ""; return; }
-      if (!j || !j.peaks) return;
-      const bin = atob(j.peaks);
-      const u8 = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
-      npWavePeaks = u8;
-      drawWave();
-    } catch (e) {
-      /* No waveform is a normal answer — a streaming track, an undecodable
-         file, the server busy. The plain bar is already showing. */
-    }
-  }
-
-  // The settings switch repaints through this rather than reaching into the
-  // module: turning it off must clear a waveform already on screen.
-  window.__repaintWaveform = () => { npWaveKey = ""; loadWaveform(); };
-
-  function paintSeek(pos) {
-    if (!npSeek) return;
-    const max = parseFloat(npSeek.max) || 0;
-    // Number.isFinite, not `!= null`: NaN passes a null check and would reach
-    // the gradient string as "NaN%", which is invalid and drops the fill
-    // entirely rather than reading zero.
-    const val = Number.isFinite(pos) ? pos : (parseFloat(npSeek.value) || 0);
-    const pct = max > 0 ? Math.max(0, Math.min(100, (val / max) * 100)) : 0;
-
-    // The waveform carries the same progress, from the same number, so the two
-    // can never disagree about where the track is. Drawn FIRST because this is
-    // what adds and removes .has-wave, which the fill below reads.
-    drawWave(val);
-
-    // With a waveform showing, the range's own 4px track draws a line straight
-    // through the middle of the shape, and the canvas already paints the
-    // played/unplayed split. The stylesheet sets --seek-fill to transparent for
-    // that case, but an INLINE custom property beats any stylesheet rule
-    // however specific, so it has to be REMOVED here rather than overridden —
-    // writing the gradient unconditionally is what put a grey line across the
-    // waveform in v1.7.90.
-    if (npProgressEl && npProgressEl.classList.contains("has-wave")) {
-      npSeek.style.removeProperty("--seek-fill");
-      return;
-    }
-    // The unplayed part in --seek-rest where the look sets it (the level
-    // meter's faint segments, as Mandarin's), else the border colour.
-    npSeek.style.setProperty("--seek-fill",
-      "linear-gradient(to right, var(--accent) 0%, var(--accent) " + pct + "%, " +
-      "var(--seek-rest, var(--border)) " + pct + "%, var(--seek-rest, var(--border)) 100%)");
-  }
+  // The shape of the track under the seek bar, the room it keeps while the switch is on, and the bar's elapsed fill:
+  // public/np-wave.js (moved out in 2.1.1-t14, the fill in 2.1.1-t15). The render and the tick paint the bar through
+  // paintSeek; the poll asks for the waveform through loadWaveform.
+  const npWaveView = window.RouenNpWave.create({ now: () => npNow(), len: () => npLen, zone: () => currentZone });
+  function paintSeek(pos) { npWaveView.paint(pos); }
+  function loadWaveform() { return npWaveView.load(); }
 
   async function seek(seconds) {
     if (!currentZone) return;
@@ -10652,29 +10337,9 @@ document.body.appendChild(Object.assign(document.createElement("script"), { src:
   const radioToggle = document.getElementById("radio-toggle");
   const roonRadioToggle = document.getElementById("roon-radio-toggle");
   const zoneSelect  = document.getElementById("zone-select");
-  const labelOrderSelect = document.getElementById("label-order-select");
-  const labelMinSelect   = document.getElementById("label-min-select");
   if (!openBtn || !overlay) return;
 
-  // Label album order (alphabetical default). Persisted in localStorage and
-  // read by the labels browser when it loads a label's albums.
-  if (labelOrderSelect) {
-    labelOrderSelect.value =
-      localStorage.getItem("rra-label-order") === "random" ? "random" : "alpha";
-    labelOrderSelect.addEventListener("change", () => {
-      const v = labelOrderSelect.value === "random" ? "random" : "alpha";
-      localStorage.setItem("rra-label-order", v);
-    });
-  }
-
-  // Minimum albums per label — hides one-off outliers from the labels grid.
-  if (labelMinSelect) {
-    const stored = localStorage.getItem("rra-label-min");
-    labelMinSelect.value = (stored === "1" || stored === "5" || stored === "10") ? stored : "2";
-    labelMinSelect.addEventListener("change", () => {
-      localStorage.setItem("rra-label-min", labelMinSelect.value);
-    });
-  }
+  // ----- Record labels: public/labels-settings.js since 2.1.1-t17 -----
 
   // The two radios for the selected zone. Both answer "what plays when this
   // queue runs out", so both on means two things racing to fill one queue: the
@@ -10835,32 +10500,6 @@ document.body.appendChild(Object.assign(document.createElement("script"), { src:
         }
       }
     } catch (e) {} // network error loading version — settings panel shows without version, non-critical
-  }
-
-  const forceRescanBtn    = document.getElementById("force-rescan-btn");
-  const forceRescanStatus = document.getElementById("force-rescan-status");
-  if (forceRescanBtn) {
-    forceRescanBtn.addEventListener("click", async () => {
-      if (forceRescanBtn.disabled) return;
-      forceRescanBtn.disabled = true;
-      forceRescanBtn.textContent = "Starting…";
-      if (forceRescanStatus) forceRescanStatus.classList.add("hidden");
-      try {
-        const r = await fetch("/api/labels/rescan-force", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
-        const j = await r.json();
-        if (!r.ok) throw new Error(j.error || "HTTP " + r.status);
-        forceRescanBtn.textContent = "Rescan started";
-        if (forceRescanStatus) { forceRescanStatus.textContent = "Full rescan started — this may take several minutes. Label data will update as results come in."; forceRescanStatus.classList.remove("hidden"); }
-        setTimeout(() => {
-          forceRescanBtn.disabled = false;
-          forceRescanBtn.textContent = "Force rescan";
-        }, 5000);
-      } catch (e) {
-        forceRescanBtn.disabled = false;
-        forceRescanBtn.textContent = "Force rescan";
-        if (forceRescanStatus) { forceRescanStatus.textContent = "Error: " + e.message; forceRescanStatus.classList.remove("hidden"); }
-      }
-    });
   }
 
   // The key boxes say whether the key that is set WORKS (v1.8.74): the server
@@ -11081,43 +10720,6 @@ document.body.appendChild(Object.assign(document.createElement("script"), { src:
     });
     displaySeconds.addEventListener("change", saveDisplaySettings);
   }
-  const lfdInput  = document.getElementById("label-folder-depth-input");
-  const lfdSave   = document.getElementById("label-folder-depth-save");
-  const lfdStatus = document.getElementById("label-folder-depth-status");
-
-  async function loadLabelFolderDepth() {
-    try {
-      const r = await fetch("/api/settings/label-folder-depth");
-      const j = await r.json();
-      if (lfdInput && document.activeElement !== lfdInput) lfdInput.value = j.depth || 0;
-      if (lfdStatus) lfdStatus.textContent = j.depth ? ("Using folder depth " + j.depth) : "Off — using file label tags";
-    } catch (_) { /* display-only status — stale on failure is fine */ }
-  }
-
-  if (lfdSave) {
-    lfdSave.addEventListener("click", async () => {
-      const depth = parseInt(lfdInput ? lfdInput.value : "0", 10) || 0;
-      lfdSave.disabled = true;
-      try {
-        const r = await fetch("/api/settings/label-folder-depth", {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ depth })
-        });
-        const j = await r.json();
-        if (j.ok) {
-          showToast(j.rescanning ? "Saved — re-scanning labels…" : "Saved", "ok");
-          loadLabelFolderDepth();
-        } else {
-          showToast(j.error || "Failed to save", "error");
-        }
-      } catch (e) {
-        showToast("Failed: " + e.message, "error");
-      } finally {
-        lfdSave.disabled = false;
-      }
-    });
-  }
-
   // ----- The Qobuz and TIDAL sign-ins, for waveforms only: public/waveform-signins.js since v1.9.72-t76 -----
 
   // ----- Share card: services and reviews -----
@@ -11655,47 +11257,6 @@ document.body.appendChild(Object.assign(document.createElement("script"), { src:
     });
   }
 
-  // ----- Labels on/off -----
-  const labelsEnabledEl = document.getElementById("labels-enabled");
-  const labelsEnabledNote = document.getElementById("labels-enabled-note");
-  async function loadLabelsEnabled() {
-    if (!labelsEnabledEl) return;
-    try {
-      const r = await fetch("/api/settings/labels");
-      if (!r.ok) return;
-      const j = await r.json();
-      labelsEnabledEl.checked = !!j.enabled;
-      if (window.__applyFeatureMenu) window.__applyFeatureMenu({ labels: !!j.enabled });
-      if (labelsEnabledNote) {
-        labelsEnabledNote.textContent = j.enabled
-          ? (j.scanning ? "Scanning now…"
-             : (j.count ? j.count + " label" + (j.count === 1 ? "" : "s") + " found."
-                        : "No labels yet — the first scan runs in the background."))
-          : "Off. Your /music tags are still read, so the Decade, Format and quality filters keep working.";
-      }
-    } catch (e) { /* keep the last shown value */ }
-  }
-  if (labelsEnabledEl) {
-    labelsEnabledEl.addEventListener("change", async () => {
-      const on = labelsEnabledEl.checked;
-      try {
-        const r = await fetch("/api/settings/labels", {
-          method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ enabled: on })
-        });
-        const j = await r.json().catch(() => ({}));
-        if (!r.ok || j.error) throw new Error(j.error || "Couldn't save");
-        showToast(on ? "Labels on — the first scan is running now"
-                     : "Labels off — no label lookups will run");
-        if (window.__applyFeatureMenu) window.__applyFeatureMenu({ labels: on });
-        loadLabelsEnabled();
-      } catch (e) {
-        labelsEnabledEl.checked = !on;   // the server refused — do not lie about it
-        showToast(e.message, "error");
-      }
-    });
-  }
-
   // ----- Home Screen: which rows show, and in what order -----
   //
   // Rendered from the same HOME_ROWS table the Home screen itself loops, via
@@ -11865,7 +11426,7 @@ document.body.appendChild(Object.assign(document.createElement("script"), { src:
     if (window.__uiSettings) window.__uiSettings.setLayout(uiSelects.layout.value);
   });
 
-  const open = () => { showView("home"); loadUiSettings(); pendingThemeId = null; renderThemeList(); loadRadio(); loadVersion(); loadDiscogsToken(); loadFanartKey(); loadLastfmKey(); loadDisplaySettings(); loadLabelFolderDepth(); if (window.RouenWaveformSignins) window.RouenWaveformSignins.load(); loadSmartPicksSettings(); loadDiscoverSettings(); if (window.RouenPlugins) window.RouenPlugins.settingsOpened(); loadLabelsEnabled(); loadWaveformEnabled(); loadHomeRowsSettings(); overlay.classList.remove("hidden"); };
+  const open = () => { showView("home"); loadUiSettings(); pendingThemeId = null; renderThemeList(); loadRadio(); loadVersion(); loadDiscogsToken(); loadFanartKey(); loadLastfmKey(); loadDisplaySettings(); if (window.RouenLabelsSettings) window.RouenLabelsSettings.load(); if (window.RouenWaveformSignins) window.RouenWaveformSignins.load(); loadSmartPicksSettings(); loadDiscoverSettings(); if (window.RouenPlugins) window.RouenPlugins.settingsOpened(); loadWaveformEnabled(); loadHomeRowsSettings(); overlay.classList.remove("hidden"); };
   const close = () => {
     overlay.classList.add("hidden");
     // Closing Settings ends the client side of any pending Tidal device flow

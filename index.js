@@ -57,8 +57,12 @@ const { createStreamingSearch } = require("./lib/search-streaming");
 const { mountIndexStatus } = require("./lib/routes/index-status");
 const { mountBrowseFilters } = require("./lib/routes/browse-filters");
 const { createLibraryGenres } = require("./lib/library-genres");
+const { libAddedWindows, facetMatch, libSavedFacetIds, tagFacetDef, tagUnavailable } = require("./lib/library-focus");
 const { genreParentOf } = require("./lib/roon-direct/album-facts");
 const { mountRandomPicks } = require("./lib/routes/random-picks");
+const seededDraw = require("./lib/seeded-draw");
+const { createSharedAlbum } = require("./lib/shared-album");
+const { seededRank, requestSeed } = seededDraw;
 const { mountBackups } = require("./lib/routes/backups");
 const { mountLibraryAlbums } = require("./lib/routes/library-albums");
 const { createChoices } = require("./lib/choices");
@@ -72,6 +76,7 @@ const { emergencyOff } = require("./lib/roon-direct/always-on");
 const { createDiscovery } = require("./lib/roon-direct/discovery");
 const { createConnected, aloneStart, readingWords } = require("./lib/roon-direct/unpaired");
 const { mountStatus } = require("./lib/routes/status");
+const { startupLines } = require("./lib/startup-lines");
 const { mountHomeHistory } = require("./lib/routes/home-history");
 const { mountHomeUnplayed } = require("./lib/routes/home-unplayed");
 const { coreAddress } = require("./lib/core-address");
@@ -200,64 +205,13 @@ const PORT       = parseInt(process.env.PORT || "3399", 10);
 const DEBUG      = process.env.RRA_DEBUG === "1" ||
                    (process.env.DOCKER === "1" && process.env.RRA_DEBUG !== "0");
 
-// ---------------------------------------------------------------------------
-// Timestamped logs + Roon-style log files. Every line gets an ISO-8601 UTC
-// prefix (correlates with Roon Server's own logs) and is ALSO appended to
-// data/logs/MusicD-Remote_log.txt on the data volume — so logs survive
-// container rebuilds and can be zipped up for a bug report, exactly like
-// Roon's own RoonServer_log.txt. At ~8 MB the current file rotates to
-// MusicD-Remote_log.01.txt (newest) … up to .10.txt (oldest, then dropped):
-// Roon's scheme, capped at 10 files (~88 MB worst case) instead of Roon's 20.
-// stdout is untouched — docker logs shows the same lines. If the data volume
-// is unavailable the file side disables itself; stdout always works.
-// Patched once, before anything logs — the launcher runs index.js with
-// inherited stdio (it stamps its own few lines but doesn't write the file:
-// two writers on one file would interleave).
-// ---------------------------------------------------------------------------
-const util = require("util");
-const LOG_DIR       = path.join(__dirname, "data", "logs");
-const LOG_FILE      = path.join(LOG_DIR, "MusicD-Remote_log.txt");
-const LOG_MAX_BYTES = 8 * 1024 * 1024;
-const LOG_MAX_FILES = 10;
-let _logStream = null;
-let _logBytes  = 0;
-let _logDead   = false;   // volume unavailable — stdout-only from then on
-function _numberedLog(i) {
-  return path.join(LOG_DIR, "MusicD-Remote_log." + String(i).padStart(2, "0") + ".txt");
-}
-function _openLogStream() {
-  fs.mkdirSync(LOG_DIR, { recursive: true });
-  _logBytes  = fs.existsSync(LOG_FILE) ? fs.statSync(LOG_FILE).size : 0;
-  _logStream = fs.createWriteStream(LOG_FILE, { flags: "a" });
-  _logStream.on("error", () => { _logDead = true; _logStream = null; });
-}
-function _rotateLogs() {
-  if (_logStream) { _logStream.end(); _logStream = null; }
-  if (fs.existsSync(_numberedLog(LOG_MAX_FILES))) fs.unlinkSync(_numberedLog(LOG_MAX_FILES));
-  for (let i = LOG_MAX_FILES - 1; i >= 1; i--) {
-    if (fs.existsSync(_numberedLog(i))) fs.renameSync(_numberedLog(i), _numberedLog(i + 1));
-  }
-  if (fs.existsSync(LOG_FILE)) fs.renameSync(LOG_FILE, _numberedLog(1));
-  _openLogStream();
-}
-function _logToFile(line) {
-  if (_logDead) return;
-  try {
-    if (!_logStream) _openLogStream();
-    if (_logBytes >= LOG_MAX_BYTES) _rotateLogs();
-    if (!_logStream) return;
-    _logBytes += Buffer.byteLength(line);
-    _logStream.write(line);
-  } catch (e) { _logDead = true; _logStream = null; }   // volume gone — stdout keeps working
-}
-for (const _level of ["log", "warn", "error"]) {
-  const _orig = console[_level].bind(console);
-  console[_level] = (...args) => {
-    const ts = new Date().toISOString();
-    _orig(ts, ...args);
-    _logToFile(ts + " " + util.format(...args) + "\n");
-  };
-}
+// Timestamped logs and Roon-style log files on the data volume, written and read back: lib/server-log.js (moved out
+// in 2.1.1-t10). Patched once, before anything logs; a crash's trace goes into the files too, as it does onto stderr.
+const LOG_DIR  = path.join(__dirname, "data", "logs");
+const serverLog = require("./lib/server-log");
+const logFiles = serverLog.createServerLog({ dir: LOG_DIR });
+serverLog.stampConsole(console, logFiles.write);
+serverLog.keepCrashes(process, LOG_DIR, { dead: logFiles.dead });
 // Where the server is named by hand (ROON_CORE_IP / ROON_CORE_PORT, lib/core-address.js).
 const { host: ROON_CORE_IP, port: ROON_CORE_PORT } = coreAddress(process.env, (line) => { console.warn(line); });
 
@@ -865,21 +819,12 @@ async function navigateToAlbumList(sessionKey, filter) {
 // the album offset, which is stable as long as the library isn't changing.
 // Optionally constrained to a genre or tag (see navigateToAlbumList).
 // ---------------------------------------------------------------------------
-// `want` records out of `pool` (index records), as tiles: the seeded choice
-// when a seed is given (see seededPick), a fresh random one otherwise. The two
-// index-backed paths of pickRandomAlbums share it. The live-browse path below
-// has no stable pool to seed against — the list is Roon's, read per request —
-// so it never takes a seed, and the app does not ask it to re-read.
+// `want` records out of `pool` (index records), as tiles, one of each album (#693): the seeded choice when a seed is
+// given, a fresh one otherwise (lib/seeded-draw.js). The two index-backed paths of pickRandomAlbums share it. The
+// live-browse path below has no stable pool to seed against — the list is Roon's, read per request — so it never takes
+// a seed, and the app does not ask it to re-read.
 function pickFromIndex(pool, want, seed) {
-  let chosen;
-  if (seed !== null && seed !== undefined) {
-    chosen = seededPick(pool, want, seed);
-  } else {
-    const picked = new Set();
-    while (picked.size < want) picked.add(Math.floor(Math.random() * pool.length));
-    chosen = [...picked].map(i => pool[i]);
-  }
-  return chosen.map(al =>
+  return seededDraw.draw(pool, want, seed, listenKey).map(al =>
     withSource({ offset: al.offset, title: al.title || "", subtitle: al.subtitle || "", image_key: al.image_key || null }, al));
 }
 async function pickRandomAlbums(count, filter, seed) {
@@ -4848,7 +4793,7 @@ async function lookUpAlbumDay(key, title, artist) {
     } catch (e) {
       // Not recorded, exactly as in the background pass: a failed request says
       // nothing about the album. The page shows the year.
-      if (DEBUG) console.error("[years] album-page day lookup failed for " + title + ": " + e.message);
+      if (DEBUG) console.error("[years] album-page day lookup failed for " + JSON.stringify(title) + ": " + e.message);
       return false;
     }
     recordDateFill(key, day, Date.now(), year);
@@ -4860,7 +4805,7 @@ async function lookUpAlbumDay(key, title, artist) {
   } catch (e) {
     // A write that threw (a full disk, a locked database). The day is lost for
     // this open and asked for on the next; the page itself is unaffected.
-    console.error("[years] album-page day lookup could not be stored for " + title + ": " + e.message);
+    console.error("[years] album-page day lookup could not be stored for " + JSON.stringify(title) + ": " + e.message);
     return false;
   }
 }
@@ -6646,18 +6591,6 @@ function albumFileFacts(title, subtitle, rec) {
   return null;
 }
 function albumFileFactsOf(al) { return albumFileFacts(al.title, al.subtitle, al); }
-// "Added in the last" windows, in days. Roon has this bucket too; its values
-// come from Roon's own import date, and ours from the dates this extension
-// could work out, so the numbers will not agree — which is why the sheet says
-// where they came from.
-function libAddedWindows() {
-  return [
-    { value: "7",   label: "7 days",   days: 7 },
-    { value: "30",  label: "30 days",  days: 30 },
-    { value: "90",  label: "3 months", days: 90 },
-    { value: "365", label: "A year",   days: 365 }
-  ];
-}
 
 // Format, Sample rate, Bit depth and Channels, each album under every value Roon's own Focus has it under, where that was
 // read whole (lib/roon-direct/format-sets.js, shelf-focus.md §4.4); else its one AlbumFormat, else the file scan.
@@ -6665,6 +6598,8 @@ function libFacetDefs() {
   return [
     { id: "genre",  label: "Genre",   // Roon's own genres where native mode read them (shelf-focus.md §4.4)
       values: (al) => albumGenresBest(al) },
+    // Roon's own tags (shelf-focus.md §4.4, #683): lib/library-focus.js.
+    tagFacetDef(),
     { id: "source", label: "Source",
       // Fixed order and friendly names; the chip list is built from whichever
       // of these actually occur.
@@ -6710,31 +6645,6 @@ function libFacetDefs() {
   ];
 }
 
-// Does an album pass one facet's selection?
-//
-// A value prefixed with "!" is EXCLUDED rather than included — Roon's
-// tap-again-to-invert, which is the signature Focus interaction. Encoding it in
-// the value keeps every selection a plain string array, so saved dynamic
-// playlists, the URL query and the share format all round-trip it with no
-// schema change.
-//
-// Excludes always win: asking for FLAC but not 24-bit means both must hold.
-function facetMatch(selected, values) {
-  if (!selected || !selected.length) return true;
-  const has = (v) => values.includes(v);
-  let wanted = false, sawInclude = false;
-  for (const sel of selected) {
-    if (sel.charAt(0) === "!") {
-      if (has(sel.slice(1))) return false;
-    } else {
-      sawInclude = true;
-      if (has(sel)) wanted = true;
-    }
-  }
-  // Excludes alone ("everything except Pop") must not require an include too.
-  return sawInclude ? wanted : true;
-}
-
 // ---------------------------------------------------------------------------
 // Smart playlists — named, saved library views.
 //
@@ -6748,14 +6658,8 @@ function facetMatch(selected, values) {
 // Sanitise a saved view against the SAME vocabulary libraryView accepts, so a
 // hand-edited or half-written settings.json can't produce a query that silently
 // returns the whole library (or nothing). Anything unrecognised falls back to
-// the default rather than being passed through.
-// Every facet a saved view can hold, whether its feature is on or off now (the client's LIB_FACET_IDS, the same
-// list). libFacetDefs() publishes only what is on: "label" only while Labels is on. A view sanitised by that list
-// lost its label filter for good, on loading and on the next save of any playlist (v1.9.54).
-function libSavedFacetIds() {
-  return ["genre", "source", "decade", "label", "type", "format", "rate", "bits", "chan", "letter", "added"];
-}
-
+// the default rather than being passed through. Every facet a saved view can hold: libSavedFacetIds
+// (lib/library-focus.js).
 function sanitizeLibView(v) {
   v = (v && typeof v === "object") ? v : {};
   const asList = (x) => (x === undefined || x === null ? [] : (Array.isArray(x) ? x : [x]));
@@ -6936,45 +6840,8 @@ function albumsWithAddedDate() {
   for (const al of albumIndex.albums) if (albumAddedOf(al) !== null) n++;
   return n;
 }
-// Deterministic shuffle: paging must not reshuffle between requests, so the
-// order is a pure function of (album, seed) rather than Math.random().
-function seededRank(str, seed) {
-  let h = seed >>> 0;
-  for (let i = 0; i < str.length; i++) { h = (h * 31 + str.charCodeAt(i)) >>> 0; }
-  return h;
-}
-// A seeded CHOICE, for the rows that are random but have to be re-readable
-// (v1.8.65). "Random albums" and "Not played in 6 months" are a random pick the
-// user is looking at, and a live screen re-reads them when the data behind them
-// moves — a badge, a play. A re-read that re-rolled the pick would swap every
-// tile under the user for nothing they could see. With a seed the row is a pure
-// function of (seed, library): the same albums in the same order, less any that
-// stopped qualifying — an album played drops out of "Not played" and the next
-// takes the last place, and nothing else moves. A new seed is a new pick.
-//
-// seededRank alone shuffles badly for this. It is a polynomial hash whose
-// first term is the seed, so every key of the same length is offset by the same
-// amount: a new seed rotates each length's order rather than reshuffling it.
-// murmur3's finaliser (fmix32) scrambles that, making each seed its own order.
-function seededMix(str, seed) {
-  let h = seededRank(str, seed);
-  h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b) >>> 0;
-  h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35) >>> 0;
-  h ^= h >>> 16;
-  return h >>> 0;
-}
-function seededPick(pool, want, seed) {
-  return pool.map(al => ({ al, r: seededMix(String(al.nTitle || "") + String(al.nArtist || ""), seed) }))
-    .sort((a, b) => a.r - b.r)
-    .slice(0, want)
-    .map(x => x.al);
-}
-// The seed a request asked for, or null for "a fresh random pick" — so every
-// caller that sends none is served exactly as before.
-function requestSeed(raw) {
-  const n = parseInt(raw, 10);
-  return Number.isFinite(n) && n > 0 ? n : null;
-}
+// The seeded orders and draws (seededRank, seededMix, seededPick, requestSeed): lib/seeded-draw.js, moved out in
+// 2.1.1-t16. A draw is one of each album, by listenKey (#693).
 // The albums played in the last `months` months, by listenKey (playedAlbumKeysSince).
 function playedAlbumKeySet(months) {
   return playedAlbumKeysSince(Date.now() - months * 30 * 24 * 60 * 60 * 1000, profiles.viewer());
@@ -7238,7 +7105,7 @@ mountShelf(app, {
 // GET /api/home/unplayed, Home's "Not played in N months": lib/routes/home-unplayed.js (moved out in 2.0.10-t26).
 mountHomeUnplayed(app, { connected: () => connection.connected(), ensureIndex: ensureAlbumIndex, albums: () => albumIndex.albums,
   firstPlay: firstPlayTs, heardSince: (cutoff) => playedAlbumKeysSince(cutoff, profiles.viewer()), listenKey, seed: requestSeed,
-  seededPick, withSource });
+  draw: (pool, want, seed) => seededDraw.draw(pool, want, seed, listenKey), withSource });
 
 // Home section: "album of the day" — one completely random album, chosen
 // deterministically from today's date so it's stable all day and changes each
@@ -7529,7 +7396,8 @@ function smartPlaylistUnavailable(sp) {
   if (!labelsEnabled && view.sort === "label") {
     return "This playlist is in label order, and Labels is off in Settings. Switch Labels on to use it.";
   }
-  return null;
+  // Tags (#683): only once the index is built, as before it no album has any. The routes ask after building it.
+  return isIndexBuilt() ? tagUnavailable(view, albumIndex.albums) : null;
 }
 
 app.get("/api/smart-playlist", async (req, res) => {
@@ -7538,15 +7406,6 @@ app.get("/api/smart-playlist", async (req, res) => {
   if (!id) return res.status(400).json({ error: "id required" });
   const sp = loadSmartPlaylists().find(p => p.id === id);
   if (!sp) return res.status(404).json({ error: "No such dynamic playlist" });
-  // Answered before any work: showing the albums a half-applied query happens
-  // to return, alongside a note saying the playlist is unavailable, would be
-  // worse than showing none.
-  const blocked = smartPlaylistUnavailable(sp);
-  if (blocked) {
-    return res.json({ playlist: sp, unavailable: blocked, tracks: [],
-                      albums: [], total: 0, album_total: 0, offset: 0 });
-  }
-
   const offset = Math.max(0, parseInt(req.query.offset, 10) || 0);
   const count  = Math.max(1, Math.min(SMART_ALBUM_PAGE,
                                       parseInt(req.query.count, 10) || SMART_ALBUM_PAGE));
@@ -7555,6 +7414,11 @@ app.get("/api/smart-playlist", async (req, res) => {
   try {
     await ensureAlbumIndex();
     if (!isIndexBuilt()) return res.status(503).json({ error: "Library index is still building" });
+    // Answered before any album is read: showing the albums a half-applied query happens to return, alongside a note
+    // saying the playlist is unavailable, would be worse than showing none. Asked once the index is built, as its tags
+    // are known only then (#683).
+    const blocked = smartPlaylistUnavailable(sp);
+    if (blocked) return res.json({ playlist: sp, unavailable: blocked, tracks: [], albums: [], total: 0, album_total: 0, offset: 0 });
 
     // The saved view, re-evaluated now — that is what makes it "smart".
     // Sliced to the playlist's own limit BEFORE paging, so "N albums left"
@@ -7623,13 +7487,13 @@ app.get("/api/smart-playlist/albums", async (req, res) => {
   if (!id) return res.status(400).json({ error: "id required" });
   const sp = loadSmartPlaylists().find(p => p.id === id);
   if (!sp) return res.status(404).json({ error: "No such dynamic playlist" });
-  // The play path needs the same answer as the detail screen, or the playlist
-  // reads "unavailable" and plays anyway.
-  const blocked = smartPlaylistUnavailable(sp);
-  if (blocked) return res.status(409).json({ error: blocked, unavailable: blocked });
   try {
     await ensureAlbumIndex();
     if (!isIndexBuilt()) return res.status(503).json({ error: "Library index is still building" });
+    // The play path needs the same answer as the detail screen, or the playlist
+    // reads "unavailable" and plays anyway; asked once the index is built, as the detail screen asks.
+    const blocked = smartPlaylistUnavailable(sp);
+    if (blocked) return res.status(409).json({ error: blocked, unavailable: blocked });
     // The SAME ordering the detail screen lists. Playing a random playlist in
     // album order would contradict the screen the user is looking at.
     const view = smartPlaylistAlbums(sp);
@@ -8204,137 +8068,10 @@ function libraryLookup() {
   return _libLookup;
 }
 
-// A credit that names no artist in particular — Roon's compilation credit.
-// This is the ONE shape where an album may legitimately fail to mention the
-// artist a share names for a track on it.
-function isCompilationCredit(credit) {
-  const c = canonText(credit || "");
-  return !c || c === "various artists" || c === "various" || c === "va";
-}
-
-// Does this library album's credit agree with the artist the share named?
-//
-// Rung 2 used to skip this check entirely, which was not a near-miss: with a
-// library holding Queen's "Greatest Hits" and no Foo Fighters one, the entry
-// "All My Life · Foo Fighters · Greatest Hits" resolved to QUEEN — reported as
-// a clean match, not even flagged as a substitution. A title-only rung has to
-// exist (a compilation cannot name the track's artist) but it must decline an
-// album that names a DIFFERENT one.
-function sharedCreditAgrees(al, artist) {
-  if (!artist) return true;
-  if (creditHasArtist(al.subtitle || "", artist)) return true;
-  return isCompilationCredit(al.subtitle);
-}
-
-// Whole-word containment: is `needle` a run of complete words inside `hay`?
-// Substring containment would match "Live" inside "Living", which is how this
-// project got the artist-matching bugs eradicated in v1.6.56.
-function titleContainsPhrase(hay, needle) {
-  if (!hay || !needle) return false;
-  return hay === needle ||
-         hay.startsWith(needle + " ") ||
-         hay.endsWith(" " + needle) ||
-         hay.includes(" " + needle + " ");
-}
-
-// Find the one album in the library that a shared entry names, or null.
-//
-// Never guesses. Every rung either identifies exactly one album or declines —
-// two albums sharing a title is a coin flip, and a coin flip that silently puts
-// the wrong record in someone's playlist is worse than a miss they can see.
-function findSharedAlbum(albumTitle, artist) {
-  const lut = libraryLookup();
-  const titles = albumTitleVariants(albumTitle);
-  if (!titles.length) return null;
-  const exactT = titles[0];   // the full title, nothing stripped
-
-  // 1. Full identity, the tolerant one. Ambiguous identities are skipped
-  //    outright: those are owned by more than one album by construction.
-  for (const k of albumKeys(albumTitle, artist)) {
-    if (ambiguousAlbumKeys.has(k)) continue;
-    const arr = lut.byKey.get(k);
-    if (arr && arr.length === 1) return arr[0];
-  }
-
-  // 2. Title alone, edition suffixes stripped. The compilation case: the album
-  //    is credited to "Various Artists" here and to the track's own artist in
-  //    the share, so no identity key can match — but if precisely one album in
-  //    the library carries that title, there is nothing to be ambiguous about.
-  //    The credit still has to AGREE (see sharedCreditAgrees): one album with
-  //    the right title and a flatly different artist is a different record.
-  for (const t of titles) {
-    const arr = lut.byTitle.get(t);
-    if (arr && arr.length === 1 && sharedCreditAgrees(arr[0], artist)) return arr[0];
-  }
-
-  // 3. Several albums share the title — let the credit choose, using the same
-  //    whole-name comparison the artist links use (never a substring).
-  if (artist) {
-    for (const t of titles) {
-      const arr = lut.byTitle.get(t);
-      if (!arr || arr.length < 2) continue;
-      const named = arr.filter(a => creditHasArtist(a.subtitle || "", artist));
-      if (named.length === 1) return named[0];
-      // Still several, ALL BY THIS ARTIST: the EDITION-TWIN shape. v1.7.44
-      // began stripping edition suffixes to build identities, so "Greatest
-      // Hits" and "Greatest Hits (Deluxe Edition)" both claim the same key and
-      // are ambiguous by construction — which made rung 1 skip them and every
-      // later rung decline, so owning both editions resolved worse than owning
-      // neither. When exactly one of them is titled precisely what the share
-      // named, there was never anything ambiguous about it.
-      //
-      // `named`, never `arr`. An earlier version fell back to the full set
-      // when NO album was credited to the artist, which walked straight around
-      // rung 2's credit check and re-created the wrong-album match this whole
-      // version exists to kill: with Queen's and ABBA's "Greatest Hits" in the
-      // library and no Foo Fighters one, a Foo Fighters track resolved to
-      // Queen — and, because it returns here, was not even flagged as a
-      // substitution.
-      if (named.length >= 2) {
-        const exact = named.filter(a => canonText(a.title || "") === exactT);
-        if (exact.length === 1) return exact[0];
-      }
-    }
-  }
-  return null;
-}
-
-// Roon's name for a record is routinely a SUPERSET of the one on disk: "20th
-// Century Masters - The Millennium Collection: The Best of The Cranberries"
-// for a share's "The Best Of The Cranberries (20th Century Masters)". No
-// amount of suffix-stripping bridges that, because the extra words are on the
-// front.
-//
-// Guarded hard, because containment is the loosest comparison in this file:
-// whole words only, at least three of them, the credit must NAME the artist
-// (the compilation escape used by the title rung is deliberately not allowed
-// here), and exactly one album may qualify.
-//
-// ONE-DIRECTIONAL, and that is the whole point. Only the LIBRARY title may be
-// the longer one. Accepting the reverse — the share's title being the superset
-// — resolves "20 Golden Greats Volume 2" onto "20 Golden Greats", and "The
-// Dark Side of the Moon Live" onto the studio album. Those are different
-// records, not longer names for the same one.
-function sharedContainmentMinWords() { return 3; }
-
-function findSharedAlbumByContainment(titles, artist, lut) {
-  if (!artist) return null;   // nothing to confirm a loose title against
-  const probes = titles.filter(t => t.split(" ").length >= sharedContainmentMinWords());
-  if (!probes.length) return null;
-  let hit = null;
-  for (const entry of lut.canon) {
-    if (entry.words < sharedContainmentMinWords()) continue;
-    let touches = false;
-    for (const t of probes) {
-      if (titleContainsPhrase(entry.c, t)) { touches = true; break; }
-    }
-    if (!touches) continue;
-    if (!creditHasArtist(entry.al.subtitle || "", artist)) continue;
-    if (hit && hit !== entry.al) return null;   // two candidates — decline
-    hit = entry.al;
-  }
-  return hit;
-}
+// Which album a name points at — the rungs (find, never guessing), containment, the credit checks, the copies of one
+// record and the share card's genres: lib/shared-album.js, moved out of index.js in 2.1.1-t18 (#680).
+const sharedAlbum = createSharedAlbum({ libraryLookup, albumTitleVariants, albumKeys, albumKey, creditHasArtist, canonText,
+  ambiguousKeys: () => ambiguousAlbumKeys, genresOf: albumGenresOf });
 
 // The whole resolution, in rungs. Returns { album, via } or null.
 //
@@ -8343,14 +8080,14 @@ function findSharedAlbumByContainment(titles, artist, lut) {
 // never made quietly. The import report uses it to say so.
 function resolveSharedAlbum(albumTitle, artist, trackTitle) {
   if (albumTitle && canonText(albumTitle)) {
-    const direct = findSharedAlbum(albumTitle, artist);
+    const direct = sharedAlbum.find(albumTitle, artist);
     if (direct) return { album: direct, via: "album" };
 
     // A longer library name for what looks like the same record. Reported as
     // "contains", NOT as "album": the name the user ends up with differs from
     // the one the share carried, and this file's rule is that a substitution
     // is shown, never made quietly.
-    const near = findSharedAlbumByContainment(
+    const near = sharedAlbum.byContainment(
       albumTitleVariants(albumTitle), artist, libraryLookup());
     if (near) return { album: near, via: "contains" };
   }
@@ -8373,7 +8110,7 @@ function resolveSharedAlbum(albumTitle, artist, trackTitle) {
     // The history's artist column is the TRACK artist, which is exactly what a
     // share carries, so it is the right thing to compare against here.
     if (artist && row.artist && !namesEqualLoose(row.artist, artist)) continue;
-    const hit = findSharedAlbum(row.album, row.artist || artist);
+    const hit = sharedAlbum.find(row.album, row.artist || artist);
     if (hit) return { album: hit, via: "history" };
   }
   return null;
@@ -8404,11 +8141,11 @@ function resolvePlayedTrack(trackTitle, artist, albumTitle) {
   if (!title) return null;
   const credit = String(artist || "");
   const album  = String(albumTitle || "").trim();
-  // findSharedAlbum declines on ambiguity of its own accord — two albums with
+  // sharedAlbum.find declines on ambiguity of its own accord — two albums with
   // one title and no credit to separate them resolve to nothing rather than to
   // a guess — so there is no need to second-guess it here.
   if (album) {
-    const byAlbum = findSharedAlbum(album, credit);
+    const byAlbum = sharedAlbum.find(album, credit);
     if (byAlbum) return byAlbum;
   }
   return resolveSharedByTrackIndex(title, credit);
@@ -8425,7 +8162,7 @@ function resolveSharedByTrackIndex(trackTitle, artist) {
     // outlives individual snapshots by design.
     if (!arr || arr.length !== 1) continue;
     const al = arr[0];
-    if (artist && !sharedCreditAgrees(al, artist)) continue;
+    if (artist && !sharedAlbum.creditAgrees(al, artist)) continue;
     if (hit && hit !== al) return null;   // two albums hold it — decline
     hit = al;
   }
@@ -9794,7 +9531,7 @@ async function relatedPool(name, kind) {
       if (pool.length) break;
     }
   } catch (e) {
-    if (DEBUG) console.error("[similar] related for " + name + ": " + e.message);
+    if (DEBUG) console.error("[similar] related for " + JSON.stringify(name) + ": " + e.message);
     answered = false;
     pool = [];
   }
@@ -9811,9 +9548,9 @@ async function actRecords(act) {
   // Either half failing leaves the other, and an act with neither is still
   // shown by name: a suggestion without a record beats no suggestion.
   try { top = similar.readDeezerTop(await deezerJson("artist/" + encodeURIComponent(act.id) + "/top?limit=10")); }
-  catch (e) { if (DEBUG) console.error("[similar] top for " + act.name + ": " + e.message); }
+  catch (e) { if (DEBUG) console.error("[similar] top for " + JSON.stringify(act.name) + ": " + e.message); }
   try { albums = similar.readDeezerAlbumList(await deezerJson("artist/" + encodeURIComponent(act.id) + "/albums?limit=50")); }
-  catch (e) { if (DEBUG) console.error("[similar] albums for " + act.name + ": " + e.message); }
+  catch (e) { if (DEBUG) console.error("[similar] albums for " + JSON.stringify(act.name) + ": " + e.message); }
   const v = { top, albums };
   if (top || albums.length) smartCacheSet(key, v);
   return v;
@@ -10269,7 +10006,7 @@ async function buildNewReleases(day) {
       // One act's failure is one act's worth of rows, not the build. A run of
       // them is worth saying out loud, which the count below does.
       failed++;
-      if (DEBUG) console.error("[discover] " + seed.name + ": " + e.message);
+      if (DEBUG) console.error("[discover] " + JSON.stringify(seed.name) + ": " + e.message);
       continue;
     }
     for (const r of rows) {
@@ -11299,8 +11036,9 @@ mountAlbumExtras(app, { normalize, lookUpAlbumDay, fetchAlbumYear, fetchAlbumBio
   roonYearOf: (k) => (albumYearSource.get(k) === "roon" && albumYearCache.get(k)) || null,
   albumReleaseOf, labelOf: labelRule.labelOf, TYPE_NAMES, ALBUM_PAGE_DAY_WAIT_MS, loadPersistedSettings, enabledServices,
   enabledReviews, shareLinks, trace: shareTrace,
-  // the share card's chips (2.0.9-t7, dev/design/share-card-genres.md): only an album findSharedAlbum is sure of
-  cardGenresOf: (t, a) => { const al = findSharedAlbum(t, a); return al ? albumGenresBest(al) : []; },
+  // the share card's chips (2.0.9-t7, dev/design/share-card-genres.md): the album sharedAlbum.find is sure of, else
+  // the copies of one record (2.1.1-t18, #680)
+  cardGenresOf: (t, a) => sharedAlbum.cardGenres(t, a),
   // Roon's own review (native-remote.md §16.8, lib/roon-direct/review.js): none while native mode is off.
   roonReview: (t, a) => (roonDirect.active() ? roonDirect.review.read(t, a) : null) });
 
@@ -11657,6 +11395,8 @@ mountNowPlayingAlbum(app, { core: () => core, connected: () => connection.connec
 // GET /api/queue (lib/routes/queue.js, moved out in 2.0.6-t2): a zone's queue, through your server first (§19.7), and
 // what it already played (capped at 50: lib/queue-history.js).
 mountQueue(app, { core: () => core, native: () => roonDirect.queueRead, history: (zoneId) => recentHistory(zoneHistory.get(zoneId), 50) });
+// Rouen's own log, its last hours, for the app's Save log (2.1.1-t10, dev/design/android-app.md §4.13).
+serverLog.mountServerLog(app, { read: (hours) => serverLog.readRecent({ dir: LOG_DIR, hours }) });
 
 
 // Playing, seeking and volume (lib/routes/transport.js, moved out in v1.9.65): through your server itself with native
@@ -11878,11 +11618,7 @@ mountTimeMachine(app, { connected: () => connection.connected(), albums: () => a
 app.listen(PORT, () => {
   console.log("Rouen UI listening on http://0.0.0.0:" + PORT);
   away.tailscale.start().catch((e) => console.log("[tailscale] couldn't start: " + e.message));
-  console.log("Rouen v" + pkg.version +
-              " — debug logging " + (DEBUG ? "ON" : "off") +
-              (process.env.DOCKER === "1" ? " (Docker default; RRA_DEBUG=0 to quiet)" : ""));
-  console.log("Log files: " + LOG_FILE + " (rotates at 8 MB, keeps " + LOG_MAX_FILES + " numbered files)" +
-              (_logDead ? " — UNAVAILABLE, stdout only" : ""));
-  console.log("Make sure to authorise the extension in Roon → Settings → Extensions.");
-  if (DEBUG) console.log("Debug logging enabled (RRA_DEBUG=1).");
+  // The rest of the banner: lib/startup-lines.js (2.1.1-t1), the extension asked for only while native mode is off.
+  for (const line of startupLines({ version: pkg.version, debug: DEBUG, docker: process.env.DOCKER === "1", logFile: logFiles.file,
+    logMaxFiles: logFiles.maxFiles, logDead: logFiles.dead(), nativeOff: nativeEmergencyOff, declined: choices.native() === false })) console.log(line);
 });

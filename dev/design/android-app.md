@@ -693,6 +693,13 @@ on/off item. Save logs to phone. Look at how mandarin does this. I want this to 
   - what is played or searched for (a request's values, quoted text);
   - files and folders, keys and tokens. A constant's name (`ERROR_CODE_IO_NETWORK_CONNECTION_FAILED`) is kept, though
     as long as a key (v1.9.72-t14).
+
+  Since 2.1.1-t10, for Rouen's own log below: a single quote opens a quotation only with no letter or digit before it,
+  and closes one only with none after it, so an apostrophe inside a word ("couldn't", "the album's") is not a quote
+  mark. Rouen's own lines are plain English: under the old rule, "its album's genres couldn't be read whole" lost
+  everything between its two apostrophes, which is the reason the line is there to give. A quoted name is still
+  hidden whole ('Don't Stop Me Now' included). And `/app/…`, Rouen's own code inside its image, is no longer taken
+  for a user's file: a crash's place (`/app/lib/routes/queue.js:12:3`) is what its trace is for.
 - **Kept on the phone:** the app's files, `applog/current.log` and `previous.log`, 3 MB each, at most 6 MB.
 - **Save log:**
   - **Where:** written to the phone's Downloads, `Downloads/Rouen/rouen-log-<date-time>.txt` (MediaStore on Android 10
@@ -714,6 +721,19 @@ on/off item. Save logs to phone. Look at how mandarin does this. I want this to 
     Rouen's left.
     - this phone's own Tailscale (v1.9.72-t19): its state and its own log, its last 200 lines, through the same
       redaction.
+    - **Rouen's own log** (2.1.1-t10; the owner, 2026-12-15: "Make it so the logs in the app capture the docker
+      container logs as well"), last, being the longest: the lines `docker logs` shows, from
+      `GET /api/debug/server-log` (`lib/server-log.js`). The evening's queue said "Queue is empty." and the app's log
+      had Rouen's 503s, but why Rouen answered them was only in `docker logs`, which the container restarted since no
+      longer had.
+      - **Where from:** Rouen's log files on its data volume (`data/logs/MusicD-Remote_log.txt` and its rotation,
+        `.01` newest), so a container restarted or replaced keeps them. They hold every line index.js logs and, since
+        2.1.1-t10, the launcher's own lines and a crash's trace, which until then reached `docker logs` alone.
+      - **How much:** the last 24 hours (`?hours=`, at most a week), oldest first, at most 3 MB: the newest kept, and the
+        first line says so when older lines went. A line's continuation (a trace) stays with it.
+      - **Redaction:** text, not JSON: a line at a time through `LogRedact.line`. Where Rouen's lines name what plays
+        without quoting it, the saved log names it as `docker logs` does; the header's request to look it through
+        before sending stands for that.
   - **Header:** a line asking for it to be looked through before it is sent.
 - **The built-in Tailscale's failures say why** (v1.9.72-t19). The owner's log of 2026-10-30 had the engine failing to
   reach Rouen every 30 ms and nothing to say why. Each step now writes its answer when it fails: starting it, the state
@@ -804,14 +824,31 @@ says which, and what the app says now names it too.
     address (§4.16). Only when that address can't be had does it say "Connecting to Rouen through Tailscale on this
     phone…", as it did in v1.9.72-t13.
   - Reached again, the page is uncovered as it was, or loaded afresh if it never came.
-  - **On opening, Rouen's logo first** (v1.9.72-t58; the owner, 2026-11-02: "I want this screen to only show after 3
-    seconds of the app being opened. Instead, show the Rouen logo in the centre of the screen. After 3 seconds if not
-    connected, then show that screen"). For the app's first 3 seconds the logo stands centred over everything,
-    clipped to the circle Android's own launch screen shows it in, so the one hands over to the other. It goes as
-    soon as the page is on screen; after 3 seconds it goes whatever is beneath, so "Connecting to Rouen…" or "Can't
-    reach Rouen" (with Retry and Change server) shows from then on, as before. Nothing beneath waits for it: the way
-    is looked at and the page loaded meanwhile, and the 20 seconds below count from the load. Only an opening has it:
-    a turned screen, or the app brought back from the background, does not.
+  - **Rouen's logo until connected, 10 seconds at most** (2.1.1-t21, #687; the owner, 2026-12-16: "Opening the apps
+    from the background shows server connection lost. Not all the time. Roon's behaviour is a longer splash screen
+    time until connection established. Show Rouen logo for longer until connection established", choosing "Not
+    connected, 10 s max"). Each time the app comes on screen (opened, restored by Android, or brought back from the
+    background), the logo stands centred over everything while the app isn't connected, clipped to the circle
+    Android's own launch screen shows it in, so the one hands over to the other.
+    - **Connected** means Rouen reached on the way in use and its page on screen with nothing over it: not loading,
+      not "Can't reach Rouen", not the offline page, not the engine still connecting. The logo goes as soon as it is.
+    - **10 seconds at most**, counted from the app coming on screen (`SplashTime.MAX_MS`). Then it goes whatever is
+      beneath, so "Connecting to Rouen…", "Can't reach Rouen" (with Retry and Change server) or the offline page shows
+      from then on, as before.
+    - **Lost within those 10 seconds**, the logo comes back over the page until reached again or the time is up. A way
+      kept from before the app went to the background can say reached until a look made on its return finds it
+      lost (two looks, 3 seconds apart).
+    - **A quick switch away and back**, still connected, shows none.
+    - **Nothing beneath waits for it**: the way is looked at and the page loaded meanwhile, and the 20 seconds below
+      count from the load.
+    - **History.** v1.9.72-t58 (the owner, 2026-11-02: "I want this screen to only show after 3 seconds of the app
+      being opened. Instead, show the Rouen logo in the centre of the screen. After 3 seconds if not connected, then
+      show that screen") stood the logo 3 seconds, on an opening only, so a restore had none. A restore usually follows
+      Android ending the app's process in the background. The new process's first look at the way is told at once,
+      with no way before it to keep. So a first look made while the phone's network was still waking showed "Can't
+      reach Rouen", or the offline page, straight away.
+    - Rouen Lite has the same logo and the same 10 seconds (`rouen-lite.md` §3): the two apps run one `Splash.kt` and
+      one `SplashTime.kt` (`test/static/splash.test.js`).
   - Every load is covered by "Connecting to Rouen…" until the page is on screen (its first paint). A page that has
     not come in 20 seconds on screen is said not to answer, "Rouen didn't answer in 20 seconds", and the way is looked
     at again. The load is not cut off: a slow tunnel's page uncovers itself when it comes. While the app is out of

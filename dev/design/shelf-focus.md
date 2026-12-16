@@ -242,3 +242,19 @@ its own value, by its name, as on the Shelf).
 Its **Genre** reads Roon's genres for the album where native mode read any (§2), as the Shelf, Audio Time Machine and
 the share card do, else the harvested ones. Decade, Album type, Record label, Source and Added in the last already read
 Roon's facts first (`recently-added.md` §4–5, `catalogue.md` §4, `labels.md` §4, `roon-native.md` §10).
+
+Its **Tag** (2.1.1-t20, #683) is each album's own Roon tags (`AlbumLite::Tags`, read with the album: `native-remote.md`
+§19.9): an album is under each tag it has, as in Roon's own Focus, tap again excludes as on every facet, and the chips
+run commonest first, as Genre's and Record label's. Its caption gives how many albums have a tag and says tags are the
+ones given in Roon. Unlike Record label while Labels is off, the Tag facet is always applied: a tag kept from when tags
+were read (native mode down since, or every tag since removed in Roon) still narrows the wall, to what has it now, which
+may be nothing. So it is never a filter the sheet can't show: with no album tagged the counts still send the facet, with
+no values, and the sheet shows its section only while a tag is chosen, the kept one as a chip to clear and the caption
+saying 0 albums have a tag; the Focus badge counts it, as it counts every facet the server sends. A Dynamic Playlist
+choosing a tag while no album has one says it is unavailable rather than showing no albums and no reason; the playlist's
+routes ask once the library index is built, as its tags are known only then. Moved to Roon, a Dynamic Playlist with a
+tag filter is stopped, named (`focus-map.js`): Rouen doesn't write TagLites into a Roon Focus yet, and a Roon smart
+playlist with tags is still one the editor refuses (`focus-unmap.js`, `native-remote.md` §12.18); both are for a later
+step. The Focus's vocabulary that reads nothing of `index.js` (the facets a saved view holds, the Added windows, the
+match with its exclude, the Tag facet) is `lib/library-focus.js`, and the chips' include-exclude-clear cycle is
+`public/lib-view.js`'s.

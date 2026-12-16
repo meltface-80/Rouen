@@ -27,6 +27,15 @@ const SEVENTIES = { id: "sp_1970", name: "1970", view: { sort: "album", dir: "as
 const STEREO = { id: "sp_st", name: "Stereo", view: { sort: "album", dir: "asc", seed: 1, played: "any", chan: ["2"] }, limit: 100 };
 const MORNING = { id: "sp_m", name: "Morning", view: { sort: "album", dir: "asc", seed: 1, played: "any", genre: ["Folk"] }, limit: 100 };
 
+
+/**
+ * A smart playlist made in Roon as the owner's tests made one: by the hand-run link, Allow write tests on only for it
+ * (2.1.1-t9), so what follows runs with it off, as the move and the editor always do.
+ */
+async function byHand(s1, name, focus) {
+  s1.writeTests.set(true);
+  try { return await s1.smartMaker.make(name, focus); } finally { s1.writeTests.set(false); }
+}
 async function rig(t) {
   const core = await startFakeCore({ brokerId: dotnetGuidBytes(CORE_ID), albums: LIBRARY.map((a) => Object.assign({}, a)),
     playlists: PLAYLISTS.map((p) => Object.assign({}, p)), faults: { sentOnce: true } });
@@ -49,7 +58,7 @@ async function rig(t) {
 test("THE one for N2e-3b-3: Folk found already moved, 1970 made, Stereo and Morning kept with why — once a connection, again after a save", async (t) => {
   const w = await rig(t);
   // Folk, as the owner's test made it (§12.8).
-  assert.equal((await w.s1.smartMaker.make(FOLK.name, mapFocus(FOLK, 230, null).focus)).made, true);
+  assert.equal((await byHand(w.s1, FOLK.name, mapFocus(FOLK, 230, null).focus)).made, true);
   const before = w.core.rec.playlistCalls.length;
   const items = [FOLK, SEVENTIES, STEREO, MORNING].map((sp) => ({ sp, matched: sp === SEVENTIES ? 382 : 40, unavailable: null }));
   const moved = [];
@@ -74,7 +83,7 @@ test("THE one for N2e-3b-3: Folk found already moved, 1970 made, Stereo and Morn
 
 test("a smart playlist of that name with another Focus stays Rouen's, said; native mode off or not connected: nothing", async (t) => {
   const w = await rig(t);
-  assert.equal((await w.s1.smartMaker.make(FOLK.name, mapFocus(FOLK, 230, null).focus)).made, true);
+  assert.equal((await byHand(w.s1, FOLK.name, mapFocus(FOLK, 230, null).focus)).made, true);
   const other = Object.assign({}, FOLK, { view: Object.assign({}, FOLK.view, { sort: "artist" }) });
   w.s1.smartMove.maybe(() => [{ sp: other, matched: 40, unavailable: null }], () => { assert.fail("moved one with another Focus"); });
   assert.ok(await until(() => !w.s1.smartMove.progress().running, 500));
@@ -91,7 +100,7 @@ test("the review: Roon's playlist of that name with its genres all required (And
   w.core.rec.playlists.push({ n: 60, name: "Folk and R&B", smart: true, readOnly: true, tracks: 5, albums: 1,
     focus: { require: [28001n, 28000n], exclude: [] }, genresMode: 0, ordering: { Ordering: 4, Direction: 1 } });
   // Not yet sent to this connection: the fake pushes the list again on any change.
-  assert.equal((await w.s1.smartMaker.make(FOLK.name, mapFocus(FOLK, 230, null).focus)).made, true);
+  assert.equal((await byHand(w.s1, FOLK.name, mapFocus(FOLK, 230, null).focus)).made, true);
   const anyOf = { id: "sp_fr", name: "Folk and R&B", view: { sort: "album", dir: "asc", seed: 1, played: "any", genre: ["Folk", "R&B"] }, limit: 100 };
   w.s1.smartMove.maybe(() => [{ sp: anyOf, matched: 40, unavailable: null }], () => { assert.fail("took an And playlist for Rouen's any-of one"); });
   assert.ok(await until(() => !w.s1.smartMove.progress().running, 500));

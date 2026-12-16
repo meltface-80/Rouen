@@ -8,7 +8,8 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { createTransport, shows, look, endpointFor } = require("../../lib/roon-direct/transport");
+const { createTransport, shows, look, endpointFor, REPEAT_OFF } = require("../../lib/roon-direct/transport");
+const { createFirstWrites } = require("../../lib/roon-direct/first-writes");
 const { BinaryWriter } = require("../../lib/roon-direct/wire");
 
 const API = "Sooloos.Broker.Api.";
@@ -50,7 +51,7 @@ function rig(o = {}) {
   };
   const session = { graph: stubGraph(o), g };
   const t = createTransport({ link: o.noLink ? null : { session: () => session }, inTurn: (fn) => fn(), on: () => o.off !== true,
-    zone: (id) => (id === ZONE_ID || id === OUTPUT_ID ? z : null), waitMs: 40, pollMs: 5 });
+    zone: (id) => (id === ZONE_ID || id === OUTPUT_ID ? z : null), waitMs: 40, pollMs: 5, first: o.first });
   return { t, z, sent };
 }
 const bytes = (fn) => fn(new BinaryWriter()).toBuffer();
@@ -191,4 +192,54 @@ test("the review: the toggle from loading is seen only once the state changes; o
   assert.equal(look(one).line, "River - Joni Mitchell");
   const g = stubGraph({ endpointIdKnown: true });
   assert.ok("notSent" in endpointFor(g, { oid: 99n }, { output_id: OUTPUT_ID, display_name: "Stereo Fives" }), "an endpoint matched by id in another zone");
+});
+
+// 2.1.1-t10 (gap 5, roon-native.md §3): repeat's first since an update, its mode a number (LoopMode) an update could
+// change the meaning of, read back from the zone's repeat; off since it showed another mode, until the next update.
+const SET_LOOP = "Sooloos.Broker.Api.Zone::SetLoop(Sooloos.Broker.Api.LoopMode)";
+const firstWrites = () => { let kept = null; return createFirstWrites({ store: { load: () => kept, save: (v) => { kept = v; } }, since: () => "2.1.1|2.0|core" }); };
+const repeatOf = (f) => f.status().kinds.find((k) => k.kind === "repeat");
+/** The zone's repeat once SetLoop reaches it: the mode sent, or `as` (the server making another of the number). */
+const loops = (as) => (sig, args, z) => { if (sig === SET_LOOP) z.settings.loop = as || ["disabled", "loop", "loop_one"][args[0]]; };
+
+test("repeat's first since an update: the zone shows the mode sent, checked; the next goes as before", async () => {
+  const f = firstWrites();
+  const w = rig({ first: f, takes: loops() });
+  assert.deepEqual(await w.t.settings(ZONE_ID, { loop: "loop" }), { seen: true });
+  assert.equal(repeatOf(f).state, "checked");
+  assert.deepEqual(await w.t.settings(ZONE_ID, { loop: "loop_one" }), { seen: true });
+});
+
+test("repeat's first showing another mode: off until an update, the official API takes it, nothing more sent", async () => {
+  const f = firstWrites();
+  const w = rig({ first: f, takes: loops("loop_one") });
+  assert.equal((await w.t.settings(ZONE_ID, { loop: "loop" })).seen, false, "the route sends it again through the official API");
+  assert.deepEqual([repeatOf(f).state, repeatOf(f).why], ["off", REPEAT_OFF]);
+  const n = w.sent.length;
+  assert.deepEqual(await w.t.settings(ZONE_ID, { loop: "disabled" }), { notSent: REPEAT_OFF });
+  assert.equal(w.sent.length, n, "a repeat sent while it is off");
+  assert.deepEqual(await w.t.settings(ZONE_ID, { shuffle: true }), { seen: false, why: "The zone didn't show it within 0 s." }, "shuffle turned off with repeat");
+});
+
+test("repeat not read back — unchanged, already as asked, not sent, or a shuffle sent with it not shown — leaves the next as the first", async () => {
+  const f = firstWrites();
+  assert.equal((await rig({ first: f }).t.settings(ZONE_ID, { loop: "loop" })).seen, false);
+  assert.equal(repeatOf(f).state, "unused", "a repeat the zone never changed read as another mode");
+  assert.deepEqual(await rig({ first: f }).t.settings(ZONE_ID, { loop: "disabled" }), { seen: true });
+  assert.equal(repeatOf(f).state, "unused", "the mode the zone already showed read back as the first");
+  assert.ok("notSent" in await rig({ first: f, closed: true }).t.settings(ZONE_ID, { loop: "loop" }));
+  assert.equal(repeatOf(f).state, "unused");
+  const both = await rig({ first: f, takes: (sig, args, z) => { if (sig === SET_LOOP) z.settings.loop = "loop"; } }).t.settings(ZONE_ID, { shuffle: true, loop: "loop" });
+  assert.equal(both.seen, false, "the shuffle wasn't taken");
+  assert.equal(repeatOf(f).state, "checked", "judged by the shuffle sent with it, not the zone's repeat");
+});
+
+test("the review: a second repeat change while the first is read back waits for it, then goes as before", async () => {
+  // The zone showing each mode a moment after SetLoop reaches it: the second tap comes while the first is watched.
+  const f = firstWrites();
+  const w = rig({ first: f, takes: (sig, args, z) => { if (sig === SET_LOOP) setTimeout(() => { z.settings.loop = ["disabled", "loop", "loop_one"][args[0]]; }, 15); } });
+  const [a, b] = await Promise.all([w.t.settings(ZONE_ID, { loop: "loop" }), w.t.settings(ZONE_ID, { loop: "loop_one" })]);
+  assert.deepEqual([a, b], [{ seen: true }, { seen: true }], "the second refused and sent through the official API, judged as the first");
+  assert.equal(w.sent.filter(([, sig]) => sig === SET_LOOP).length, 2);
+  assert.deepEqual([repeatOf(f).state, w.z.settings.loop], ["checked", "loop_one"]);
 });

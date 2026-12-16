@@ -43,6 +43,8 @@ async function rig(t, faults) {
   t.after(async () => { s1.turnOff(); await core.close(); });
   s1.turnOn();
   assert.ok(await until(() => reads.length >= 1 && s1.albums()), "the library was never read");
+  // These are the links tried by hand: Allow write tests on, as the owner turns it on to run one (2.1.1-t9; off is write-tests' own test).
+  s1.writeTests.set(true);
   // Folk made first, as the owner's was (§12.8).
   const made = await s1.smartMaker.make(FOLK.name, mapFocus(FOLK, 40, null).focus);
   assert.equal(made.made, true);

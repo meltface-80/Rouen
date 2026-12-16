@@ -78,18 +78,17 @@
     if (albums) toast(`Adding ${plural(albums.length, "album")} in Roon…`);
     let j;
     try { j = await post("/api/roon-playlists/add", body); } catch (e) { j = { ok: false, fallback: true, why: "Couldn't reach Rouen." }; }
+    const kept = j.kept || [];
+    // Tracks Roon didn't take (one album's, refused): kept in Rouen's own, as the owner chose; also when what it took went
+    // elsewhere (`made`, roon-native.md §3), and then why, said last.
+    const keep = () => keepInRouen(j.name, (entries || []).filter((t) => kept.includes(t.title)), null, `${kept.length} of them weren't taken by Roon (${j.why})`);
     if (j.ok) {
       const missing = (j.missing || []).length;
-      const kept = j.kept || [];
-      // Tracks Roon didn't take (one album's, refused): kept in Rouen's own, as the owner chose.
-      if (kept.length && entries) {
-        await keepInRouen(j.name, entries.filter((t) => kept.includes(t.title)), null, `${kept.length} of them weren't taken by Roon (${j.why})`);
-        return true;
-      }
+      if (kept.length && entries) { await keep(); return true; }
       toast(`Added ${plural(j.added, entries ? "track" : "album")} to "${j.name}" in Roon` + (missing ? ` — ${missing} not found in your library` : ""), missing ? undefined : "ok");
       return true;
     }
-    if (!j.fallback) { toast(j.error || "Couldn't add that", "error"); return false; }
+    if (!j.fallback) { if (kept.length && entries) await keep(); toast(j.error || "Couldn't add that", "error"); return false; }
     // Today's way: Rouen's own playlist of that name, so nothing picked is lost.
     return keepInRouen(j.name || target.name, entries, albums, j.why || "");
   }

@@ -18,13 +18,18 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { loadIndexFunctions } = require("../lib/extract");
 
-const { sanitizeLibView, smartPlaylistRecord, smartLimitDefault, smartLimitMax, libSavedFacetIds,
+// The Focus vocabulary, moved out of index.js in 2.1.1-t20 (lib/library-focus.js).
+const FOCUS = require("../../lib/library-focus"), { libSavedFacetIds } = FOCUS;
+// One album with a Roon tag (#683): a tag filter is then never what makes a playlist unavailable here.
+const TAGGED = { albums: [{ roon: { tags: ["Late night"] } }], builtAt: 1, count: 1 };
+
+const { sanitizeLibView, smartPlaylistRecord, smartLimitDefault, smartLimitMax,
         libPlayedIds, libFacetDefs, libFacetChipMax, smartModes, smartModeDefault,
         smartOrders, smartOrderDefault } =
   loadIndexFunctions(
   // libSortIds/libPlayedIds/smartNameMax are extracted too, not injected — the
   // whole point is that the test reads the SHIPPING vocabulary.
-  ["sanitizeLibView", "smartPlaylistRecord", "libSortIds", "libPlayedIds", "smartNameMax", "libSavedFacetIds",
+  ["sanitizeLibView", "smartPlaylistRecord", "libSortIds", "libPlayedIds", "smartNameMax",
    "smartLimitDefault", "smartLimitMax", "smartLimitOptions",
    "smartModes", "smartModeDefault", "smartOrders", "smartOrderDefault",
    "libFacetDefs", "libFacetChipMax"],
@@ -33,7 +38,7 @@ const { sanitizeLibView, smartPlaylistRecord, smartLimitDefault, smartLimitMax, 
   // facet missing from it is what makes a saved playlist silently drop a
   // filter.
   // The Album type facet (v1.9.67) names its kinds through lib/release-facts.js; its values aren't asked here.
-  { labelsEnabled: true, TYPE_NAMES: require("../../lib/release-facts").TYPE_NAMES, albumReleaseOf: () => null,
+  { ...FOCUS, albumIndex: TAGGED, labelsEnabled: true, TYPE_NAMES: require("../../lib/release-facts").TYPE_NAMES, albumReleaseOf: () => null,
     formatFacetDefs: require("../../lib/album-format-facets").formatFacetDefs, albumFileFactsOf: () => null });
 
 // Built FROM the shipping facet table, so a facet added to libFacetDefs() has
@@ -260,7 +265,7 @@ test("mode and order are stored, defaulted and validated", async (t) => {
 // ---------------------------------------------------------------------------
 test("a playlist that needs a switched-off feature says so", async (t) => {
   const build = (labels) => loadIndexFunctions(["smartPlaylistUnavailable"],
-    { labelsEnabled: labels });
+    { labelsEnabled: labels, ...FOCUS, albumIndex: TAGGED, isIndexBuilt: () => true });
 
   const labelled = { id: "sp1", name: "Blue Note", view: { label: ["Blue Note"] } };
 
@@ -320,10 +325,10 @@ test("a playlist that needs a switched-off feature says so", async (t) => {
 // ---------------------------------------------------------------------------
 test("v1.9.54: with Labels off, a saved label filter survives loading and saving, and the playlist says it is unavailable", async (t) => {
   const off = loadIndexFunctions(
-    ["sanitizeLibView", "smartPlaylistRecord", "smartPlaylistUnavailable", "libSortIds", "libPlayedIds", "smartNameMax", "libSavedFacetIds",
+    ["sanitizeLibView", "smartPlaylistRecord", "smartPlaylistUnavailable", "libSortIds", "libPlayedIds", "smartNameMax",
      "smartLimitDefault", "smartLimitMax", "smartLimitOptions", "smartModes", "smartModeDefault", "smartOrders",
      "smartOrderDefault", "libFacetDefs", "libFacetChipMax"],
-    { labelsEnabled: false, formatFacetDefs: require("../../lib/album-format-facets").formatFacetDefs, albumFileFactsOf: () => null });
+    { ...FOCUS, albumIndex: TAGGED, isIndexBuilt: () => true, labelsEnabled: false, formatFacetDefs: require("../../lib/album-format-facets").formatFacetDefs, albumFileFactsOf: () => null });
   const saved = { id: "sp1", name: "Blue Note", view: { genre: ["Jazz"], label: ["Blue Note"] } };
 
   await t.test("THE one: loaded as every route loads it, it is unavailable", () => {

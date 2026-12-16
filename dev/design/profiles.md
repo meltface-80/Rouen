@@ -441,11 +441,17 @@ leaves Rouen's list with its listening moved to the first profile, is one change
 | The server's profiles, names | the root graph's `Profile` objects (`ProfileId`, `Name`) | proven (§5) |
 | Read them again | the link's reconnect, as the nightly one | proven (`link.js`) |
 | Create a profile | `Account::CreateProfile(ProfileCreate { Name, … }, ResultCallback<Profile>)` | **proven** (P3-probe, 2026-11-26) |
-| Rename it | `Profile::Edit(ProfileEdit { Name, … }, ResultCallback)` | **proven** (P3-probe, 2026-11-26) |
+| Rename it | `Profile::Edit(ProfileEdit { Name, … }, ResultCallback)` | **proven** (P3-probe, 2026-11-26); what Roon links to the profile kept (below) |
 | Whose a playlist is | `Playlist::Profile`, on the root graph's playlists | absent on all 9 of the owner's: kept by Rouen instead (P3c) |
 | A playlist made for a profile | `Playlists::CreatePlaylist(Profile, …)`, `CreatePlaylistFromParameters` | proven for the Native mode choice; another profile's to be shown |
 
 `Profile::Delete` is not used (13.1, 7). `Playlists::SetProfile` is not used.
+
+**A rename keeps what Roon links to the profile** (gap 4 of the risk analysis of Rouen's writes, settled by the owner,
+2026-12-15). The edit Rouen sends carries only the name, and whether Roon kept the profile's other links through it had
+never been checked. The owner renamed an imported Roon profile in Rouen: "the name changed in Roon and its profile
+retained my ListenBrainz account". Last.fm was not looked at; it is linked to a profile the same way, but that is
+not shown here.
 
 ### 13.6 Builds, in order, each tried on the owner's server before the next
 
@@ -462,7 +468,8 @@ leaves Rouen's list with its listening moved to the first profile, is one change
 2. **P3a, nothing new from Roon** (built in 2.0.8-t2): "Read Roon's profiles again"; each Roon profile shown as a Rouen
    profile; the pairing, pairing only (no creation); Settings → Native mode's "Whose favourites" gone; Guest and
    unpaired profiles with no hearts, add or Roon Listen later. Their playlists are P3c's, with everyone's.
-3. **P3b, after the probe** (built in 2.0.8-t3): create and rename in Roon; the pairing screen's "Create in Roon".
+3. **P3b, after the probe** (built in 2.0.8-t3): create and rename in Roon; the pairing screen's "Create in Roon". Its
+   rename tried by the owner on an imported profile (2026-12-15): renamed in Roon, its ListenBrainz account kept (13.5).
 4. **P3c:** playlists and Dynamic Playlists per profile, Guest's none, and sharing (13.4). How it lists another profile's
    playlists follows the probe's playlist report.
 
@@ -532,13 +539,19 @@ background, one at a time; never a Roon profile removed from Rouen); then Roon's
 Roon profile was deleted in Roon's own app says so ("Not in Roon now"; its plays kept, §13.3). The pairing route stays for
 what Rouen does itself; nothing on the page sends it.
 
-### Deleting, both ways (the owner, 2026-11-26, replacing 13.1, 7 and 13.3)
+### Deleting, both ways (the owner, 2026-11-26, replacing 13.1, 7 and 13.3; its first half dropped 2026-12-15, so 13.3 stands for a removal in Rouen)
 
 > "When deleting from Rouen it must delete from Roon. And the same when deleting in Roon, it deleted in Rouen."
 
-- **Removed in Rouen:** its Roon profile is deleted too (`Profile::Delete`), its listening moved to the profile chosen
-  at the removal, as before (§9.3). Refused by Roon, nothing is removed.
+- **Removed in Rouen:** ~~its Roon profile is deleted too (`Profile::Delete`)~~ **dropped** (2.1.1-t8, the owner,
+  2026-12-15, on a review of what Rouen writes to the server: "Drop the plan"). A Roon profile deleted can't be got
+  back, and Rouen has no way to undo it. So removing a profile in Rouen never deletes its Roon profile: its listening
+  moves to the profile chosen at the removal and the pairing goes, as §13.3 has it; the Roon profile stays, for deleting
+  in Roon's own app. `Profile::Delete` is on no allowlist (`methods.js`), so nothing in Rouen can send it; the wire
+  test refuses it by name.
 - **Deleted in Roon:** its Rouen profile is removed at the next read of the server's profiles, its listening moved to the
-  first profile ("Not in Roon now" goes).
-- **First, the probe** (2.0.8-t7): `Profile::Delete` is catalogue only; the P3-probe's run deletes the profile it made, and
-  only that one, believed when it leaves the Account's own list. Built on once the owner's run shows it.
+  first profile ("Not in Roon now" goes). Not built: what runs is 13.3's, the profile kept with its plays and shown "Not
+  in Roon now" (`public/profiles.js`).
+- **The probe** (2.0.8-t7 to 2.1.1-t8): its run deleted the profile it made, to prove `Profile::Delete` before the
+  removal above was built on it. No run of that step is recorded here, and with the plan dropped it went in 2.1.1-t8: the
+  probe's profile is left for the owner to delete in Roon, as 13.6 first had it.

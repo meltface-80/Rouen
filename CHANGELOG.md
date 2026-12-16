@@ -6,6 +6,32 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.1.1] — 2026-12-16
+
+Fixes and tweaks since v2.1.0, and a more robust, compliant Rouen under the hood.
+
+### New
+
+- **Tag in the Library's Focus** (#683): include or exclude albums by their Roon tags.
+
+### Changed
+
+- **Rouen's logo stays until the app is connected**, for up to 10 seconds, in Rouen for Android and Rouen Lite, so
+  coming back from the background no longer shows "Can't reach Rouen" while it reconnects (#687).
+- **The label scan's progress is in Settings → Record labels** (#679); the Labels screen shows the labels alone.
+- **Save log in Rouen for Android also carries Rouen's own log** (its last 24 hours), redacted as the app's log is.
+
+### Fixed
+
+- **Random albums showed an album held twice as a pair**, side by side (#693).
+- **The share card had no genres for an album held twice** (#680).
+- **The Shelf's switch could show off while the Shelf was on** (#678).
+- **Now playing's cover changed size** when the screen opened, at a track change and when a waveform arrived.
+- **A paused track's seek bar** didn't show what had played when its waveform came or went.
+- **The Queue tab said "Queue is empty."** when it couldn't read the queue; it now says it couldn't load it.
+- **Setting a grouped zone's volume** put every output at one number; each output now keeps its balance.
+- **The startup log asked you to enable the extension**, which is optional since 2.1.0.
+
 ## [2.1.0] — 2026-12-15
 
 Rouen is now an unofficial Roon remote: it talks to your Roon Server itself, as Roon's own apps do, with no extension

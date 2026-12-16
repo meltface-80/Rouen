@@ -159,7 +159,8 @@ test("one change at a time: a second waits for the first, and a change that thro
   assert.deepEqual(r.items(), ["Song 1", "Song 3", "Song 4", "Song 5", "Song 6"]);
   const edit = createPlaylistEdit({ link: { session: () => null }, inTurn: async () => { throw new Error("gone"); }, profile: () => null,
     playlists: { editable: async () => ({ notSent: "x" }) } });
-  assert.match((await edit.remove({ id: "ab12", at: 0, title: "Song 1" })).error, /didn't reach your server: gone/);
+  assert.equal((await edit.remove({ id: "ab12", at: 0, title: "Song 1" })).error,
+    "That didn't finish (gone), so Rouen can't tell whether your server did it. Look in Roon before trying again.");
 });
 
 test("the routes: what is sent checked; the answer's status and stale flag passed on", async () => {

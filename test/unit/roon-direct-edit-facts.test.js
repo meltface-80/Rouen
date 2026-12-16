@@ -13,7 +13,7 @@ const assert = require("node:assert/strict");
 const { createStage1 } = require("../../lib/roon-direct/stage1");
 const { createLink } = require("../../lib/roon-direct/link");
 const { readAlbumsOn } = require("../../lib/roon-direct/albums");
-const { kindsFromRoon, createEditFacts } = require("../../lib/roon-direct/edit-facts");
+const { kindsFromRoon, createEditFacts, SPACE_MAX_MS } = require("../../lib/roon-direct/edit-facts");
 const { ALLOWED, SIG } = require("../../lib/roon-direct/methods");
 const { startFakeCore } = require("../lib/fake-roon-core");
 const { dotnetGuidBytes } = require("../../lib/roon-direct/brokerid");
@@ -107,13 +107,14 @@ test("a walk refused thrice says why, has nothing to keep, and is armed to go on
 // A scripted connection (v1.9.68-t3): each call answered or refused as the test says, each answer's items named by
 // the albums asked (itemsOf: the real decoding is the fake server's tests' above).
 function scripted(o = {}) {
-  const kept = [], asked = [], timers = [], sleeps = [];
-  let on = true, unsure = o.unsure || 0, n = 0;
+  const kept = [], asked = [], timers = [], sleeps = [], logs = [];
+  let on = true, unsure = o.unsure || 0, n = 0, clock = 0;
   // A connection: its graph's room (o.cap: the cap; o.grow: what each answer leaves in it, as the server's do).
   const connection = () => {
     const graph = { maxObjects: o.cap || 200000, objects: { size: o.held || 0 } };
     return { g: { uncertain: () => (unsure > 0 ? (unsure--, "being checked") : ""), defineType: () => 9,
-      call: async () => { n++; if (o.refuse && o.refuse(n)) return { success: false, status: "Refused" }; if (o.offAt === n) on = false;
+      call: async () => { n++; clock += o.answerMs ? o.answerMs(n) : 0;   // o.answerMs: how long the Core takes to answer call n
+        if (o.refuse && o.refuse(n)) return { success: false, status: "Refused" }; if (o.offAt === n) on = false;
         graph.objects.size += o.grow || 0; return { success: true, payload: Buffer.alloc(0) }; } },
     root: { library: { oid: 7n } }, graph };
   };
@@ -121,11 +122,11 @@ function scripted(o = {}) {
   const known = new Map([...Array(o.albums || 7).keys()].map((i) => [String(i), { oid: String(i), title: "T" + i, artist: "A" }]));
   const ef = createEditFacts({ link: { session: () => session }, inTurn: (fn) => fn(), on: () => on, known: () => known,
     keep: (records, whole) => { kept.push([records.map((r) => r.title), whole]); return { kept: records.length }; },
-    batch: 2, pauseMs: 0, retryMs: 600000, room: o.room, keepEvery: o.keepEvery || 2, waitMax: o.waitMax || 5, now: () => 0,
-    sleep: async (ms) => { sleeps.push(ms); },
+    batch: 2, pauseMs: o.pauseMs || 0, retryMs: 600000, room: o.room, keepEvery: o.keepEvery || 2, waitMax: o.waitMax || 5, now: () => clock,
+    sleep: o.sleep || (async (ms) => { sleeps.push(ms); }), log: (line) => logs.push(line),
     timer: (fn, ms) => { timers.push({ fn, ms }); return timers.length; }, clearTimer: () => {},
     itemsOf: (g, payload, ids) => { asked.push([...ids]); return { items: [...ids].map((oid) => ({ oid, facts: { catno: null, types: ["album"], labels: [] } })), unpaired: 0 }; } });
-  return { ef, get session() { return session; }, kept, asked, timers, sleeps, off: () => { on = false; },
+  return { ef, get session() { return session; }, kept, asked, timers, sleeps, logs, off: () => { on = false; },
     /** A new connection (the link cycled, or the nightly reconnect): the same library, a graph with its own room. */
     reconnect: () => { session = connection(); return session; } };
 }
@@ -198,4 +199,26 @@ test("cut short on one connection for any reason, the next goes on where it stop
   w.ef.start(w.reconnect());
   assert.ok(await until(() => !w.ef.status().running && w.ef.status().last.whole));
   assert.deepEqual(w.asked, [["0", "1"], ["2", "3"], ["4", "5"], ["6"]], "the albums 4 and 5 asked again only because refused");
+});
+
+test("gap 10 (2.1.1-t6): each call is followed by a rest four times as long as the Core took to answer it, never under the pause nor over a minute; the log says how fast it answered", async () => {
+  // seven albums, two a call: four calls, answered in 0.1 s, 1 s, 20 s and 0.3 s
+  const w = scripted({ pauseMs: 1500, answerMs: (n) => [100, 1000, 20000, 300][n - 1] });
+  assert.equal(w.ef.start(w.session), true);
+  assert.ok(await until(() => !w.ef.status().running && w.ef.status().last));
+  assert.equal(w.ef.status().last.whole, true);
+  assert.deepEqual(w.sleeps, [1500, 4000, SPACE_MAX_MS], "the rest after each call, by how long it took (none after the last)");
+  assert.equal(SPACE_MAX_MS, 60000);
+  assert.match(w.logs.at(-1), /, answers 1\.0 s typical, 20\.0 s slowest/);
+});
+
+test("the review (2.1.1-t6): a rest ends at once when the walk is stopped (native mode off), the walk ending with what it read", async () => {
+  const held = [];
+  const w = scripted({ pauseMs: 1500, sleep: (ms) => { held.push(ms); return new Promise(() => {}); } });   // a rest that never ends by itself
+  assert.equal(w.ef.start(w.session), true);
+  assert.ok(await until(() => held.length === 1), "no rest after the first call");
+  w.ef.stop();
+  assert.ok(await until(() => !w.ef.status().running && w.ef.status().last), "the walk waited out its rest after stop()");
+  assert.match(w.ef.status().last.why, /native mode turned off/);
+  assert.deepEqual(w.kept, [[["T0", "T1"], false]], "what it read before the stop, kept");
 });

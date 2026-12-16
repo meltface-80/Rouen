@@ -42,6 +42,8 @@ function rig(o = {}) {
       native.moves.push(rows.map((r) => r.title)); for (const r of rows) if (r.title !== "Further") moved(r); return { running: true, total: rows.length };
     },
     moveProgress: () => ({ running: false, total: 1, done: [{ title: "Further", artist: "Flying Saucer Attack", result: "failed", why: "Not found." }], error: null, at: 5 }),
+    // Listen later off since a read-back after an update (first-writes.js, roon-native.md §3), and why; else null.
+    offWhy: () => o.offWhy || null,
   };
   const routes = {};
   const app = { get: (p, fn) => { routes["GET " + p] = fn; }, post: (p, fn) => { routes["POST " + p] = fn; } };
@@ -351,3 +353,32 @@ test("§13.2, the review: a device with no Roon profile of its own puts nothing 
   const other = rig({ answer: { notSent: "Your server's search didn't answer." } });
   assert.equal((await other.call("POST /api/listen-later", { body: { title: "Moon Safari", artist: "Air", on: true } })).code, 200);
 });
+
+test("2.1.1-t13, the review: Listen later off since a read-back after an update: Rouen's own list is the list, as with native mode off", async () => {
+  const OFF = "Your server's Listen later didn't show \"Dummy\" on it after Rouen's first change to it since the last update, so Rouen keeps Listen later itself until Rouen or your server updates again.";
+  const w = rig({ offWhy: OFF });
+  const got = (await w.call("GET /api/listen-later")).body;
+  assert.equal(got.roon, undefined, "not your server's list");
+  assert.deepEqual(got.albums.map((a) => a.title), ["Blue"], "Rouen's own, where its changes go");
+  assert.equal(w.later.has("Blue", "Joni Mitchell"), true);
+  assert.equal(w.later.has("Homogenic", "Björk"), false);
+  // A change goes on Rouen's own list, shown there, and says why; nothing is sent to your server.
+  const on = await w.call("POST /api/listen-later", { body: { title: "Further", artist: "Flying Saucer Attack", on: true } });
+  assert.deepEqual(on.body, { ok: true, on: true, kept: OFF });
+  assert.deepEqual((await w.call("GET /api/listen-later")).body.albums.map((a) => a.title).sort(), ["Blue", "Further"], "and shown");
+  const off = await w.call("POST /api/listen-later", { body: { title: "Blue", artist: "Joni Mitchell", on: false } });
+  assert.deepEqual(off.body, { ok: true, on: false, kept: OFF });
+  assert.deepEqual((await w.call("GET /api/listen-later")).body.albums.map((a) => a.title), ["Further"], "taken off what is shown");
+  await w.later.put({ title: "Dummy", artist: "Portishead", source: "picks" });
+  assert.deepEqual(w.rows.map((r) => r.title).sort(), ["Dummy", "Further"], "a Smart Pick likewise");
+  assert.deepEqual(w.sets, [], "nothing sent to your server");
+  // Nor is Rouen's own list moved onto your server's meanwhile: that waits for the next update.
+  await w.live();
+  w.later.tryMove();
+  const mv = (await w.call("GET /api/roon-later/move")).body;
+  assert.deepEqual(native(w).moves, []);
+  assert.equal(mv.available, false);
+  assert.equal(mv.why, OFF);
+});
+/** @param {any} w */
+function native(w) { return w.native; }

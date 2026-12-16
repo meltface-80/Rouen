@@ -62,7 +62,7 @@
   // whatever /api/library/facets returns rather than assuming. Keeping the ids
   // in one array is what stops the query builder, the saved-view snapshot, the
   // reset and the active-count from drifting apart as facets are added.
-  const LIB_FACET_IDS = ["genre", "source", "decade", "label", "type", "format",
+  const LIB_FACET_IDS = ["genre", "tag", "source", "decade", "label", "type", "format",
                          "rate", "bits", "chan", "letter", "added"];
   const libEmptyFacets = () => {
     const o = {};
@@ -132,6 +132,8 @@
             "from your file tags and from Qobuz/TIDAL. Undated albums aren't in any decade.",
     genre:  "Genres are read from Roon's own genre lists during a library sync. " +
             "Anything Roon files under no genre won't appear here.",
+    tag:    "Tags are the ones you've given albums in Roon, read from your Roon server with native mode on. An album " +
+            "with no tag isn't under any.",
     label:  "Labels are collected during the label scan, which runs in the background " +
             "and fills in over time.",
     format: "Your Roon server's own, wherever native mode has read them, as the Shelf's Formats; for albums it gives " +
@@ -143,7 +145,21 @@
   // (lib/album-format-facets.js) and carry the same caveat; saying it four times is noise.
   const COVERAGE_OF = { rate: "format", bits: "format", chan: "format" };
 
+  // Chip state, encoding Roon's tap-again-to-invert: a value prefixed with "!" is EXCLUDED. Kept inside the value so
+  // the whole selection stays a plain string array that saved playlists and the query string round-trip unchanged.
+  // Moved out of app.js's Focus sheet in 2.1.1-t20.
+  const facetState = (sel, value) =>
+    sel.indexOf(value) > -1 ? "on" : (sel.indexOf("!" + value) > -1 ? "not" : "off");
+  // off → on → not → off, which is Roon's cycle (green, then red, then clear).
+  function facetCycle(sel, value) {
+    const i = sel.indexOf(value), j = sel.indexOf("!" + value);
+    if (i > -1)      { sel.splice(i, 1, "!" + value); }
+    else if (j > -1) { sel.splice(j, 1); }
+    else             { sel.push(value); }
+    return sel;
+  }
+
   /** @type {any} */ (window).RouenLibView = { LIB_SORT_OPTIONS, LIB_PLAYED_OPTIONS, libSortHasDir, libSortDefaultDir, LIB_FACET_IDS,
     libEmptyFacets, SMART_VIEW_KEYS, describeLibView, SMART_LIMITS, SMART_LIMIT_DEFAULT, SMART_MODES, SMART_MODE_DEFAULT, SMART_ORDERS, SMART_ORDER_DEFAULT,
-    COVERAGE_NOTE, COVERAGE_OF };
+    COVERAGE_NOTE, COVERAGE_OF, facetState, facetCycle };
 })();

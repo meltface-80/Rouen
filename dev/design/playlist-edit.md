@@ -127,7 +127,11 @@ API, which knows no item ids, and an item's object id belongs to one connection 
 
    Either the playlist changed since the page was read, or its rows don't line up with Roon's.
 3. **The change, in the same turn:**
-   - a move is `MoveItems([the item at from], After the item at to)` when going down, and `Before` it when going up;
+   - a move is `MoveItems([the item at from], After the item at to)` when going down, and `Before` it when going up.
+     After and Before are plain numbers (2, 3), so the first move after an update of Rouen or of the server is judged by
+     its read-back (2.1.1-t22, `roon-native.md` §3): shown, moves are checked; not shown with the page otherwise as it
+     was and the moved track on it, not at its old place, moves are refused until the next update (removing still
+     works); anything else (the track still at its old place: the move wasn't made), not known;
    - a remove is `RemoveItems([the item at at])`, which sends no answer.
 4. **The read-back.** It is made in turns of its own, up to five reads about a second apart, on the same connection;
    a connection changed in the meantime is said, not guessed at. A read that fails (a query not answered in time) is

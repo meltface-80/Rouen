@@ -34,9 +34,18 @@ const FOLK = { name: "Folk - My Dynamic Playlist", view: { sort: "album", dir: "
 const ROONS = { n: 70, name: "Roon's Folk", smart: true, readOnly: true, tracks: 9, albums: 1, focus: { require: [28001n], exclude: [] }, uiLanguage: "fr",
   ordering: { Ordering: 7, Direction: 1, RandomSeed: 9, OrderVariousArtistsByAlbumTitle: true } };
 
-async function rig(t, faults) {
+
+/**
+ * A smart playlist made in Roon as the owner's tests made one: by the hand-run link, Allow write tests on only for it
+ * (2.1.1-t9), so what follows runs with it off, as the move and the editor always do.
+ */
+async function byHand(s1, name, focus) {
+  s1.writeTests.set(true);
+  try { return await s1.smartMaker.make(name, focus); } finally { s1.writeTests.set(false); }
+}
+async function rig(t, faults, more = []) {
   const core = await startFakeCore({ brokerId: dotnetGuidBytes(CORE_ID), albums: LIBRARY.map((a) => Object.assign({}, a)),
-    playlists: PLAYLISTS.map((p) => Object.assign({}, p)).concat([Object.assign({}, ROONS)]), faults: Object.assign({ sentOnce: true }, faults) });
+    playlists: PLAYLISTS.map((p) => Object.assign({}, p)).concat([Object.assign({}, ROONS)], more), faults: Object.assign({ sentOnce: true }, faults) });
   let s1 = null;
   const reads = [];
   const link = createLink({ core: () => ({ host: "127.0.0.1", coreId: CORE_ID }), port: core.port, timeoutMs: 1500,
@@ -50,7 +59,7 @@ async function rig(t, faults) {
   t.after(async () => { s1.turnOff(); await core.close(); });
   s1.turnOn();
   assert.ok(await until(() => reads.length >= 1 && s1.albums()), "the library was never read");
-  const made = await s1.smartMaker.make(FOLK.name, mapFocus(FOLK, null, null).focus);
+  const made = await byHand(s1, FOLK.name, mapFocus(FOLK, null, null).focus);
   assert.equal(made.made, true);
   /** A playlist's PlaylistId, by its name, as Roon's list gives it. */
   const idOf = async (name) => {
@@ -114,7 +123,7 @@ test("a Default direction stays Default when its order is left as it was; one ch
   const w = await rig(t);
   w.core.rec.playlists.push({ n: 71, name: "Default", smart: true, readOnly: true, tracks: 9, albums: 1, focus: { require: [28001n], exclude: [] },
     ordering: { Ordering: 4, Direction: 0 } });
-  await w.s1.smartMaker.make("Nudge", mapFocus({ name: "Nudge", view: { genre: ["R&B"] } }, null, null).focus);
+  await byHand(w.s1, "Nudge", mapFocus({ name: "Nudge", view: { genre: ["R&B"] } }, null, null).focus);
   const id = await w.idOf("Default");
   const got = await w.editor.editable(id);
   assert.equal(got.target.view.dir, "asc");
@@ -144,7 +153,7 @@ test("refused, said, nothing sent: what Roon can't hold, a name taken, a genre n
   // Changed in Roon meanwhile: not overwritten.
   const folk = w.core.rec.playlists.find((p) => p.name === FOLK.name);
   folk.ordering = { Ordering: 0, Direction: 1 };
-  await w.s1.smartMaker.make("Nudge", mapFocus({ name: "Nudge", view: { genre: ["R&B"] } }, null, null).focus);
+  await byHand(w.s1, "Nudge", mapFocus({ name: "Nudge", view: { genre: ["R&B"] } }, null, null).focus);
   const stale = await w.editor.save(t1, FOLK.name, view);
   assert.deepEqual([stale.saved, stale.kind], [false, "stale"], JSON.stringify(stale));
   assert.equal(w.core.rec.playlistCalls.filter((c) => c.kind === "update").length, 0, "an update was sent");
@@ -175,14 +184,14 @@ test("the review: two editors of one playlist — the second opened after a chan
   const a = await w.editor.editable(id);
   const folk = w.core.rec.playlists.find((p) => p.name === FOLK.name);
   folk.ordering = { Ordering: 0, Direction: 1 };
-  await w.s1.smartMaker.make("Nudge", mapFocus({ name: "Nudge", view: { genre: ["R&B"] } }, null, null).focus);
+  await byHand(w.s1, "Nudge", mapFocus({ name: "Nudge", view: { genre: ["R&B"] } }, null, null).focus);
   const b = await w.editor.editable(id);
   assert.notEqual(tid(a), tid(b));
   assert.equal((await w.editor.save(tid(a), FOLK.name, Object.assign({}, a.target.view, { dir: "desc" }))).kind, "stale", "the first editor overwrote Roon's change");
   // Renamed in Roon since: the views are the same, the name isn't.
   const c = await w.editor.editable(id);
   folk.name = "Folk, renamed in Roon";
-  await w.s1.smartMaker.make("Nudge 2", mapFocus({ name: "Nudge 2", view: { genre: ["R&B"] } }, null, null).focus);
+  await byHand(w.s1, "Nudge 2", mapFocus({ name: "Nudge 2", view: { genre: ["R&B"] } }, null, null).focus);
   assert.equal((await w.editor.save(tid(c), FOLK.name, c.target.view)).kind, "stale", "Roon's rename put back");
   assert.equal(w.core.rec.playlistCalls.filter((x) => x.kind === "update").length, 0);
 });
@@ -195,4 +204,28 @@ test("the review: one that named no profile is believed once the server records 
   const out = await w.quick({ settleMs: 1500 }).save(tid(got), ROONS.name, Object.assign({}, got.target.view, { played: "never" }));
   assert.deepEqual(out, { saved: true, name: ROONS.name });
   assert.ok(w.core.rec.playlists.find((p) => p.n === ROONS.n).profile, "the fake didn't record the profile");
+});
+
+test("gap 3 (§12.18): one with a description, or in a folder, is refused and said, opened or saved, nothing sent — the save leaves both out, and that keeps them isn't shown", async (t) => {
+  const FOLDER = Buffer.from("f0f1f2f3f4f5f6f7f8f9fafbfcfdfeff", "hex");
+  const w = await rig(t, {}, [Object.assign({}, ROONS, { n: 71, name: "Described", description: "Sunday mornings" }),
+    Object.assign({}, ROONS, { n: 72, name: "Filed", folder: FOLDER }),
+    Object.assign({}, ROONS, { n: 73, name: "Plain", description: "", folder: null }),
+    Object.assign({}, ROONS, { n: 74, name: "Zeroed", folder: Buffer.alloc(16) }), Object.assign({}, ROONS, { n: 75, name: "Empty", folder: Buffer.alloc(0) })]);
+  for (const name of ["Described", "Filed"]) {
+    const got = await w.editor.editable(await w.idOf(name));
+    assert.equal(got.kind, "refused", `${name}: ${JSON.stringify(got)}`);
+    assert.match(got.why, /has a description or sits in a folder in Roon, and Rouen's save hasn't been shown to keep them: edit it in Roon/);
+  }
+  // An empty description and no folder are edited as before; so is a folder written as an empty or all-zero Sooid (the review).
+  for (const name of ["Zeroed", "Empty"]) { const got = await w.editor.editable(await w.idOf(name)); assert.ok(got.target, `${name}: ${JSON.stringify(got)}`); }
+  const plain = await w.editor.editable(await w.idOf("Plain"));
+  assert.ok(plain.target, JSON.stringify(plain));
+  // Given a description in Roon after its editor opened: the save is refused too, and sends nothing.
+  w.core.rec.playlists.find((p) => p.name === "Plain").description = "added in Roon";
+  await byHand(w.s1, "Nudge", mapFocus({ name: "Nudge", view: { genre: ["R&B"] } }, null, null).focus);
+  const saved = await w.editor.save(tid(plain), "Plain", plain.target.view);
+  assert.deepEqual([saved.saved, saved.kind], [false, "refused"], JSON.stringify(saved));
+  assert.match(saved.why, /has a description or sits in a folder in Roon/);
+  assert.equal(w.core.rec.playlistCalls.filter((c) => c.kind === "update").length, 0, "an update was sent");
 });

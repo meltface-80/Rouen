@@ -4,9 +4,9 @@
  * and the Random albums wall its title opens show the same albums in the same order, and Back to Home shows them
  * again. The draw changes only when Refresh is pressed, or at midnight (local time), once a day.
  *
- * A draw is a seed: the server's seededPick (index.js) orders the library by it and takes the first N, so the row's
- * 30 are the first 30 of the wall's however many, for the same seed. Kept in this device's storage, so a reopen the
- * same day shows the same draw.
+ * A draw is a seed: the server's seededPick (lib/seeded-draw.js) orders the library by it and takes the first N, so
+ * the row's 30 are the first 30 of the wall's however many, for the same seed. Kept in this device's storage, so a
+ * reopen the same day shows the same draw.
  *
  *   RouenRandomDraw.seed()               the draw's seed
  *   RouenRandomDraw.at()                 when it was drawn (ms; 0 never)
