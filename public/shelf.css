@@ -202,8 +202,10 @@ button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent
 @keyframes rot { to { transform: rotate(360deg); } }
 
 .stage { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; cursor: grab; }
-.stage:focus { outline: none; }
-.stage:focus-visible { outline: 2px solid var(--accent); outline-offset: -6px; border-radius: 1rem; }
+/* No ring round the shelf when it has the keys (2.1.2-t1, the owner: "Must not show this"). The page gives it focus
+   itself (a closed album, the help dismissed), and Safari on an iPad drew focus-visible's brass ring round the whole
+   stage, over the spines or, held upright, round the rows; the front album is where the keys are. */
+.stage:focus, .stage:focus-visible { outline: none; }
 .stage.grabbing { cursor: grabbing; }
 .ledge { position: absolute; display: none; pointer-events: none; }
 .look-spines .ledge { display: block; left: 0; right: 0; top: calc(var(--top) + var(--SH, var(--S))); height: calc(var(--S) * .075); background: linear-gradient(180deg, var(--ledge-top), var(--ledge-front) 30%, var(--ledge-front)); border-top: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); box-shadow: 0 1.4rem 2.4rem var(--shadow); }

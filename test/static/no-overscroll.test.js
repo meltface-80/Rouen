@@ -68,6 +68,15 @@ test("every panel that says contain is named in no-overscroll.css, under the sam
   assert.ok(seen >= 10, "control: the panels that say contain were not found (" + seen + ")");
 });
 
+// 2.1.2-t1 (the owner, 2026-12-16): on a tablet the album page's left column bounced and its middle and right did not.
+// The left column is the page's own scroller, .modal-body, which said nothing (auto), so the test above never saw it.
+test("the album page's own scroller is named: its left column in three columns, every album page elsewhere", () => {
+  const named = new Set();
+  for (const [q, sel] of declaring(read("public/no-overscroll.css"), "none")) for (const one of sel.split(",")) named.add(q + "|" + one.trim());
+  assert.ok(named.has("|.modal-body"), "not named for every screen: " + [...named].join(", "));
+  assert.match(read("public/style.css"), /\.modal-body \{[^}]*overflow-y: auto;/, "control: .modal-body is not the album page's scroller");
+});
+
 test("both Android apps: the WebView's own edge effect off", () => {
   const app = read("android/app/src/main/java/app/rouen/android/PageView.kt");
   assert.match(app, /fun configure\(web: WebView\) \{[\s\S]*?web\.overScrollMode = View\.OVER_SCROLL_NEVER/);

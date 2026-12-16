@@ -85,7 +85,8 @@ long track list or a long review scrolls.
 of three at every width of §3). A section with nothing to show is not drawn; a middle column with neither a review
 nor a biography stays, empty (§4.1).
 
-The close (×) and Share keep their corners; the previous/next album arrows stay on the cover's edges.
+Back and Share keep their corners: Back (‹) at the top left, an × until 2.1.2-t1 (the owner: "< on every album page");
+the previous/next album arrows stay on the cover's edges.
 
 ### 4.2 A desktop and a TV (v1.9.70-t12, §2.7)
 
@@ -133,7 +134,7 @@ its own view for now (§2.6).
   column's rows one to nine; the review and the tracks span every row, held at the top (`position: sticky`), as tall as
   the screen above the mini player and, on a tablet, the bar (`--album-foot`), less a 16px gap, each scrolling on its
   own. The body scrolls the left column.
-- The columns start 72px down, under the × and Share (the × sat on the cover's corner otherwise, as it once did on
+- The columns start 72px down, under Back and Share (the button sat on the cover's corner otherwise, as it once did on
   the card: v1.8.75). The cover is as tall as its column is wide, said outright (a box that clips has no automatic
   minimum height in a grid).
 - An album with no review keeps its middle column, empty. The review comes after the view opens, so a layout that gave

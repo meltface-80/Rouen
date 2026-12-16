@@ -6780,23 +6780,8 @@
   const modalHomeBtn = document.getElementById("modal-home-btn");
   if (modalHomeBtn) modalHomeBtn.addEventListener("click", leaveNowPlaying);
 
-  // The album view's corner button names what it does at each size: a back
-  // chevron while the album view fills the screen, an × from 720px up, where it
-  // is a card over the page (the glyph swaps in CSS at the same width).
+  // The album view's corner button is Back at every size (2.1.2-t1; its markup's label, album-view.js).
   {
-    const closeBtn = document.getElementById("modal-close-btn");
-    const card = window.matchMedia ? window.matchMedia("(min-width: 720px)") : null;
-    const label = () => {
-      if (!closeBtn) return;
-      const word = card && card.matches ? "Close" : "Back";
-      closeBtn.setAttribute("aria-label", word);
-      closeBtn.title = word;
-    };
-    label();
-    if (card) {
-      if (card.addEventListener) card.addEventListener("change", label);
-      else if (card.addListener) card.addListener(label);   // older Safari
-    }
     // Now playing's corner button: on a desktop — a large screen driven by a
     // mouse — it CLOSES the screen (×), full size or reduced; on a phone or a
     // tablet it goes BACK (‹). The same test as the CSS that swaps the glyph,
