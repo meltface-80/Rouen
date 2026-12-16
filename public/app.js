@@ -9585,49 +9585,13 @@
     progFill.style.width = pct.toFixed(2) + "%";
   }
 
-  // Paint the elapsed portion of the scrubber blue (before the thumb).
-  // `pos` is passed in rather than read back out of the input: the input is
-  // step-quantised, so round-tripping through it threw away the sub-second part
-  // and the fill could only ever move in whole-second jumps.
   /* ---------------- Waveform ---------------- */
-  // The shape of the track under the seek bar, and the room it keeps while the switch is on: public/np-wave.js (moved
-  // out in 2.1.1-t14). paintSeek draws it through drawWave; the poll asks for it through loadWaveform.
-  const npProgressEl = document.querySelector(".np-progress");
+  // The shape of the track under the seek bar, the room it keeps while the switch is on, and the bar's elapsed fill:
+  // public/np-wave.js (moved out in 2.1.1-t14, the fill in 2.1.1-t15). The render and the tick paint the bar through
+  // paintSeek; the poll asks for the waveform through loadWaveform.
   const npWaveView = window.RouenNpWave.create({ now: () => npNow(), len: () => npLen, zone: () => currentZone });
-  function drawWave(pos) { npWaveView.draw(pos); }
+  function paintSeek(pos) { npWaveView.paint(pos); }
   function loadWaveform() { return npWaveView.load(); }
-
-  function paintSeek(pos) {
-    if (!npSeek) return;
-    const max = parseFloat(npSeek.max) || 0;
-    // Number.isFinite, not `!= null`: NaN passes a null check and would reach
-    // the gradient string as "NaN%", which is invalid and drops the fill
-    // entirely rather than reading zero.
-    const val = Number.isFinite(pos) ? pos : (parseFloat(npSeek.value) || 0);
-    const pct = max > 0 ? Math.max(0, Math.min(100, (val / max) * 100)) : 0;
-
-    // The waveform carries the same progress, from the same number, so the two
-    // can never disagree about where the track is. Drawn FIRST because this is
-    // what adds and removes .has-wave, which the fill below reads.
-    drawWave(val);
-
-    // With a waveform showing, the range's own 4px track draws a line straight
-    // through the middle of the shape, and the canvas already paints the
-    // played/unplayed split. The stylesheet sets --seek-fill to transparent for
-    // that case, but an INLINE custom property beats any stylesheet rule
-    // however specific, so it has to be REMOVED here rather than overridden —
-    // writing the gradient unconditionally is what put a grey line across the
-    // waveform in v1.7.90.
-    if (npProgressEl && npProgressEl.classList.contains("has-wave")) {
-      npSeek.style.removeProperty("--seek-fill");
-      return;
-    }
-    // The unplayed part in --seek-rest where the look sets it (the level
-    // meter's faint segments, as Mandarin's), else the border colour.
-    npSeek.style.setProperty("--seek-fill",
-      "linear-gradient(to right, var(--accent) 0%, var(--accent) " + pct + "%, " +
-      "var(--seek-rest, var(--border)) " + pct + "%, var(--seek-rest, var(--border)) 100%)");
-  }
 
   async function seek(seconds) {
     if (!currentZone) return;
