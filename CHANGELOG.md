@@ -6,6 +6,24 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.1.1-t18] — 2026-12-16
+
+### Fixed
+
+- **The share card had no genres for an album held twice (#680).** Gillian Welch's "Revival", in the library as a local
+  copy and a Qobuz copy Roon had not grouped, got no genre chips on either copy's card. The card asked for its album by
+  title and artist, and the resolver never guesses: two copies were two candidates, so it declined and the card asked
+  for the genres of no album. The class of error: an ambiguity check that counted copies of one record as different
+  records. Copies with one identity (the same title and the same whole credit, the identity plays are counted by) now
+  give the card their genres, Roon's own first. Two records that only share a title and an artist, an edition, and two
+  compilations still give none, and the playlist import still declines to pick a copy. The gate:
+  `test/unit/shared-album.test.js`, run on the shipping helpers, failing on the old code.
+
+### Changed
+
+- The resolver's rungs (`findSharedAlbum`, containment, the credit checks) moved out of `index.js` into
+  `lib/shared-album.js`, unchanged; the import tests load them through `test/lib/shared-album-load.js`.
+
 ## [2.1.1-t17] — 2026-12-16
 
 ### Changed

@@ -27,9 +27,19 @@ and the chips together are taller than the cover. A card with no genres is drawn
 **Sizes:** as LMS-Remote's: 30px words, weight 600, chips 50 tall with 18 either side of the words, 14 between chips and
 rows, 24 below the artist, corners 10.
 
-**Which genres:** the album found by `findSharedAlbum(title, artist)`, which never guesses: an album it cannot identify
-gets no chips. Then Roon's own genres for it (`al.roon.genres`, read through Roon's private protocol where native mode
-has them), in Roon's order; else the official API's harvested ones (`albumGenresOf`). The first three, each once.
+**Which genres:** the album found by `sharedAlbum.find(title, artist)` (`lib/shared-album.js`), which never guesses:
+an album it cannot identify gets no chips. Then Roon's own genres for it (`al.roon.genres`, read through Roon's private
+protocol where native mode has them), in Roon's order; else the official API's harvested ones (`albumGenresOf`). The
+first three, each once.
+
+**An album held twice** (2.1.1-t18, #680): two or more copies of ONE record — a local copy beside a Qobuz copy Roon did
+not group — are not a guess, though `find` declines them (the import must not choose a copy quietly). When every album
+titled precisely what the card names and credited to its artist has one identity, the title and the whole credit
+(`albumKey`, the identity plays are counted by: `listening.md` §5), the card takes their genres: Roon's own from every
+copy that has them, in the library's order, else the official API's, each once (`sharedAlbum.copiesOf`,
+`sharedAlbum.cardGenres`). Two records that only share a title and an artist ("Revival" by Gillian Welch, and by
+Gillian Welch & David Rawlings), an edition ("Revival (Deluxe)" is another record's name) and two compilations (a
+"Various Artists" credit names no one) are still no chips.
 
 **How they reach the card:** `/api/album/extras?for=card` answers a `card` object, `{ genres, review }`. Only the share
 card's call carries it; the album view and the other callers are answered as before.
@@ -52,6 +62,8 @@ review is not affected.
   `sharecard.js`, which is at its length baseline and does not grow.
 - `public/sharecard.js`: `measure()` counts the chips in the words' column; `render()` draws them under the artist.
 - `lib/routes/album-extras.js`: the `card` object, and the review left out when the switch is off.
+- `lib/shared-album.js` (moved out of `index.js` in 2.1.1-t18): `find`, and `cardGenres`, the genres the `card` object
+  carries (index.js passes it as `cardGenresOf`).
 - `lib/routes/share-settings.js`: `cardReview`.
 - `public/share-card-make.js`: `cardFields` carries `genres`.
 - `public/share-overlay.js` (new, moved out of `app.js` unchanged): the share overlay, which passes `genres` to the card.

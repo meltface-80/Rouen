@@ -155,11 +155,6 @@
       "count": 2
     }
   },
-  "test/unit/userplaylists.test.js": {
-    "no-unused-vars": {
-      "count": 1
-    }
-  },
   "test/unit/wiki-match.test.js": {
     "no-new-func": {
       "count": 1

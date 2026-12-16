@@ -40,6 +40,11 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { loadIndexFunctions, indexSource } = require("../lib/extract");
+// The rungs, containment and the credit checks: lib/shared-album.js since 2.1.1-t18, wired to these same helpers.
+const { loadWithSharedAlbum } = require("../lib/shared-album-load");
+const { createSharedAlbum } = require("../../lib/shared-album");
+// The whole-word check needs nothing from the library.
+const { titleContainsPhrase } = createSharedAlbum(/** @type {any} */ ({}));
 
 let Database = null;
 try { Database = require("better-sqlite3"); } catch (e) {
@@ -57,13 +62,11 @@ function ddl(name) {
 }
 
 const EXTRACT = [
-  "resolveSharedAlbum", "findSharedAlbum", "libraryLookup", "playsForTrack",
+  "resolveSharedAlbum", "libraryLookup", "playsForTrack",
   "shareTrackRecord", "resolveSharedEntry", "userTrackRecord",
   "shareText", "shareInt", "shareTextMax",
   "normalize", "canonText", "canonArtist", "albumKey", "albumKeys",
   "albumTitleVariants", "creditHasArtist", "namesEqualLoose",
-  "isCompilationCredit", "sharedCreditAgrees", "titleContainsPhrase",
-  "findSharedAlbumByContainment", "sharedContainmentMinWords",
   "trackTitleKeys", "albumKeysForTrack", "resolveSharedByTrackIndex",
   "rememberAlbumTracks", "indexedAlbumKeys", "shareTrackAlbumMax", "playsDigest",
 ];
@@ -82,7 +85,7 @@ function build(albums, opts) {
   // Injected by reference, so the derived contents below are visible to the
   // extracted functions without the harness needing a setter.
   const ambiguous = new Set();
-  const F = loadIndexFunctions(EXTRACT, {
+  const F = loadWithSharedAlbum(EXTRACT, {
     labelsDb: db, DEBUG: false,
     listening: { keepTrackList() {} },   // the list by position too (lib/listening/, 2.0.6-t20; tested in listening.test.js)
     albumIndex: { albums: list, builtAt: 1 },
@@ -277,7 +280,7 @@ test("Roon's name for a record can be a superset of the share's", { concurrency:
     assert.equal(F.resolveSharedEntry({
       title: "All My Life", creator: "Foo Fighters", album: "Greatest Hits",
     }), null, "a two-word title was matched loosely");
-    assert.equal(F.sharedContainmentMinWords(), 3);
+    assert.equal(F.sharedAlbum.containmentMinWords(), 3);
     db.close();
   });
 
@@ -292,24 +295,13 @@ test("Roon's name for a record can be a superset of the share's", { concurrency:
   await t.test("whole words only — never a substring", () => {
     // The v1.6.56 lesson: substring matching is how "Also appears on" listed
     // the wrong artists at 13 call sites.
-    assert.equal(F0().titleContainsPhrase("living in the past", "live"), false);
-    assert.equal(F0().titleContainsPhrase("live in the past", "live"), true);
-    assert.equal(F0().titleContainsPhrase("a live album", "live"), true);
-    assert.equal(F0().titleContainsPhrase("recorded live", "live"), true);
+    assert.equal(titleContainsPhrase("living in the past", "live"), false);
+    assert.equal(titleContainsPhrase("live in the past", "live"), true);
+    assert.equal(titleContainsPhrase("a live album", "live"), true);
+    assert.equal(titleContainsPhrase("recorded live", "live"), true);
   });
 });
 
-// A functions-only handle for the pure helpers, with no database at all.
-let _f0 = null;
-function F0() {
-  if (!_f0) {
-    _f0 = loadIndexFunctions(
-      ["titleContainsPhrase", "isCompilationCredit", "canonText", "normalize",
-       "trackTitleKeys", "albumTitleVariants"],
-      { labelsDb: null, DEBUG: false });
-  }
-  return _f0;
-}
 
 test("the track index answers what no name comparison can", { concurrency: 1 }, async (t) => {
   if (!Database) { t.skip("better-sqlite3 unavailable"); return; }

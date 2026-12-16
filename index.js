@@ -60,6 +60,7 @@ const { createLibraryGenres } = require("./lib/library-genres");
 const { genreParentOf } = require("./lib/roon-direct/album-facts");
 const { mountRandomPicks } = require("./lib/routes/random-picks");
 const seededDraw = require("./lib/seeded-draw");
+const { createSharedAlbum } = require("./lib/shared-album");
 const { seededRank, requestSeed } = seededDraw;
 const { mountBackups } = require("./lib/routes/backups");
 const { mountLibraryAlbums } = require("./lib/routes/library-albums");
@@ -8110,137 +8111,10 @@ function libraryLookup() {
   return _libLookup;
 }
 
-// A credit that names no artist in particular — Roon's compilation credit.
-// This is the ONE shape where an album may legitimately fail to mention the
-// artist a share names for a track on it.
-function isCompilationCredit(credit) {
-  const c = canonText(credit || "");
-  return !c || c === "various artists" || c === "various" || c === "va";
-}
-
-// Does this library album's credit agree with the artist the share named?
-//
-// Rung 2 used to skip this check entirely, which was not a near-miss: with a
-// library holding Queen's "Greatest Hits" and no Foo Fighters one, the entry
-// "All My Life · Foo Fighters · Greatest Hits" resolved to QUEEN — reported as
-// a clean match, not even flagged as a substitution. A title-only rung has to
-// exist (a compilation cannot name the track's artist) but it must decline an
-// album that names a DIFFERENT one.
-function sharedCreditAgrees(al, artist) {
-  if (!artist) return true;
-  if (creditHasArtist(al.subtitle || "", artist)) return true;
-  return isCompilationCredit(al.subtitle);
-}
-
-// Whole-word containment: is `needle` a run of complete words inside `hay`?
-// Substring containment would match "Live" inside "Living", which is how this
-// project got the artist-matching bugs eradicated in v1.6.56.
-function titleContainsPhrase(hay, needle) {
-  if (!hay || !needle) return false;
-  return hay === needle ||
-         hay.startsWith(needle + " ") ||
-         hay.endsWith(" " + needle) ||
-         hay.includes(" " + needle + " ");
-}
-
-// Find the one album in the library that a shared entry names, or null.
-//
-// Never guesses. Every rung either identifies exactly one album or declines —
-// two albums sharing a title is a coin flip, and a coin flip that silently puts
-// the wrong record in someone's playlist is worse than a miss they can see.
-function findSharedAlbum(albumTitle, artist) {
-  const lut = libraryLookup();
-  const titles = albumTitleVariants(albumTitle);
-  if (!titles.length) return null;
-  const exactT = titles[0];   // the full title, nothing stripped
-
-  // 1. Full identity, the tolerant one. Ambiguous identities are skipped
-  //    outright: those are owned by more than one album by construction.
-  for (const k of albumKeys(albumTitle, artist)) {
-    if (ambiguousAlbumKeys.has(k)) continue;
-    const arr = lut.byKey.get(k);
-    if (arr && arr.length === 1) return arr[0];
-  }
-
-  // 2. Title alone, edition suffixes stripped. The compilation case: the album
-  //    is credited to "Various Artists" here and to the track's own artist in
-  //    the share, so no identity key can match — but if precisely one album in
-  //    the library carries that title, there is nothing to be ambiguous about.
-  //    The credit still has to AGREE (see sharedCreditAgrees): one album with
-  //    the right title and a flatly different artist is a different record.
-  for (const t of titles) {
-    const arr = lut.byTitle.get(t);
-    if (arr && arr.length === 1 && sharedCreditAgrees(arr[0], artist)) return arr[0];
-  }
-
-  // 3. Several albums share the title — let the credit choose, using the same
-  //    whole-name comparison the artist links use (never a substring).
-  if (artist) {
-    for (const t of titles) {
-      const arr = lut.byTitle.get(t);
-      if (!arr || arr.length < 2) continue;
-      const named = arr.filter(a => creditHasArtist(a.subtitle || "", artist));
-      if (named.length === 1) return named[0];
-      // Still several, ALL BY THIS ARTIST: the EDITION-TWIN shape. v1.7.44
-      // began stripping edition suffixes to build identities, so "Greatest
-      // Hits" and "Greatest Hits (Deluxe Edition)" both claim the same key and
-      // are ambiguous by construction — which made rung 1 skip them and every
-      // later rung decline, so owning both editions resolved worse than owning
-      // neither. When exactly one of them is titled precisely what the share
-      // named, there was never anything ambiguous about it.
-      //
-      // `named`, never `arr`. An earlier version fell back to the full set
-      // when NO album was credited to the artist, which walked straight around
-      // rung 2's credit check and re-created the wrong-album match this whole
-      // version exists to kill: with Queen's and ABBA's "Greatest Hits" in the
-      // library and no Foo Fighters one, a Foo Fighters track resolved to
-      // Queen — and, because it returns here, was not even flagged as a
-      // substitution.
-      if (named.length >= 2) {
-        const exact = named.filter(a => canonText(a.title || "") === exactT);
-        if (exact.length === 1) return exact[0];
-      }
-    }
-  }
-  return null;
-}
-
-// Roon's name for a record is routinely a SUPERSET of the one on disk: "20th
-// Century Masters - The Millennium Collection: The Best of The Cranberries"
-// for a share's "The Best Of The Cranberries (20th Century Masters)". No
-// amount of suffix-stripping bridges that, because the extra words are on the
-// front.
-//
-// Guarded hard, because containment is the loosest comparison in this file:
-// whole words only, at least three of them, the credit must NAME the artist
-// (the compilation escape used by the title rung is deliberately not allowed
-// here), and exactly one album may qualify.
-//
-// ONE-DIRECTIONAL, and that is the whole point. Only the LIBRARY title may be
-// the longer one. Accepting the reverse — the share's title being the superset
-// — resolves "20 Golden Greats Volume 2" onto "20 Golden Greats", and "The
-// Dark Side of the Moon Live" onto the studio album. Those are different
-// records, not longer names for the same one.
-function sharedContainmentMinWords() { return 3; }
-
-function findSharedAlbumByContainment(titles, artist, lut) {
-  if (!artist) return null;   // nothing to confirm a loose title against
-  const probes = titles.filter(t => t.split(" ").length >= sharedContainmentMinWords());
-  if (!probes.length) return null;
-  let hit = null;
-  for (const entry of lut.canon) {
-    if (entry.words < sharedContainmentMinWords()) continue;
-    let touches = false;
-    for (const t of probes) {
-      if (titleContainsPhrase(entry.c, t)) { touches = true; break; }
-    }
-    if (!touches) continue;
-    if (!creditHasArtist(entry.al.subtitle || "", artist)) continue;
-    if (hit && hit !== entry.al) return null;   // two candidates — decline
-    hit = entry.al;
-  }
-  return hit;
-}
+// Which album a name points at — the rungs (find, never guessing), containment, the credit checks, the copies of one
+// record and the share card's genres: lib/shared-album.js, moved out of index.js in 2.1.1-t18 (#680).
+const sharedAlbum = createSharedAlbum({ libraryLookup, albumTitleVariants, albumKeys, albumKey, creditHasArtist, canonText,
+  ambiguousKeys: () => ambiguousAlbumKeys, genresOf: albumGenresOf });
 
 // The whole resolution, in rungs. Returns { album, via } or null.
 //
@@ -8249,14 +8123,14 @@ function findSharedAlbumByContainment(titles, artist, lut) {
 // never made quietly. The import report uses it to say so.
 function resolveSharedAlbum(albumTitle, artist, trackTitle) {
   if (albumTitle && canonText(albumTitle)) {
-    const direct = findSharedAlbum(albumTitle, artist);
+    const direct = sharedAlbum.find(albumTitle, artist);
     if (direct) return { album: direct, via: "album" };
 
     // A longer library name for what looks like the same record. Reported as
     // "contains", NOT as "album": the name the user ends up with differs from
     // the one the share carried, and this file's rule is that a substitution
     // is shown, never made quietly.
-    const near = findSharedAlbumByContainment(
+    const near = sharedAlbum.byContainment(
       albumTitleVariants(albumTitle), artist, libraryLookup());
     if (near) return { album: near, via: "contains" };
   }
@@ -8279,7 +8153,7 @@ function resolveSharedAlbum(albumTitle, artist, trackTitle) {
     // The history's artist column is the TRACK artist, which is exactly what a
     // share carries, so it is the right thing to compare against here.
     if (artist && row.artist && !namesEqualLoose(row.artist, artist)) continue;
-    const hit = findSharedAlbum(row.album, row.artist || artist);
+    const hit = sharedAlbum.find(row.album, row.artist || artist);
     if (hit) return { album: hit, via: "history" };
   }
   return null;
@@ -8310,11 +8184,11 @@ function resolvePlayedTrack(trackTitle, artist, albumTitle) {
   if (!title) return null;
   const credit = String(artist || "");
   const album  = String(albumTitle || "").trim();
-  // findSharedAlbum declines on ambiguity of its own accord — two albums with
+  // sharedAlbum.find declines on ambiguity of its own accord — two albums with
   // one title and no credit to separate them resolve to nothing rather than to
   // a guess — so there is no need to second-guess it here.
   if (album) {
-    const byAlbum = findSharedAlbum(album, credit);
+    const byAlbum = sharedAlbum.find(album, credit);
     if (byAlbum) return byAlbum;
   }
   return resolveSharedByTrackIndex(title, credit);
@@ -8331,7 +8205,7 @@ function resolveSharedByTrackIndex(trackTitle, artist) {
     // outlives individual snapshots by design.
     if (!arr || arr.length !== 1) continue;
     const al = arr[0];
-    if (artist && !sharedCreditAgrees(al, artist)) continue;
+    if (artist && !sharedAlbum.creditAgrees(al, artist)) continue;
     if (hit && hit !== al) return null;   // two albums hold it — decline
     hit = al;
   }
@@ -11205,8 +11079,9 @@ mountAlbumExtras(app, { normalize, lookUpAlbumDay, fetchAlbumYear, fetchAlbumBio
   roonYearOf: (k) => (albumYearSource.get(k) === "roon" && albumYearCache.get(k)) || null,
   albumReleaseOf, labelOf: labelRule.labelOf, TYPE_NAMES, ALBUM_PAGE_DAY_WAIT_MS, loadPersistedSettings, enabledServices,
   enabledReviews, shareLinks, trace: shareTrace,
-  // the share card's chips (2.0.9-t7, dev/design/share-card-genres.md): only an album findSharedAlbum is sure of
-  cardGenresOf: (t, a) => { const al = findSharedAlbum(t, a); return al ? albumGenresBest(al) : []; },
+  // the share card's chips (2.0.9-t7, dev/design/share-card-genres.md): the album sharedAlbum.find is sure of, else
+  // the copies of one record (2.1.1-t18, #680)
+  cardGenresOf: (t, a) => sharedAlbum.cardGenres(t, a),
   // Roon's own review (native-remote.md §16.8, lib/roon-direct/review.js): none while native mode is off.
   roonReview: (t, a) => (roonDirect.active() ? roonDirect.review.read(t, a) : null) });
 
