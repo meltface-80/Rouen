@@ -5,6 +5,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -106,6 +107,20 @@ object Away {
 
     /** The origins Rouen is known at: home, its tailnet address, the engine's port, and the page's own address (§4.16). */
     fun origins(c: Context): Set<String> = listOfNotNull(Prefs.server(c), Prefs.awayAddress(c), TailscaleEngine.FORWARD, PageRelay.ADDRESS).toSet()
+
+    /** A link to Rouen (one of its [origins]), as against anywhere else (from MainActivity, 2.1.1-t21). */
+    fun isOwn(c: Context, url: Uri): Boolean {
+        val at = hostPort(url) ?: return false
+        return origins(c).any { it.equals(at, ignoreCase = true) }
+    }
+
+    /** An http(s) address's "host:port" (the port said or the scheme's), or null for anything else. */
+    fun hostPort(url: Uri): String? {
+        val scheme = url.scheme ?: return null
+        if (scheme != "http" && scheme != "https") return null
+        val port = if (url.port != -1) url.port else if (scheme == "https") 443 else 80
+        return "${url.host}:$port"
+    }
 
     /** The network is being followed (the player or a screen has started it). */
     fun following(): Boolean = watching

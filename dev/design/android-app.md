@@ -824,14 +824,31 @@ says which, and what the app says now names it too.
     address (§4.16). Only when that address can't be had does it say "Connecting to Rouen through Tailscale on this
     phone…", as it did in v1.9.72-t13.
   - Reached again, the page is uncovered as it was, or loaded afresh if it never came.
-  - **On opening, Rouen's logo first** (v1.9.72-t58; the owner, 2026-11-02: "I want this screen to only show after 3
-    seconds of the app being opened. Instead, show the Rouen logo in the centre of the screen. After 3 seconds if not
-    connected, then show that screen"). For the app's first 3 seconds the logo stands centred over everything,
-    clipped to the circle Android's own launch screen shows it in, so the one hands over to the other. It goes as
-    soon as the page is on screen; after 3 seconds it goes whatever is beneath, so "Connecting to Rouen…" or "Can't
-    reach Rouen" (with Retry and Change server) shows from then on, as before. Nothing beneath waits for it: the way
-    is looked at and the page loaded meanwhile, and the 20 seconds below count from the load. Only an opening has it:
-    a turned screen, or the app brought back from the background, does not.
+  - **Rouen's logo until connected, 10 seconds at most** (2.1.1-t21, #687; the owner, 2026-12-16: "Opening the apps
+    from the background shows server connection lost. Not all the time. Roon's behaviour is a longer splash screen
+    time until connection established. Show Rouen logo for longer until connection established", choosing "Not
+    connected, 10 s max"). Each time the app comes on screen (opened, restored by Android, or brought back from the
+    background), the logo stands centred over everything while the app isn't connected, clipped to the circle
+    Android's own launch screen shows it in, so the one hands over to the other.
+    - **Connected** means Rouen reached on the way in use and its page on screen with nothing over it: not loading,
+      not "Can't reach Rouen", not the offline page, not the engine still connecting. The logo goes as soon as it is.
+    - **10 seconds at most**, counted from the app coming on screen (`SplashTime.MAX_MS`). Then it goes whatever is
+      beneath, so "Connecting to Rouen…", "Can't reach Rouen" (with Retry and Change server) or the offline page shows
+      from then on, as before.
+    - **Lost within those 10 seconds**, the logo comes back over the page until reached again or the time is up. A way
+      kept from before the app went to the background can say reached until a look made on its return finds it
+      lost (two looks, 3 seconds apart).
+    - **A quick switch away and back**, still connected, shows none.
+    - **Nothing beneath waits for it**: the way is looked at and the page loaded meanwhile, and the 20 seconds below
+      count from the load.
+    - **History.** v1.9.72-t58 (the owner, 2026-11-02: "I want this screen to only show after 3 seconds of the app
+      being opened. Instead, show the Rouen logo in the centre of the screen. After 3 seconds if not connected, then
+      show that screen") stood the logo 3 seconds, on an opening only, so a restore had none. A restore usually follows
+      Android ending the app's process in the background. The new process's first look at the way is told at once,
+      with no way before it to keep. So a first look made while the phone's network was still waking showed "Can't
+      reach Rouen", or the offline page, straight away.
+    - Rouen Lite has the same logo and the same 10 seconds (`rouen-lite.md` §3): the two apps run one `Splash.kt` and
+      one `SplashTime.kt` (`test/static/splash.test.js`).
   - Every load is covered by "Connecting to Rouen…" until the page is on screen (its first paint). A page that has
     not come in 20 seconds on screen is said not to answer, "Rouen didn't answer in 20 seconds", and the way is looked
     at again. The load is not cut off: a slow tunnel's page uncovers itself when it comes. While the app is out of

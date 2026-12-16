@@ -94,6 +94,13 @@ as every piece of work is (CLAUDE.md), so it carries every release from v2.0.5 o
 - **The app's screen** is Rouen's page in a WebView, on `http://127.0.0.1:3399`, shown once the server answers
   ("Starting Rouen Lite…" until then, for up to three minutes; why, if Node ended). Other devices use
   `http://<device's address>:3399`, which the service's notification says. Back leaves the page running.
+  - **Rouen's logo first** (2.1.1-t21, #687; the owner, 2026-12-16: "Show Rouen logo for longer until connection
+    established", choosing "Not connected, 10 s max"). Each time the app comes on screen (opened, restored, or
+    brought back from the background), the logo stands over everything until the page is on screen (its first
+    paint), 10 seconds at most. Then "Starting Rouen Lite…", or why Rouen stopped, shows beneath it as before.
+  - Rouen Lite's server runs in the app's own process, so once its page has been on screen it stays connected: a
+    return from the background shows no logo unless the page never came.
+  - The logo is Rouen for Android's: the same `Splash.kt` and `SplashTime.kt` (`android-app.md` §4.15).
 - **The mini player is docked** on the row along the foot, solid, as in Rouen for Android, not the floating pill a
   browser has (2.0.10-t2; the owner, 2026-12-13: "Rouen Lite still has a floating mini transport bar. Match Rouen Lite
   to Rouen android app"). The page tells the app apart by its bridge, `window.RouenLite`, since its User-Agent is

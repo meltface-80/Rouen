@@ -6,6 +6,27 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.1.1-t21] — 2026-12-16
+
+### Changed
+
+- **Rouen's logo until the app is connected, 10 seconds at most (#687).** The owner: "Opening the apps from the
+  background shows server connection lost. Not all the time. Roon's behaviour is a longer splash screen time until
+  connection established." The logo stood 3 seconds, and only when the app was opened: when Android brought the app
+  back after closing it in the background (a restore), it had none. On a restore the app's way to Rouen starts afresh,
+  and its first look is told at once, so a look made while the phone's network was still waking showed "Can't reach
+  Rouen", or the offline page, straight away. Now, in the Rouen app and in Rouen Lite, the logo stands each time the
+  app comes on screen (opened, restored, or brought back from the background) while it isn't connected yet: in the
+  Rouen app, until Rouen is reached and its page is on screen with nothing over it, and in Rouen Lite until its page
+  is on screen. It stands 10 seconds at most. A connection lost within those seconds brings it back. After them, "Can't
+  reach Rouen", the offline page or "Starting Rouen Lite…" shows as before. A quick switch away and back while still
+  connected shows no logo. The two apps share one `Splash.kt` and one `SplashTime.kt`. The gates are `SplashTimeTest`
+  (the time, on the JVM) and `test/static/splash.test.js`, both failing on the old code. The second checks that each
+  app puts the logo up on every return and on a restore, takes it down only when connected, and runs the same two
+  files. `android-app.md` §4.15 and `rouen-lite.md` §3 are edited to match.
+- The Rouen app's `isOwn` and `hostPort` move from `MainActivity.kt` to `Away.kt`, beside `Away.origins`, so
+  `MainActivity.kt` shrinks (501 to 493 lines) rather than grow.
+
 ## [2.1.1-t20] — 2026-12-16
 
 ### Added
