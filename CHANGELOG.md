@@ -6,6 +6,24 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.1.2-t3] — 2026-12-16
+
+### Added
+
+- **Extra: an album's other artwork, from its folder in your music.** When the docker command mounts your music at
+  `/music`, the scans, inlays and other pictures in an album's folder (and its `Artwork/`, `Scans/` or disc folders)
+  show on its album page: an **EXTRA** tab on a phone, a section under the tracks on a tablet held upright, and an
+  Extra button beside Share on a screen on its side. A tap opens a viewer that swipes from picture to picture, full
+  width upright and full height on its side; Back, Escape or Android's back closes it. The front cover is left out,
+  as it is the page's own picture. Large scans are sent as small thumbnails for the grid, made once and kept in the
+  data folder. Nothing is written to your music, and an album with nothing extra shows no tab, section or button.
+  Booklets (PDF) follow in the next build. Design: `dev/design/album-extra.md`.
+
+### Changed
+
+- **Discover's settings are served from their own module** (`lib/routes/discover-settings.js`), moved out of
+  `index.js` unchanged, with their first tests.
+
 ## [2.1.2-t2] — 2026-12-16
 
 ### Changed

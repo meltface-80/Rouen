@@ -137,6 +137,8 @@ const { makeTtlCache } = require("./lib/ttl-cache");
 const { makeFavIdsCache } = require("./lib/fav-ids-cache");
 const { createAlbumCredits } = require("./lib/credits");
 const { mountAlbumCredits } = require("./lib/routes/album-credits");
+const { mountAlbumFiles } = require("./lib/routes/album-files");
+const { mountDiscoverSettings } = require("./lib/routes/discover-settings");
 const { mountArtists } = require("./lib/routes/artists");
 const { mountZoneReads } = require("./lib/routes/zones");
 const { createNativeFirst, mountTransport } = require("./lib/routes/transport");
@@ -10187,30 +10189,10 @@ app.post("/api/discover/rebuild", (req, res) => {
 // /api/debug/discover (what Deezer said, and what each rule made of it): lib/routes/debug-discover.js since v1.9.72-t2.
 mountDebugDiscover(app, { seeds: discoverSeeds, httpJson, similar, newRel });
 
-app.get("/api/settings/discover", (req, res) => {
-  res.json({ enabled: discoverEnabled, hour: discoverHour,
-             window_days: discoverWindowDays(),
-             seed_count: discoverSeedCount() });
-});
-app.post("/api/settings/discover", (req, res) => {
-  const body = req.body || {};
-  if (body.hour !== undefined) {
-    const h = Number(body.hour);
-    if (!Number.isFinite(h) || h < 0 || h > 23) {
-      return res.status(400).json({ error: "hour must be 0-23" });
-    }
-    discoverHour = Math.trunc(h);
-  }
-  if (body.enabled !== undefined) {
-    discoverEnabled = !!body.enabled;
-    // Start or stop the clock here, so switching the feature on takes effect
-    // now rather than after a container restart.
-    if (discoverEnabled) startDiscoverMaintenance();
-    else stopDiscoverMaintenance();
-  }
-  savePersistedSettings({ discoverEnabled, discoverHour });
-  res.json({ ok: true, enabled: discoverEnabled, hour: discoverHour });
-});
+// Discover's switch and hour in Settings: lib/routes/discover-settings.js (moved out in 2.1.2-t3, unchanged).
+mountDiscoverSettings(app, { get: () => ({ enabled: discoverEnabled, hour: discoverHour }),
+  set: (v) => { discoverEnabled = v.enabled; discoverHour = v.hour; }, windowDays: discoverWindowDays, seedCount: discoverSeedCount,
+  start: startDiscoverMaintenance, stop: stopDiscoverMaintenance, save: savePersistedSettings });
 
 // ---------------------------------------------------------------------------
 // Plugins (v1.9.19, dev/design/plugins.md): features Rouen can be without, run only while switched on, each keeping
@@ -10476,6 +10458,8 @@ mountReleaseDebug(app, { ready: isIndexBuilt, albums: () => libraryView({ sort: 
 // An album's folder in /music, as the label scan kept it, and a folder's files: the credits' and the phone's downloads'.
 const albumDirOf = (title, artist) => { const k = wfAlbumKey(title, artist); return k ? localAlbumDirs.get(k) || null : null; };
 const filesIn = (dir) => fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isFile()).map((e) => e.name);
+// An album page's Extra (2.1.2-t3, dev/design/album-extra.md): the artwork and booklets in its folder, read-only.
+mountAlbumFiles(app, { dirOf: albumDirOf, root: MUSIC_DIR, thumbsDir: path.join(__dirname, "data", "album-thumbs"), ffmpeg: WFD.ffmpegPath, debug: DEBUG });
 const albumCredits = createAlbumCredits({ db: () => labelsDb, roon: () => (roonDirect.active() ? roonDirect.credits : null),
   dirOf: albumDirOf, readdir: filesIn, parseFile: wfParseFile, fanartKey: () => fanartKey || "", albumKey, nameKey: canonArtist,
   mb: async (p) => { await mbWait(); return httpJson("https://musicbrainz.org/ws/2/" + p + (p.includes("?") ? "&" : "?") + "fmt=json", { "User-Agent": MB_USER_AGENT }, 20000); },

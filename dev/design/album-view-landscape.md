@@ -87,7 +87,8 @@ of three at every width of §3). A section with nothing to show is not drawn; a 
 nor a biography stays, empty (§4.1).
 
 Back and Share keep their corners: Back (‹) at the top left, an × until 2.1.2-t1 (the owner: "< on every album page");
-the previous/next album arrows stay on the cover's edges.
+the previous/next album arrows stay on the cover's edges. An album with artwork beyond its cover has an Extra button
+beside Share, its size and look (2.1.2-t3, `album-extra.md` §4).
 
 ### 4.2 A desktop and a TV (v1.9.70-t12, §2.7)
 
