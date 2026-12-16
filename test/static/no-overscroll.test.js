@@ -65,7 +65,8 @@ test("every panel that says contain is named in no-overscroll.css, under the sam
       }
     }
   }
-  assert.ok(seen >= 10, "control: the panels that say contain were not found (" + seen + ")");
+  // nine since 2.1.2-t2, when the Shelf's own album view (shelf-open.css: its body, review, reading and tracks) went
+  assert.ok(seen >= 9, "control: the panels that say contain were not found (" + seen + ")");
 });
 
 // 2.1.2-t1 (the owner, 2026-12-16): on a tablet the album page's left column bounced and its middle and right did not.

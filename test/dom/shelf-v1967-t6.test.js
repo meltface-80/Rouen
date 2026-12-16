@@ -5,8 +5,8 @@
 // tablet don't show them; show them on the rear expanded cover"): the number
 // pinned to the foot of the spine whatever the names' length, a long artist
 // or title cut rather than pushing it off the case; on the album view a tapped
-// case turns into. On a phone too since v1.9.69-t1 (the owner, from a phone:
-// "Not showing catalogue numbers … not on the spine").
+// case turned into, until that view went in 2.1.2-t2 (an album opens on the album page). On a phone too since
+// v1.9.69-t1 (the owner, from a phone: "Not showing catalogue numbers … not on the spine").
 // ---------------------------------------------------------------------------
 
 const test = require("node:test");
@@ -97,13 +97,10 @@ test("the catalogue number sits at the foot of every spine that has one, long na
   });
 });
 
-test("a narrow screen (a phone upright is rows, 2.0.9-t6) shows the number at the foot of the spine too (v1.9.69-t1), and the album view carries it (v1.9.67-t6)", { skip: !harness.available }, async (t) => {
+test("a narrow screen (a phone upright is rows, 2.0.9-t6) shows the number at the foot of the spine too (v1.9.69-t1)", { skip: !harness.available }, async (t) => {
   const r = render("shelf-t6-phone", "520x775", `
     T("spines", spines());
     T("front", Math.round(S().p));
-    var c = mid(front()); var id = 5; pe("pointerdown", c.x, c.y, id); pe("pointerup", c.x, c.y, id);
-    await window.__sleep(900);
-    T("view", { open: $("#open").classList.contains("on"), line: ($("#open .ov-line") || {}).textContent || "", title: $("#open .ov-title").textContent });
   `);
   harness.assertNoPageError(assert, r);
   await t.test("THE one: every number drawn on a phone's spine is shown, inside the spine, at its foot", () => {
@@ -111,12 +108,5 @@ test("a narrow screen (a phone upright is rows, 2.0.9-t6) shows the number at th
     const withNumber = r.spines.filter((s) => s.cat && s.v !== r.front);
     assert.ok(withNumber.length >= 3, "no spines with a number drawn");
     for (const s of withNumber) assert.deepEqual([s.shown, s.inside, s.atFoot], [true, true, true], s.ar + ": " + JSON.stringify(s));
-  });
-  await t.test("the album view a tapped case turns into carries the number in its line of facts", () => {
-    assert.equal(r.view.open, true);
-    const rec = RECORDS.find((x) => x[1] === r.view.title);
-    assert.ok(rec, "the view shows no album of the fixture: " + JSON.stringify(r.view));
-    if (rec[3]) assert.ok(r.view.line.includes(rec[3]), `${r.view.line} lacks ${rec[3]}`);
-    else assert.ok(!/HDB|KRANK|ZEN|AKR/.test(r.view.line));
   });
 });

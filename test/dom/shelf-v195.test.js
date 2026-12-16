@@ -1,6 +1,7 @@
 "use strict";
 // ---------------------------------------------------------------------------
-// v1.9.5: Shelf's two side panes, and two things drawn off-centre.
+// v1.9.5: Shelf's two side panes, and two things drawn off-centre. (The popup and its × went with the Shelf's own album
+// view in 2.1.2-t2: an album opens on the album page; so did the album's Queue button the queue's re-read was shown by.)
 //
 // Asked: "The left hand lane with the genres etc, make it so it can close to
 // the left side of the screen and then open back up. Click/tap on a small
@@ -159,22 +160,6 @@ test("the Spin button's disc turns on the ring's centre (v1.9.5)", { skip: !harn
   await t.test("the Random tab's big Spin is built the same way", () => {
     assert.deepEqual(r.big, { tag: "SPAN", anim: "rot", svg: "none" });
   });
-});
-
-test("the × on the chosen-tracks popup is in the middle of its circle (v1.9.5)", { skip: !harness.available }, async (t) => {
-  const r = render("shelf195-x", `
-    document.getElementById("tsel").classList.remove("hidden");
-    document.getElementById("mt").classList.add("choosing");
-    var b = document.getElementById("tsel-clear"), mark = b.querySelector("svg");
-    T("x", { drawn: !!mark, text: b.textContent.trim(), dx: rect(mark).cx - rect(b).cx, dy: rect(mark).cy - rect(b).cy, label: b.getAttribute("aria-label") });
-  `);
-  harness.assertNoPageError(assert, r);
-  await t.test("THE one: drawn, not typed, and centred both ways", () => {
-    assert.equal(r.x.drawn, true);
-    assert.equal(r.x.text, "");
-    assert.ok(Math.abs(r.x.dx) < 0.5 && Math.abs(r.x.dy) < 0.5, JSON.stringify(r.x));
-  });
-  await t.test("still says what it does", () => assert.equal(r.x.label, "Clear the chosen tracks"));
 });
 
 test("the choices fold away to the left and come back from a small tab (v1.9.5)", { skip: !harness.available }, async (t) => {
@@ -589,23 +574,6 @@ test("a phone on its side: the lane's spill stays under the shelf's buttons (v1.
     harness.assertNoPageError(assert, r);
     await t.test(size + ": THE one: Spin (in the bar since v1.9.68, the look buttons gone) is what a tap on it reaches, top edge included", () => assert.deepEqual(r.missed, []));
   }
-});
-
-test("a play the player's poll cannot see still brings the queue up to date (v1.9.5)", { skip: !harness.available }, async (t) => {
-  // A Core that does not say how many are queued: adding an album to the end
-  // moves nothing the poll compares, so the read after the play is the only
-  // one there is.
-  const r = render("shelf195-unseen", `
-    noTransitions();
-    var before = queueReads();
-    document.querySelector('#actions [data-act="queue"]').click();
-    await window.__sleep(2600);
-    T("reads", queueReads() - before);
-    T("posted", window.__posts.map(function (p) { return p.url; }));
-  `, { store: 'localStorage.setItem("rra-shelf-queue", "on"); window.__zones.z1.queue_items_remaining = null;' });
-  harness.assertNoPageError(assert, r);
-  await t.test("the album went to the queue", () => assert.deepEqual(r.posted, ["/api/play"]));
-  await t.test("THE one: the queue was read again, once", () => assert.equal(r.reads, 1));
 });
 
 test("portrait, the choices folded: a toast is on the shelf, not over the pills (v1.9.5; the head went in v1.9.68)", { skip: !harness.available }, async (t) => {

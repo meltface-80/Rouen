@@ -44,7 +44,8 @@ Asked, 2026-10-27:
    never a search by name. Nothing when neither has one. (The album view had an artist biography until it was
    removed: a Wikipedia search by name found the wrong article for less famous names, `public/app.js`.)
 5. **The Shelf:** a Shelf album opens the same view as the Library's, and the case's flip, growing into the view,
-   stays.
+   stays. (Since 2.1.2-t2 it opens the Library's own page, after the flip, at every size; it no longer grows out of
+   the case: `album-view.md` §7.)
 6. Unchanged: a phone, any portrait screen, the tablet's bar along the foot, the desktop's buttons. (A phone held upright
    since v2.0.3-t13: Mandarin's, with tabs, `album-phone.md`, on the owner's request of 2026-11-09.)
 7. **A desktop and a TV, from the first build on the owner's TV** (2026-10-28): "shrink the middle column and space
@@ -119,11 +120,9 @@ are on screen at once). The size button (shrink to a card) stays on a desktop.
 ## 6. One album view
 
 Every album opened on a screen of §3 opens this view: from Home, the Library, the remote, Search, an artist's page,
-the Artists screen, Now playing, and the Shelf. The Shelf is a page of its own (`public/shelf.html`), so the view's
-markup, code and styles leave `index.html`, `app.js` and `style.css` for modules both pages load (`public/album-view.js`
-with its CSS), which is also the move out of those three files the length rules ask of any change to them
-(`dev/quality.md`). On the Shelf the case's flip grows into it (§2.5). On a phone or a portrait screen the Shelf keeps
-its own view for now (§2.6).
+the Artists screen, Now playing, and the Shelf. Since 2.1.2-t2 the Shelf hands its album to the remote's page and the
+remote opens it (`album-view.md` §7), so it is this very page at every size. Until then the Shelf, a page of its own,
+kept a view of its own beside it (§7.4).
 
 ### 4.1 As built (v1.9.70-t10)
 
@@ -166,7 +165,9 @@ Each its own branch from `dev`, sanctioned from renders of the real page at 1920
    the title, the buttons, the credits and More by down the left; About this album in the middle; the tracks, each
    with its length, at the right; the middle and the right each scrolling on their own. Checked against the remote's
    view at 1920×1080, 1440×900, 1366×1024 and 1180×820 — each column within 2px of where the remote's stands
-   (`test/dom/shelf-three-columns.test.js`). A phone and any portrait screen keep the Shelf's own view.
+   (`test/dom/shelf-three-columns.test.js`). A phone and any portrait screen keep the Shelf's own view. **Superseded
+   in 2.1.2-t2**: the Shelf opens the remote's own page at every size, and its own view and that test went
+   (`album-view.md` §7).
 5. The fixed mini transport (§8), once its screenshot has come.
 
 ## 8. The fixed mini transport (waiting on the owner)
@@ -222,6 +223,6 @@ Mandarin has to indicate which track is playing on the album".
 
   Both are compared as `track-times.js` folds titles: case, spacing, accents, quotes and dashes however written. A
   zone playing another album shows no disc here.
-- **Where it is.** It is on the remote's album view (the `#album-modal`), on phones, tablets and desktops. The
-  Shelf's album view (`shelf-back.js`) has none yet.
+- **Where it is.** It is on the remote's album view (the `#album-modal`), on phones, tablets and desktops, and so on
+  a Shelf album too since 2.1.2-t2 (`album-view.md` §7).
 

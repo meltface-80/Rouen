@@ -2,11 +2,11 @@
 // ---------------------------------------------------------------------------
 // v1.9.68 (the owner, 2026-10-27; dev/design/album-view.md): the spines the
 // only shelf, as tall as the screen allows, with the year and the format
-// beside the catalogue number; the album view with Play now and Queue under
-// the cover and, under those, the album's review and the artist's other
-// albums ("only that for now"); a phone held upright shows the case in front
+// beside the catalogue number; a phone held upright shows the case in front
 // as a tall card ("what best suits a smartphone"). The list is made by the
-// REAL lib/shelf.js, the format by lib/album-quality.js.
+// REAL lib/shelf.js, the format by lib/album-quality.js. (Its album view, with
+// Play now and Queue under the cover, the review and the artist's other albums,
+// went in 2.1.2-t2: an album opens on the album page, which has all three.)
 // ---------------------------------------------------------------------------
 
 const test = require("node:test");
@@ -35,9 +35,6 @@ const SHELF = buildShelf(
 const ANSWER = Object.assign({ total: SHELF.albums.length, rev: "1.0", sig: shelfSignature(SHELF), kinds: KINDS }, SHELF);
 const ZONE = { zone_id: "z1", display_name: "Living Room", state: "paused",
   outputs: [{ output_id: "o1", display_name: "Living Room", volume: { type: "number", min: 0, max: 100, value: 9, step: 1 } }] };
-const EXTRAS = { album: { description: "Two-step slurred and half-remembered.", source: "AllMusic", url: "https://example.org/untrue" } };
-const MORE = { artist: "Burial", by: [{ offset: 101, title: "Rival Dealer", subtitle: "Burial", image_key: "k1" },
-  { offset: 900, title: "Street Halo", subtitle: "Burial", image_key: "k9" }] };
 
 const stub = (opts) => `
 window.requestAnimationFrame = function (cb) { return setTimeout(function () { cb(performance.now()); }, 16); };
@@ -53,8 +50,6 @@ window.__installFetch(function (u, o) {
   if (u.indexOf("/api/settings/display") > -1) return window.__json({ enabled: false, seconds: 10 });
   if (u.indexOf("/api/zones") > -1) return window.__json({ zones: [${JSON.stringify(ZONE)}] });
   if (u.indexOf("/api/zone-state") > -1) return window.__json({ zone: ${JSON.stringify(ZONE)} });
-  if (u.indexOf("/api/album/extras") > -1) return ${opts && opts.noExtras ? "window.__json({ error: 'down' }, 500)" : `window.__json(${JSON.stringify(EXTRAS)})`};
-  if (u.indexOf("/api/album/more") > -1) return window.__json(${JSON.stringify((opts && opts.more) || MORE)});
   if (u.indexOf("/api/album?") > -1) return window.__json({ tracks: [{ title: "Archangel" }, { title: "Near Dark" }], discs: null });
   if (u.indexOf("/api/update/status") > -1) return window.__json({ current: "1.9.68" });
   if (u.indexOf("/api/play") > -1) return window.__json({ ok: true });
@@ -115,92 +110,6 @@ test("every spine is one line: artist, album, version down from the top; № , y
       assert.ok(says.some((x) => x.vr === s.vr && JSON.stringify(x.foot) === JSON.stringify(s.foot)), s.ti + ": " + JSON.stringify(s) + " is none of " + JSON.stringify(says));
       assert.deepEqual([s.down, s.up, s.atFoot, s.oneLine], [true, true, true, true], JSON.stringify(s));
     }
-  });
-});
-
-test("the album view: Play now and Queue under the cover, then the review and the artist's other albums (v1.9.68)", { skip: !harness.available }, async (t) => {
-  const r = render("shelf1968-view", "1180x820", `
-    await goTo("Untrue");
-    await turnOver(); await viewRead();
-    var side = box("#open .ov-side"), art = box("#open .ov-art"), acts = box("#ov-acts"), about = $("#open .ov-about");
-    T("view", { title: $("#open .ov-title").textContent, order: Array.prototype.map.call($("#open .ov-side").children, function (e) { return e.className; }),
-                // v1.9.71 (on purpose): at 1180x820 the view is the three columns, the side laid out through its
-                // pieces (album-view-landscape.md §7 step 4): the buttons under the cover, in its column
-                actsUnder: acts.t >= art.b - 0.5 && Math.abs(acts.l - art.l) < 1,
-                labels: texts("#open .ov-about .ov-label"), review: ($("#open .ov-review .ov-text") || {}).textContent,
-                link: [($("#open .ov-src") || {}).textContent, ($("#open .ov-src") || {}).href], more: texts("#open .ov-tile-t"),
-                asked: [window.__callsMatching("/api/album/extras"), window.__callsMatching("/api/album/more")] });
-    // the same album opened again: read once, not again
-    $("#open-close").click(); await window.__sleep(400); await idle();
-    await turnOver(); await viewRead();
-    T("again", [window.__callsMatching("/api/album/extras"), window.__callsMatching("/api/album/more")]);
-    // a tile: the shelf turns to that album and opens it
-    $('#open [data-more="0"]').click(); await window.__sleep(200); await idle(); await window.__sleep(900);
-    T("moved", { title: S().title, flipped: S().flipped === Math.round(S().p), view: $("#open .ov-title").textContent });
-    // one the shelf does not hold: it says so, and stays
-    await viewRead();
-    var tiles = texts("#open .ov-tile-t"), i = tiles.indexOf("Street Halo");
-    $('#open [data-more="' + i + '"]').click(); await window.__sleep(200);
-    T("missing", { title: S().title, toast: $("#toast").textContent, open: $("#open").classList.contains("on") });
-  `);
-  harness.assertNoPageError(assert, r);
-  await t.test("THE one: under the cover, in this order, the buttons, then About this album, then More by the artist", () => {
-    assert.equal(r.view.title, "Untrue");
-    // v1.9.71-t1 (on purpose): the album's credits between the buttons and About this album (album-credits.md §1)
-    assert.deepEqual(r.view.order, ["ov-art", "ov-acts-slot", "ov-credits-slot", "ov-about"]);
-    assert.equal(r.view.actsUnder, true);
-    assert.deepEqual(r.view.labels, ["About this album", "More by Burial"]);
-  });
-  await t.test("the review in its source's words, with the link to read on", () => {
-    assert.equal(r.view.review, EXTRAS.album.description);
-    assert.deepEqual(r.view.link, ["View on AllMusic", EXTRAS.album.url]);
-  });
-  await t.test("the artist's other albums, as the server lists them", () => assert.deepEqual(r.view.more, ["Rival Dealer", "Street Halo"]));
-  await t.test("read once per album, not each time it is opened", () => {
-    assert.deepEqual(r.view.asked, [1, 1]);
-    assert.deepEqual(r.again, [1, 1]);
-  });
-  await t.test("a tile on the shelf: the shelf turns to it, and the view opens it", () => {
-    assert.deepEqual(r.moved, { title: "Rival Dealer", flipped: true, view: "Rival Dealer" });
-  });
-  await t.test("a tile the shelf does not hold says so, and nothing moves", () => {
-    assert.equal(r.missing.title, "Rival Dealer");
-    assert.match(r.missing.toast, /isn’t on this shelf/);
-    assert.equal(r.missing.open, true);
-  });
-});
-
-test("a review that cannot be read leaves the artist's other albums standing (v1.9.68)", { skip: !harness.available }, async (t) => {
-  const r = render("shelf1968-noextras", "1180x820", `
-    await goTo("Untrue");
-    await turnOver(); await viewRead();
-    T("view", { labels: texts("#open .ov-about .ov-label"), review: !!$("#open .ov-review"), more: texts("#open .ov-tile-t"), reading: !!$("#open .ov-reading") });
-    // opened again a moment later: what could not be read is asked again (the network may be back)
-    $("#open-close").click(); await window.__sleep(4300); await idle();
-    await turnOver(); await viewRead();
-    T("asked", window.__callsMatching("/api/album/extras"));
-  `, { noExtras: true });
-  harness.assertNoPageError(assert, r);
-  await t.test("no review section, no error, the other albums still there", () => {
-    assert.deepEqual(r.view, { labels: ["More by Burial"], review: false, more: ["Rival Dealer", "Street Halo"], reading: false });
-  });
-  await t.test("opened again later, the review is asked for again", () => assert.equal(r.asked, 2));
-});
-
-test("a reissue under More by opens that record, not the album of the same name already open (v1.9.68)", { skip: !harness.available }, async (t) => {
-  const reissue = SHELF.albums.find((a) => a.t === "Untrue" && a.y === 2017);
-  const r = render("shelf1968-reissue", "1180x820", `
-    await goTo("Untrue");
-    await turnOver(); await viewRead();
-    var first = window.__shelfOrder().indexOf("Untrue");
-    $('#open [data-more="0"]').click(); await window.__sleep(200); await idle(); await window.__sleep(900);
-    T("moved", { from: first, at: here(), view: $("#open .ov-title").textContent, line: $("#open .ov-line").textContent });
-  `, { more: { artist: "Burial", by: [{ offset: reissue.o, title: "Untrue", subtitle: "Burial", image_key: "k6" }] } });
-  harness.assertNoPageError(assert, r);
-  await t.test("THE one: the shelf turned to the reissue, by its offset, and the view shows it", () => {
-    assert.notEqual(r.moved.at, r.moved.from, JSON.stringify(r.moved));
-    assert.equal(r.moved.view, "Untrue");
-    assert.match(r.moved.line, /HDBCD002X/);
   });
 });
 

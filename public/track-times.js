@@ -1,7 +1,7 @@
 // @ts-check
 /*
- * track-times.js — each track's length, for both album views: the remote's (album-view.js) and the Shelf's
- * (shelf-back.js). v1.9.71-t1, dev/design/native-remote.md §16.6 and §17.7.
+ * track-times.js — each track's length, on the album view (album-view.js) and a streaming album's (streaming.js); the
+ * Shelf's own album view had them too until 2.1.2-t2. v1.9.71-t1, dev/design/native-remote.md §16.6 and §17.7.
  *
  * The lengths are your server's own, read through native mode (/api/album/track-times); the rows they go beside are
  * the official API's (Roon's public extension API gives no length). The two are joined here, the same way for both

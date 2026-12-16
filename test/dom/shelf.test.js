@@ -244,21 +244,20 @@ test("Shelf: the shelf moves, turns over and plays (v1.9.1)", { skip: !harness.a
     var t0 = performance.now();
     var b = await idle();
     T("flick", { during: during, moved: b.p - a.p, whole: Number.isInteger(b.p), ms: Math.round(performance.now() - t0) });
-    // a tap on the front cover turns it over and reads the tracks
+    // a tap on the front cover turns it over; once turned, its album page opens (2.1.2-t2): where the page would go is
+    // read from the navigate event, cancelled, so the Shelf stays
+    var went = [];
+    navigation.addEventListener("navigate", function (e) { went.push(new URL(e.destination.url).pathname); if (e.cancelable) e.preventDefault(); });
     var front = document.querySelector('.it[data-v="' + b.p + '"] .front').getBoundingClientRect();
     function tap(x, y) { stage.dispatchEvent(new PointerEvent("pointerdown", { pointerId: 8, clientX: x, clientY: y, bubbles: true, pointerType: "touch", isPrimary: true }));
                          stage.dispatchEvent(new PointerEvent("pointerup", { pointerId: 8, clientX: x, clientY: y, bubbles: true, pointerType: "touch", isPrimary: true })); }
     tap(front.left + front.width / 2, front.top + front.height / 2);
     await window.__sleep(400);
-    var f = document.querySelector(".it.flipped");
-    T("turned", { flipped: !!f, tracks: Array.prototype.map.call(document.querySelectorAll("#open .bk-tracks li span"), function (s) { return s.textContent; }),
-                  asked: window.__callsMatching("/api/album?") });
-    // Play now: the album in front, by identity, in the zone
+    T("turned", { flipped: !!document.querySelector(".it.flipped"), went: went.slice() });
     var want = S().title;
-    document.querySelector('[data-act="play_now"]').click();
-    await window.__sleep(300);
-    T("play", { post: window.__posts.filter(function (x) { return x.url.indexOf("/api/play") > -1; }).pop(), want: want,
-                toast: document.getElementById("toast").textContent });
+    await window.__sleep(700);
+    var m = null; try { m = JSON.parse(sessionStorage.getItem("rra-modal")); } catch (e) { /* none */ }
+    T("handed", { went: went.slice(), want: want, modal: m });
   ` });
   harness.assertNoPageError(assert, r);
 
@@ -275,16 +274,15 @@ test("Shelf: the shelf moves, turns over and plays (v1.9.1)", { skip: !harness.a
     assert.equal(r.flick.whole, true, "it stopped between two albums");
     assert.ok(r.flick.ms > 2300 && r.flick.ms < 3600, "it did not land at about three seconds: " + r.flick.ms + " ms");
   });
-  await t.test("4. a tap on the front turns the case over and lists its tracks (on the album view since v1.9.67-t5)", () => {
-    assert.equal(r.turned.flipped, true);
-    assert.deepEqual(r.turned.tracks, ["Angel", "Risingson", "Teardrop"]);
-    assert.equal(r.turned.asked, 1);
+  await t.test("4. a tap on the front turns the case over, and nothing opens until it has turned", () => {
+    assert.deepEqual(r.turned, { flipped: true, went: [] });
   });
-  await t.test("5. Play now sends the album in front, by identity, to the zone", () => {
-    const rec = SHELF.albums.find((a) => a.t === r.play.want);
-    assert.deepEqual(r.play.post.body, { offset: rec.o, title: rec.t, subtitle: rec.a, zone_or_output_id: "z1", kind: "play_now",
-                                         filter_type: "", filter_value: "", filter_parent: "" });
-    assert.match(r.play.toast, new RegExp("^Playing " + rec.t + " in Living Room$"));
+  await t.test("5. once turned, the album in front opens on the album page, by identity, in the zone (2.1.2-t2; the Shelf played it itself before)", () => {
+    const rec = SHELF.albums.find((a) => a.t === r.handed.want);
+    assert.ok(rec, "the album in front is on the shelf: " + r.handed.want);
+    assert.deepEqual(r.handed.went, ["/"]);
+    assert.deepEqual(r.handed.modal && r.handed.modal.album, { offset: rec.o, title: rec.t, subtitle: rec.a, image_key: rec.k || null });
+    assert.equal(r.handed.modal.zoneId, "z1");
   });
 });
 

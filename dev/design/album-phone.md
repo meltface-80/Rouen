@@ -25,7 +25,8 @@ Asked again the same day, "Album layout changes not done yet?": they were not; t
   wide layout is not brought over. This replaces, on a phone, the full-bleed cover of v1.7.84 and "portrait screens stay
   as they are for now" of 2026-10-27 (`album-view-landscape.md` §2.1), which the new request supersedes.
 - **Now playing** shares the page (`#album-modal.np-mode`) and does not change (the owner, 2026-10-28: "Keep it as it is").
-- **The Shelf's album view** (`shelf-back.js`) is a separate page and does not change in this build.
+- **The Shelf's album view** (`shelf-back.js`) is a separate page and does not change in this build. (Since 2.1.2-t2
+  the Shelf opens this very page: `album-view.md` §7.)
 
 ## 3. The screen, top to bottom (a phone held upright, the album view only)
 

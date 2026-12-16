@@ -273,8 +273,8 @@ button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent
 .sp-tab { position: absolute; left: 50%; bottom: 100%; transform: translateX(-50%); min-width: 130cqw; padding: 16cqw 20cqw 10cqw; border-radius: 16cqw 16cqw 0 0; background: #c9a45c; color: #17191c; font-family: var(--font-display); font-size: 52cqw; line-height: 1; text-align: center; }
 
 /* the back of the case: the album's name, its facts and a barcode — the
-   moment of the turn. Since v1.9.67-t5 the tracks
-   are not here but on the album view the turn unfolds into (shelf-open.css). */
+   moment of the turn, before the album page opens (2.1.2-t2; the Shelf's own
+   album view, v1.9.67-t5 to 2.1.2-t1, held the tracks). */
 .bk { position: absolute; inset: 0; container-type: inline-size; display: flex; flex-direction: column; padding: 6.5%; background: color-mix(in srgb, var(--sc, #3a3f46) 22%, #121315); color: #e9e6de; font-family: var(--font-sans); }
 .bk-ar { font-size: 3.8cqw; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; color: #d4b06a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bk-ti { margin-top: 1.6cqw; font-family: var(--font-display); font-size: 6.4cqw; line-height: 1.08; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
