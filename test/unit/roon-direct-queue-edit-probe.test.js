@@ -8,7 +8,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { createQueueEditProbe, titleIn, MAX_QUEUE } = require("../../lib/roon-direct/queue-edit-probe");
+const { createQueueEditProbe, titleIn, readQueue, MAX_QUEUE } = require("../../lib/roon-direct/queue-edit-probe");
 const { mountQueueEditProbe } = require("../../lib/routes/queue-edit-probe");
 const { SIG, ALLOWED } = require("../../lib/roon-direct/methods");
 const { queueArgs } = require("../../lib/roon-direct/args");
@@ -174,7 +174,7 @@ test("a paused zone first: its queue stands still", async () => {
 });
 
 test("nothing new is sent: too few to come, too long a queue, no count held, no queue, no current index", async () => {
-  for (const [o, why] of [[{ toCome: 2 }, /Fewer than three tracks/], [{ size: MAX_QUEUE + 1 }, /holds 1001 items/],
+  for (const [o, why] of [[{ toCome: 2 }, /Fewer than three tracks/], [{ size: MAX_QUEUE + 1 }, /holds 4001 items/],
     [{ size: null }, /hasn't said how many/], [{ noQueueRef: true }, /didn't send the zone's queue by reference/],
     [{ noCurrent: true }, /couldn't be told/], [{ current: 50 }, /couldn't be told/], [{ lastNotRef: true }, /wasn't sent by reference/]]) {
     const r = rig(o);
@@ -183,6 +183,15 @@ test("nothing new is sent: too few to come, too long a queue, no count held, no 
     assert.equal(out.move, "not tried");
     assert.match(out.steps.find((x) => x.step === "trial").error, why);
   }
+});
+
+test("GetItems is given 20 s to answer (2.1.2-t6), not the connection's 10 s, after which the connection is cycled", async () => {
+  // 8,000 items took 10.5 s on the owner's server (native-remote.md §16.5), so 4,000 about 5 s: 20 s is room for a busy one.
+  const asked = [];
+  const s = { graph: { get: () => undefined },
+    g: { call: async (oid, sig, args, opts) => { asked.push({ oid, sig, args: args.length, opts }); return { success: false, status: "X" }; } } };
+  assert.deepEqual(await readQueue(s, 60n), { error: 'Your server refused GetItems ("X").' });
+  assert.deepEqual(asked, [{ oid: 60n, sig: SIG.queueItems, args: 0, opts: { timeoutMs: 20000 } }]);
 });
 
 test("a call that threw is said with the steps so far", async () => {
@@ -239,7 +248,7 @@ test("the ids trial says what differs, what didn't come, and why it couldn't com
   const thrown = await rig({ official: async () => { throw new Error("socket closed"); } }).probe.run({ ids: true });
   assert.equal(thrown.error, "socket closed");
   const big = await rig({ size: MAX_QUEUE + 1 }).probe.run({ ids: true });
-  assert.match(big.error, /more than 1000/);
+  assert.match(big.error, /more than 4000/);
   assert.equal(big.zone && big.zone.official, "Lounge", "the zone is named also when its queue isn't read (the review)");
   const r = rig();
   await r.probe.run({ ids: true, remove: true });

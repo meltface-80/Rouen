@@ -69,11 +69,15 @@ The answer is `{ ok: true, done, gone }`, or `{ ok: false, error, gone? }` with 
 
 ### 1.3 The cap (2.0.9-t16)
 
-The same 1,000 items, history with it, as the probe (§2): `GetItems` answers the whole queue, and 8,000 items took
-10.5 s on the owner's server, past the connection's 10 s for a call. A longer queue is not read, and the tab says so.
-The owner was asked whether that was the right limit; their answer (2026-12-12) was to proceed with the work as lined
-up, which named 1,000 as the recommended choice. So it is 1,000 for now, to be revisited if the owner wants longer
-queues edited (a paged read of the queue would be a new method, needing its own probe first).
+4,000 items, history with it, as the probe (§2) and the Queue tab's read (`native-remote.md` §19.7): `GetItems`
+answers the whole queue, and 8,000 items took 10.5 s on the owner's server, so 4,000 about 5 s; `GetItems` is given
+20 s, not the connection's 10 s for a call, past which the connection is cycled. A longer queue is not read, and the
+tab says so. Each change reads the queue before and after, so near 4,000 items one takes several seconds.
+
+It was 1,000 from 2.0.9-t16 (the owner, 2026-12-12: proceed with the work as lined up, which named 1,000). In 2.1.2-t6
+the owner's queue held 1,204, so Select was dimmed and the tab's read failed without the extension; the owner chose
+4,000 for both, Select too (2026-12-16: "4,000 now, paging next"; "Raise Select to 4,000"). There is no paged read
+to come: `Queue::ItemsQuery` sends the whole queue too (`native-remote.md` §19.7, from the decompiled source).
 
 ### 1.4 Why one track a call
 
@@ -90,10 +94,10 @@ stay on: the checks go by the two tracks' places relative to each other, so a tr
 nothing.
 
 The zone needs at least three tracks still to come, so neither of the two is next even if one track ends during the
-run, and a queue of at most 1,000 items, history with it. `GetItems`
-answers the whole queue: 8,000 items took 10.5 s on the owner's server, past the shared connection's 10 s for a call.
-A call not answered in time leaves the connection uncertain. The queue's `Count` is held without a call, so it is
-looked at first, and a longer queue is refused with that said. The probe touches only the last two tracks:
+run, and a queue of at most 4,000 items, history with it (1,000 until 2.1.2-t6, §1.3). `GetItems` answers the whole
+queue: 8,000 items took 10.5 s on the owner's server, past the shared connection's 10 s for a call, so it is given
+20 s. A call not answered in time leaves the connection uncertain. The queue's `Count` is held without a call, so it
+is looked at first, and a longer queue is refused with that said. The probe touches only the last two tracks:
 
 1. **Read** (`Queue::GetItems`, proven by the reads probe, §16.5 of `native-remote.md`): the queue's items in order,
    each in its place (an item not sent by reference keeps its place, unnamed). Where the tracks to come start is the
@@ -156,7 +160,7 @@ the one playing:
 1. **The official queue**, read once as `GET /api/queue` reads it (subscribed, answered on the first "Subscribed",
    unsubscribed at once; `lib/roon-direct/official-queue.js`): each row's `queue_item_id` and title, the one playing
    first.
-2. **The server's queue** (`Queue::GetItems`, proven), in the connection's turn, under the same 1,000-item cap. Where
+2. **The server's queue** (`Queue::GetItems`, proven), in the connection's turn, under the same 4,000-item cap. Where
    the tracks to come start is found as in §2 step 1.
 3. **Each of the first ten places from the one playing**, as the server holds it (`lib/roon-direct/queue-items.js`):
    the item's `TransportItemId`, and its first track's title, found where §16.5 of `native-remote.md` puts it (the
