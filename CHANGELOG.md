@@ -18,8 +18,9 @@ for wider testing, marked as pre-releases on GitHub.
   the album one, and the badge row at its tallest (the Opus badge). More than that ends in "…". Short credits leave a
   gap above the seek bar, and the cover is a little smaller than the largest it used to be. On a screen 480 pixels
   tall or less (a phone on its side) no room is kept: the cover is a column of its own there, sized by the screen, and
-  the room would push the controls off it. With Waveform switched on, the seek bar still grows when a track's waveform
-  arrives; that is unchanged. Class of error: a flexible piece sized by content that arrives late. The gate:
+  the room would push the controls off it; a window's scrollbar keeps its room there whether it shows or not, so it no
+  longer narrows the cover when the rows overflow. With Waveform switched on, the seek bar still grows when a track's
+  waveform arrives; that is unchanged. Class of error: a flexible piece sized by content that arrives late. The gate:
   `test/dom/np-cover-room.test.js` (the cover and the seek bar measured on open, when the signal path answers, with
   nothing named, and with every row at its longest, on a phone, a landscape screen and a phone on its side).
 

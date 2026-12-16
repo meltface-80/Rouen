@@ -153,7 +153,9 @@ test("Now playing: the cover one size for every track, room kept for the artist,
   // A landscape tablet or desktop: the cover and the controls side by side (style.css's grid), the same rule.
   holds(harness.renderPage({ stub: STUB, driver: DRIVER, name: "np-cover-room-wide", windowSize: "1280x800", budgetMs: 45000 }), "landscape");
   // A phone on its side: no room kept (it would push the controls off the screen, phone-landscape.test.js), and none
-  // needed, the cover being a column of its own there, sized by the screen. It stays as it was on open all the same.
+  // needed, the cover being a column of its own there, sized by the screen. It stays as it was on open all the same:
+  // the rows decide whether the body scrolls, and in the headless shell CI measures in (test/dom/env/setup-ci.sh) a
+  // scrollbar that came only with nothing named narrowed the cover's column, 264px against 257px.
   const side = harness.renderPage({ stub: STUB, driver: DRIVER, name: "np-cover-room-side", windowSize: "844x390", budgetMs: 45000 });
   harness.assertNoPageError(assert, side);
   for (const k of ALL) {

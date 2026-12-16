@@ -62,7 +62,10 @@
 }
 /* A short screen (480px or less, where style.css lets Now playing scroll): no room kept. A phone on its side has the
    cover in a column of its own (style.css's landscape grid), sized by the screen and not by these rows, so the room
-   would only push the controls off it (test/dom/phone-landscape.test.js). */
+   would only push the controls off it (test/dom/phone-landscape.test.js). What the rows hold still decides whether
+   the body scrolls, and a scrollbar that takes room (a desktop window, not a phone's) came only when they overflowed,
+   narrowing the cover's column by its width: its room is kept whether it shows or not. */
 @media (max-height: 480px) {
   .np-screen .np-meta { height: auto; }
+  .modal.np-mode.tab-album .modal-body { scrollbar-gutter: stable; }
 }
