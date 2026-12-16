@@ -4812,12 +4812,9 @@ body.show-quality .album-quality { display: block; }
 }
 [data-palette] .share-close:hover { background: var(--accent); color: var(--on-accent); filter: brightness(1.08); }
 
-/* The album view's corner button: a back chevron while it fills the screen,
-   an × from 720px up, where it is a card over the page. */
-.modal-close .ico-close { display: none; }
+/* The album view's corner button is a back chevron at every size (2.1.2-t1, the owner: "< on every album page"); from
+   v1.8.75 it was an × from 720px up. */
 @media (min-width: 720px) {
-  .modal:not(.np-mode) .modal-close .ico-back  { display: none; }
-  .modal:not(.np-mode) .modal-close .ico-close { display: block; }
   /* THE ARTWORK STARTS BELOW THE CORNER BUTTONS. They sit 12px in and are
      --ctl-h (40px) tall, so 64px of top padding keeps 12px clear under them;
      at 28px the × sat on the cover's corner. The prev/next chevrons are

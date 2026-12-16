@@ -6,6 +6,23 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.1.2-t1] — 2026-12-16
+
+### Changed
+
+- **The album page's corner button is Back (‹) at every size.** From a tablet up it was an ×, left over from when the
+  album view was a card over the page; it is now the same brass chevron as on a phone and on every other screen.
+
+### Fixed
+
+- **A brass outline round the Shelf on an iPad.** Closing an album or dismissing the help gave the shelf the keys, and
+  Safari drew its keyboard-focus ring round the whole shelf. Class of error: a focus ring left on a container the page
+  focuses itself. The gate is `test/dom/shelf-rows.test.js`, which focuses the shelf at phone, tablet and desktop sizes
+  and expects no outline.
+- **The album page's left column bounced on an iPad** while its middle and right columns stayed put. Class of error:
+  a scroller left out of the list that stops the bounce. The gate is `test/static/no-overscroll.test.js`, which now
+  names the album page's own scroller.
+
 ## [2.1.1] — 2026-12-16
 
 Fixes and tweaks since v2.1.0, and a more robust, compliant Rouen under the hood.

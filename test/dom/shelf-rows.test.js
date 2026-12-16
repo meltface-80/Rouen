@@ -47,6 +47,9 @@ const DRIVER = `
   var read = function (r) { return r && { artist: r.querySelector(".row-artist").textContent, album: r.querySelector(".row-album").textContent,
     genre: r.querySelector(".row-genre").textContent, cover: !!r.querySelector(".row-cover img"), label: r.getAttribute("aria-label") }; };
   var atEnd = L.scrollTop >= L.scrollHeight - L.clientHeight - 1;
+  // The page gives the stage the keys itself (an album closed, the help dismissed): no brass ring round it (2.1.2-t1).
+  $("#stage").focus({ preventScroll: true });
+  T("ring", { keys: document.activeElement === $("#stage"), fv: $("#stage").matches(":focus-visible"), outline: getComputedStyle($("#stage")).outlineStyle });
   T("look", { rows: document.documentElement.classList.contains("shelf-rows"), stage: visible("#scene"), list: visible("#rows"),
     drawn: rows.length, fronts: document.querySelectorAll("#rows .row.is-front").length,
     front: front && front.querySelector(".row-album").textContent, title: S().title,
@@ -82,6 +85,9 @@ test("Shelf rows on an upright phone or tablet; the 3D shelf on its side and on 
       assert.equal(r.look.height, 60);
       assert.equal(r.look.help, false, "the gestures' help shown over rows");
     });
+    await t.test(size + ": no brass ring round the rows when the shelf has the keys (2.1.2-t1, the owner's iPad held upright)", () => {
+      assert.deepEqual(r.ring, { keys: true, fv: true, outline: "none" });
+    });
     await t.test(size + ": the stage stands over the rows, its size not taken from the bar's --foot-h", () => {
       assert.deepEqual(r.stage, { overRows: true, moved: 0 });
     });
@@ -94,5 +100,6 @@ test("Shelf rows on an upright phone or tablet; the 3D shelf on its side and on 
     const r = harness.renderPage({ name: "shelf-rows-" + size, page: "shelf", windowSize: size, budgetMs: 30000, stub: STUB, driver: DRIVER });
     harness.assertNoPageError(assert, r);
     await t.test(size + ": the 3D shelf, no rows", () => assert.deepEqual([r.look.rows, r.look.stage, r.look.list], [false, true, false]));
+    await t.test(size + ": no brass ring round the shelf when it has the keys (2.1.2-t1)", () => assert.deepEqual(r.ring, { keys: true, fv: true, outline: "none" }));
   }
 });

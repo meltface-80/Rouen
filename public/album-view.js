@@ -166,19 +166,12 @@
            top of the panel so each album tints its own detail view (decorative
            only — hidden from AT, never intercepts taps). -->
       <img id="modal-ambient" class="modal-ambient hidden" alt="" aria-hidden="true">
-      <!-- Full screen (a phone held upright) this is a back chevron: the panel
-           is somewhere you came FROM the grid. From 720px up the album view is
-           a card hovering over the page, and a card closes with an × (v1.8.75).
-           Same button, same data-close — only the glyph (CSS) and the label
-           (app.js) follow the layout. -->
+      <!-- Back, a chevron at every size (2.1.2-t1, the owner: "< on every album page"; an × from 720px up since
+           v1.8.75, when the view was a card over the page). -->
       <button class="modal-close icon-btn" id="modal-close-btn" data-close aria-label="Back" title="Back">
         <svg class="ico-back" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
              stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <polyline points="15 18 9 12 15 6"/>
-        </svg>
-        <svg class="ico-close" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-             stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M18 6 6 18M6 6l12 12"/>
         </svg>
       </button>
       <!-- Now-playing mode only (CSS-gated): top-left Back (v1.8.75 — it was a

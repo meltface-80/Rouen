@@ -96,7 +96,8 @@ const DRIVER = `
   var close = document.getElementById("modal-close-btn");
   T("album_open", !modal.classList.contains("hidden") && !modal.classList.contains("np-mode"));
   T("close", box(close));
-  T("x_shown", box(close.querySelector(".ico-close")).shown);
+  // The album page's button has no × at any size since 2.1.2-t1 (the owner: "< on every album page").
+  T("x_shown", !!close.querySelector(".ico-close") && box(close.querySelector(".ico-close")).shown);
   T("back_shown", box(close.querySelector(".ico-back")).shown);
   T("close_label", close.getAttribute("aria-label"));
   T("art", box(".modal:not(.np-mode) .modal-art"));
@@ -163,22 +164,23 @@ const DRIVER = `
   T("accent", colourOf("var(--accent)"));
 `;
 
-test("album card ×, Now playing's Back and the reduced card (v1.8.75) — desktop", { concurrency: 1 }, async (t) => {
+test("the album page's ‹, Now playing's × and the reduced card (v1.8.75, 2.1.2-t1) — desktop", { concurrency: 1 }, async (t) => {
   if (!harness.available) { t.skip("no chromium binary available"); return; }
   const r = harness.renderPage({ name: "np-back-desktop", windowSize: "1440x900", stub: STUB, driver: DRIVER,
                                  budgetMs: 30000, chromeArgs: harness.MOUSE });
   harness.assertNoPageError(assert, r);
 
-  await t.test("the album card closes with an ×", () => {
+  // An × from 720px up from v1.8.75 until 2.1.2-t1 (the owner, 2026-12-16: "< on every album page").
+  await t.test("the album page goes back with ‹ on a desktop too", () => {
     assert.equal(r.album_open, true);
-    assert.equal(r.x_shown, true, "the × glyph is not shown on the card");
-    assert.equal(r.back_shown, false, "the back chevron is still shown on the card");
-    assert.equal(r.close_label, "Close");
+    assert.equal(r.back_shown, true, "the back chevron is not shown on a desktop");
+    assert.equal(r.x_shown, false, "the album page still shows an ×");
+    assert.equal(r.close_label, "Back");
   });
 
   await t.test("the artwork starts below the corner button", () => {
     assert.ok(r.art.top >= r.close.bottom + 8,
-      `the cover starts at y=${r.art.top}, under the × (which ends at ${r.close.bottom})`);
+      `the cover starts at y=${r.art.top}, under Back (which ends at ${r.close.bottom})`);
   });
 
   await t.test("the prev/next chevrons stay on the cover's centre line", () => {
@@ -265,6 +267,8 @@ test("a tablet in landscape — as wide as a laptop, but touch — goes back wit
   assert.equal(r.np_back_label, "Back");
   assert.equal(r.np_chevron_shown, true);
   assert.equal(r.np_x_shown, false, "a tablet's Now playing showed the desktop's ×");
-  // The album card is still a card at this width, and closes with an ×.
-  assert.equal(r.close_label, "Close");
+  // The album page goes back with ‹ here too (2.1.2-t1; an × until then).
+  assert.equal(r.back_shown, true, "a tablet's album page has no back chevron");
+  assert.equal(r.x_shown, false, "a tablet's album page still shows an ×");
+  assert.equal(r.close_label, "Back");
 });

@@ -78,7 +78,7 @@ from 1 (v1.9.4); each track's length at its right, as on the remote's album view
 `album-credits.md` §1). "Reading the track list…" until the Core answers; the view's own words when Roon is away. An album
 with no cover shows its name on a plain sleeve, as the shelf does. Back is a chevron on a dark scrim at the top left
 on a phone (the view is a screen you came to), × from 720px up (a card over the page), as the remote's album screen
-has it.
+had it until 2.1.2-t1, which made the remote's a chevron at every size (`album-view-landscape.md` §4).
 
 **Closing**: Back; a tap on the view away from the tracks (as a tap on the back of the case turned it over again);
 Escape; moving the shelf (a swipe, the Spin, the choices changing, the playing record brought to the front).
