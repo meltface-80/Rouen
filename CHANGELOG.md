@@ -6,6 +6,18 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.1.1-t15] — 2026-12-16
+
+### Fixed
+
+- **A paused track's seek bar shows what has played when its waveform comes or goes.** The bar's elapsed fill was
+  painted only by the seek bar's own repaint, but the waveform also comes and goes outside it: a track's waveform
+  arriving, a track with none, or the Waveform switch turned off. Playing, the next quarter-second put it right; paused,
+  nothing did until the next refresh, so a track with no waveform after one with a waveform showed its plain bar with
+  nothing played, and a waveform that arrived had the plain bar's line through it. Now such a change repaints the bar
+  at once. The bar's painting moved out of `public/app.js` into `public/np-wave.js` with it. Class of error: state
+  read by one painter and changed by another that never asks it to paint. The gate: `test/dom/np-seek-fill-paused.test.js`.
+
 ## [2.1.1-t14] — 2026-12-16
 
 ### Fixed
