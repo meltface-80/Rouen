@@ -36,6 +36,16 @@ in a gate (`dev/quality.md`), not here.
        from one script. Identical output is a real answer: the regression is not in the code.
   A hypothesis that survives none of those three is not a root cause, and shipping a fix for it
   attaches a false explanation to a real change.
+- **The browser puts a page's controls back after its load; Rouen's truth has to win.** #678 (2.1.1-t19): in the
+  Rouen app the Shelf's switch said off while the Shelf was on. A page brought back through its history (the app's
+  WebView restores its page when Android has recreated the app; a browser's Back does the same) has its controls'
+  saved states put back by Chromium right after the load event: after Rouen has painted them, with no change event,
+  so nothing paints them again, and what was saved is older than Rouen's truth. `public/form-restore.js`, the last
+  script of every page with controls (`test/static/form-restore.test.js`), marks each control there at load
+  `autocomplete="off"`, which Chromium honours when it restores; a control made after load is never restored. A
+  switch that disagrees with what it switches after a Back or an app coming back: rule this out first. The harness
+  has one document, so a test of it runs the page in a frame and sends the frame away and back
+  (`test/dom/form-restore.test.js`).
 - **Two numbers from two different moments are not a measurement.** The harness has two clocks:
   the driver runs inside the virtual time budget, and `--screenshot` fires when that budget
   EXPIRES — seconds of page-time later. A `getBoundingClientRect` reported by the driver and a
