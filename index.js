@@ -57,6 +57,7 @@ const { createStreamingSearch } = require("./lib/search-streaming");
 const { mountIndexStatus } = require("./lib/routes/index-status");
 const { mountBrowseFilters } = require("./lib/routes/browse-filters");
 const { createLibraryGenres } = require("./lib/library-genres");
+const { libAddedWindows, facetMatch, libSavedFacetIds, tagFacetDef, tagUnavailable } = require("./lib/library-focus");
 const { genreParentOf } = require("./lib/roon-direct/album-facts");
 const { mountRandomPicks } = require("./lib/routes/random-picks");
 const seededDraw = require("./lib/seeded-draw");
@@ -6590,18 +6591,6 @@ function albumFileFacts(title, subtitle, rec) {
   return null;
 }
 function albumFileFactsOf(al) { return albumFileFacts(al.title, al.subtitle, al); }
-// "Added in the last" windows, in days. Roon has this bucket too; its values
-// come from Roon's own import date, and ours from the dates this extension
-// could work out, so the numbers will not agree — which is why the sheet says
-// where they came from.
-function libAddedWindows() {
-  return [
-    { value: "7",   label: "7 days",   days: 7 },
-    { value: "30",  label: "30 days",  days: 30 },
-    { value: "90",  label: "3 months", days: 90 },
-    { value: "365", label: "A year",   days: 365 }
-  ];
-}
 
 // Format, Sample rate, Bit depth and Channels, each album under every value Roon's own Focus has it under, where that was
 // read whole (lib/roon-direct/format-sets.js, shelf-focus.md §4.4); else its one AlbumFormat, else the file scan.
@@ -6609,6 +6598,8 @@ function libFacetDefs() {
   return [
     { id: "genre",  label: "Genre",   // Roon's own genres where native mode read them (shelf-focus.md §4.4)
       values: (al) => albumGenresBest(al) },
+    // Roon's own tags (shelf-focus.md §4.4, #683): lib/library-focus.js.
+    tagFacetDef(),
     { id: "source", label: "Source",
       // Fixed order and friendly names; the chip list is built from whichever
       // of these actually occur.
@@ -6654,31 +6645,6 @@ function libFacetDefs() {
   ];
 }
 
-// Does an album pass one facet's selection?
-//
-// A value prefixed with "!" is EXCLUDED rather than included — Roon's
-// tap-again-to-invert, which is the signature Focus interaction. Encoding it in
-// the value keeps every selection a plain string array, so saved dynamic
-// playlists, the URL query and the share format all round-trip it with no
-// schema change.
-//
-// Excludes always win: asking for FLAC but not 24-bit means both must hold.
-function facetMatch(selected, values) {
-  if (!selected || !selected.length) return true;
-  const has = (v) => values.includes(v);
-  let wanted = false, sawInclude = false;
-  for (const sel of selected) {
-    if (sel.charAt(0) === "!") {
-      if (has(sel.slice(1))) return false;
-    } else {
-      sawInclude = true;
-      if (has(sel)) wanted = true;
-    }
-  }
-  // Excludes alone ("everything except Pop") must not require an include too.
-  return sawInclude ? wanted : true;
-}
-
 // ---------------------------------------------------------------------------
 // Smart playlists — named, saved library views.
 //
@@ -6692,14 +6658,8 @@ function facetMatch(selected, values) {
 // Sanitise a saved view against the SAME vocabulary libraryView accepts, so a
 // hand-edited or half-written settings.json can't produce a query that silently
 // returns the whole library (or nothing). Anything unrecognised falls back to
-// the default rather than being passed through.
-// Every facet a saved view can hold, whether its feature is on or off now (the client's LIB_FACET_IDS, the same
-// list). libFacetDefs() publishes only what is on: "label" only while Labels is on. A view sanitised by that list
-// lost its label filter for good, on loading and on the next save of any playlist (v1.9.54).
-function libSavedFacetIds() {
-  return ["genre", "source", "decade", "label", "type", "format", "rate", "bits", "chan", "letter", "added"];
-}
-
+// the default rather than being passed through. Every facet a saved view can hold: libSavedFacetIds
+// (lib/library-focus.js).
 function sanitizeLibView(v) {
   v = (v && typeof v === "object") ? v : {};
   const asList = (x) => (x === undefined || x === null ? [] : (Array.isArray(x) ? x : [x]));
@@ -7436,7 +7396,8 @@ function smartPlaylistUnavailable(sp) {
   if (!labelsEnabled && view.sort === "label") {
     return "This playlist is in label order, and Labels is off in Settings. Switch Labels on to use it.";
   }
-  return null;
+  // Tags (#683): only once the index is built, as before it no album has any. The routes ask after building it.
+  return isIndexBuilt() ? tagUnavailable(view, albumIndex.albums) : null;
 }
 
 app.get("/api/smart-playlist", async (req, res) => {
@@ -7445,15 +7406,6 @@ app.get("/api/smart-playlist", async (req, res) => {
   if (!id) return res.status(400).json({ error: "id required" });
   const sp = loadSmartPlaylists().find(p => p.id === id);
   if (!sp) return res.status(404).json({ error: "No such dynamic playlist" });
-  // Answered before any work: showing the albums a half-applied query happens
-  // to return, alongside a note saying the playlist is unavailable, would be
-  // worse than showing none.
-  const blocked = smartPlaylistUnavailable(sp);
-  if (blocked) {
-    return res.json({ playlist: sp, unavailable: blocked, tracks: [],
-                      albums: [], total: 0, album_total: 0, offset: 0 });
-  }
-
   const offset = Math.max(0, parseInt(req.query.offset, 10) || 0);
   const count  = Math.max(1, Math.min(SMART_ALBUM_PAGE,
                                       parseInt(req.query.count, 10) || SMART_ALBUM_PAGE));
@@ -7462,6 +7414,11 @@ app.get("/api/smart-playlist", async (req, res) => {
   try {
     await ensureAlbumIndex();
     if (!isIndexBuilt()) return res.status(503).json({ error: "Library index is still building" });
+    // Answered before any album is read: showing the albums a half-applied query happens to return, alongside a note
+    // saying the playlist is unavailable, would be worse than showing none. Asked once the index is built, as its tags
+    // are known only then (#683).
+    const blocked = smartPlaylistUnavailable(sp);
+    if (blocked) return res.json({ playlist: sp, unavailable: blocked, tracks: [], albums: [], total: 0, album_total: 0, offset: 0 });
 
     // The saved view, re-evaluated now — that is what makes it "smart".
     // Sliced to the playlist's own limit BEFORE paging, so "N albums left"
@@ -7530,13 +7487,13 @@ app.get("/api/smart-playlist/albums", async (req, res) => {
   if (!id) return res.status(400).json({ error: "id required" });
   const sp = loadSmartPlaylists().find(p => p.id === id);
   if (!sp) return res.status(404).json({ error: "No such dynamic playlist" });
-  // The play path needs the same answer as the detail screen, or the playlist
-  // reads "unavailable" and plays anyway.
-  const blocked = smartPlaylistUnavailable(sp);
-  if (blocked) return res.status(409).json({ error: blocked, unavailable: blocked });
   try {
     await ensureAlbumIndex();
     if (!isIndexBuilt()) return res.status(503).json({ error: "Library index is still building" });
+    // The play path needs the same answer as the detail screen, or the playlist
+    // reads "unavailable" and plays anyway; asked once the index is built, as the detail screen asks.
+    const blocked = smartPlaylistUnavailable(sp);
+    if (blocked) return res.status(409).json({ error: blocked, unavailable: blocked });
     // The SAME ordering the detail screen lists. Playing a random playlist in
     // album order would contradict the screen the user is looking at.
     const view = smartPlaylistAlbums(sp);

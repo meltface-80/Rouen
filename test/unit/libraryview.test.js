@@ -66,13 +66,13 @@ function build(opts) {
     ["delta||alpha",   { ts: 3000, src: "first-seen" }],
   ]);
   const F = loadIndexFunctions(
-    // libFacetDefs and facetMatch are EXTRACTED, not stubbed: they are the
+    // libFacetDefs is EXTRACTED, not stubbed, and facetMatch is the shipping module's: they are the
     // shipping facet vocabulary, and a stub beside them would let a facet's
     // predicate change without a single test noticing.
     ["libraryView", "artistSortName", "libraryPrefix", "libraryPrefixMax", "albumMatchesPrefix", "normalize", "albumYearOf", "albumYearKey", "albumDateOf", "albumAddedOf",
-     "libFacetDefs", "facetMatch", "albumReleaseOf", "albumFactKeys", "albumGenresOf", "albumGenresBest", "albumFileFactsOf", "albumFileFacts",
-     "libAddedWindows"],
+     "libFacetDefs", "albumReleaseOf", "albumFactKeys", "albumGenresOf", "albumGenresBest", "albumFileFactsOf", "albumFileFacts"],
     {
+      ...require("../../lib/library-focus"),   // the Focus vocabulary, moved out of index.js in 2.1.1-t20
       // libFacetDefs publishes "Record label" only when Labels is on.
       labelsEnabled: true,
       ...require("../../lib/album-quality"), seededRank: require("../../lib/seeded-draw").seededRank, formatFacetDefs: require("../../lib/album-format-facets").formatFacetDefs, releaseFacts: opts.release || createReleaseFacts(), naturalCompare, TYPE_NAMES, albumKeys: () => [],

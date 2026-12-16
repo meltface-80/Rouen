@@ -121,9 +121,9 @@ function viewAt(playsVersion, cache, stats, viewer = "*") {
   return loadIndexFunctions(
     ["libraryView", "artistSortName", "libraryPrefix", "libraryPrefixMax", "albumMatchesPrefix", "normalize",
      "albumYearOf", "albumYearKey", "albumDateOf", "albumAddedOf",
-     "libFacetDefs", "facetMatch", "albumReleaseOf", "albumGenresOf", "albumGenresBest", "albumFileFactsOf", "albumFileFacts",
-     "libAddedWindows"],
+     "libFacetDefs", "albumReleaseOf", "albumGenresOf", "albumGenresBest", "albumFileFactsOf", "albumFileFacts"],
     {
+      ...require("../../lib/library-focus"),   // the Focus vocabulary, moved out of index.js in 2.1.1-t20
       labelsEnabled: true,
       ...require("../../lib/album-quality"), seededRank: require("../../lib/seeded-draw").seededRank, formatFacetDefs: require("../../lib/album-format-facets").formatFacetDefs, releaseFacts: createReleaseFacts(), compareCatalogue, TYPE_NAMES, albumKeys: () => [],
       albumYearCache: new Map([["alpha||a", "1990"], ["bravo||b", "2000"], ["charlie||c", "2010"]]),

@@ -73,10 +73,11 @@ function world() {
      "releaseDayBatches", "mbBatchUrl", "mbAlbumClause", "mbQuote", "albumTitleVariants",
      "canonText",
      "libraryView", "artistSortName", "libraryPrefix", "libraryPrefixMax", "albumMatchesPrefix",
-     "albumYearOf", "albumDateOf", "albumAddedOf", "libFacetDefs", "facetMatch", "albumReleaseOf",
+     "albumYearOf", "albumDateOf", "albumAddedOf", "libFacetDefs", "albumReleaseOf",
      "albumGenresOf", "albumGenresBest", "albumFileFactsOf", "albumFileFacts",
-     "libAddedWindows", "normalize"],
+     "normalize"],
     {
+      ...require("../../lib/library-focus"),   // the Focus vocabulary, moved out of index.js in 2.1.1-t20
       albumKey: K.albumKey,
       ...require("../../lib/album-quality"), seededRank: require("../../lib/seeded-draw").seededRank, formatFacetDefs: require("../../lib/album-format-facets").formatFacetDefs, releaseFacts: createReleaseFacts(), compareCatalogue, TYPE_NAMES, albumKeys: () => [],
       albumIndex: { albums, count: albums.length, builtAt: 1 },

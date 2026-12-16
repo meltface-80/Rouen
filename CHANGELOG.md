@@ -6,6 +6,27 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.1.1-t20] — 2026-12-16
+
+### Added
+
+- **Tag in the Library Focus (#683).** The release notes said Rouen reads Roon's tags, and it did, but only the old
+  filter sheet used them. The Library's Focus now has a Tag section, after Genre: each album's own Roon tags, read
+  from your Roon server with native mode on. Tap once to include a tag, again to exclude it, as on every facet; each
+  chip says how many albums have it, and the section says how many albums have a tag at all. The Tag section is there
+  only when your albums have tags in Roon, or a tag is chosen. A chosen tag keeps filtering when no album has it any
+  more (native mode down, or the tag removed in Roon), and its chip stays in the section to clear. A Dynamic Playlist
+  can filter by tag; when no album has a tag it says so rather than showing no albums. Moved to Roon, such a playlist
+  is stopped, named: Rouen doesn't write tags into a Roon smart playlist yet. The design: `shelf-focus.md` §4.4. The
+  gates: `test/unit/library-focus-tag.test.js` and `test/dom/focus-tag.test.js`.
+
+### Changed
+
+- The Focus's own vocabulary (the facets a saved view holds, the Added windows, the include-exclude match) moved out
+  of `index.js` into `lib/library-focus.js`, and the chips' include-exclude-clear cycle out of `public/app.js` into
+  `public/lib-view.js`, unchanged. A Dynamic Playlist's page and its play ask whether it is unavailable once the
+  library index is built rather than before, so a playlist opened at startup still says why.
+
 ## [2.1.1-t19] — 2026-12-16
 
 ### Fixed
