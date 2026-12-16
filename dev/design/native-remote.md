@@ -912,6 +912,9 @@ Otherwise:
   or delete is only said;
 - **partly taken** (one album's tracks refused): believed for the rest, and the tracks not taken go
   to Rouen's own playlist of that name.
+- **the first add after an update** (2.1.1-t22, `roon-native.md` §3): End is a plain number (1), so the playlist's
+  last track is read before it and after; put anywhere but the end, it is said and not also kept in Rouen's own (it
+  was made), and adds are not sent until the next update: each goes to Rouen's own playlist, as one not sent.
 
 "Rouen's own playlist of that name" is the one there is, else a new one; the reason Roon didn't take
 it is the last thing said. An add takes no more than Rouen's own playlists do (200 tracks, 30
@@ -3189,7 +3192,9 @@ the household's alone until then).
 - **PlayParameters** as `Roon_Broker_Api_PlayParameters_Adapter` writes it, each member left out at its default:
   `Priority` (an enum, the protocol's integer) **Now 0** for Play Now and Shuffle, left out; **Next 3** for Add Next;
   **Queue 4** for Queue (the values read from `Roon.Broker.Api.dll`'s `PlayPriority`, 2026-12-14: Now 0, Interrupt 1,
-  PlayBefore 2, Next 3, Queue 4). `Shuffle` true for Shuffle alone. Nothing else is sent.
+  PlayBefore 2, Next 3, Queue 4). `Shuffle` true for Shuffle alone. Nothing else is sent. Next and Queue are read back
+  from the zone's queue on their first after an update (2.1.1-t22, `roon-native.md` §3): put anywhere else, the kind
+  goes the official way until the next update.
 - **The album** is the server's own: the record at that place in the whole library (no list narrowing it, or a
   Decade's, whose places are the whole library's; a Genre's, Tag's or Label's place is in the official API's list of
   it, not the library's) whose server album native mode read, and, when the caller names the album it means, that
@@ -4334,7 +4339,9 @@ hidden copy's own tile the hidden copy:
   the server after an update), as a playlist's play does (§19.10), not for the read (`readsOff`, §19.4: the list in
   force read on this connection), which is what it stands in for. None kept on this connection (it reconnected since):
   "That album hasn't been sent on this connection to your server yet; open the Library again." The official way is
-  never taken for a live offset: the official list has no such place.
+  never taken for a live offset: the official list has no such place. A play of one not sent the server's way (refused,
+  or Add Next or Queue off since a read-back, `roon-native.md` §3, whose why names the official way) is answered with
+  why and "This album plays the official way only once your library has been read." (2.1.1-t22, the review).
 
 Those three routes answer a live offset while reached; every other offset, and everything else that needs the list
 (hearts, Listen later, an album's extras, the Shelf), still says "Reading your library…" until it is read.

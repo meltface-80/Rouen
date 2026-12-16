@@ -96,7 +96,27 @@ test("status: each kind for the Native mode board", () => {
     { kind: "trackHearts", name: "track hearts", state: "unused" },
     { kind: "later", name: "Listen later", state: "checking" },
     { kind: "queueMoves", name: "queue moves", state: "unused" },
-    { kind: "repeat", name: "repeat", state: "off", why: "why" }] });
+    { kind: "repeat", name: "repeat", state: "off", why: "why" },
+    // 2.1.1-t22: where a play or a playlist change puts its tracks (first-places.js).
+    { kind: "playNext", name: "Add Next plays", state: "unused" },
+    { kind: "playQueue", name: "Queue plays", state: "unused" },
+    { kind: "playlistAdds", name: "playlist adds", state: "unused" },
+    { kind: "playlistMoves", name: "playlist moves", state: "unused" }] });
+});
+
+test("heldWhy: what gate() would refuse at once (off, or the check pending), asked without starting a check", () => {
+  assert.equal(rig(null).fw.heldWhy("playlistAdds"), PENDING, "pending");
+  const r = rig();
+  assert.equal(r.fw.heldWhy("playlistAdds"), null);
+  assert.deepEqual(r.fw.gate("playlistAdds"), { go: true, first: true }, "heldWhy started a check: this would be refused as checking");
+  r.fw.otherwise("playlistAdds", "put elsewhere");
+  assert.equal(r.fw.heldWhy("playlistAdds"), "put elsewhere");
+  assert.equal(r.fw.heldWhy("playlistMoves"), null, "one kind's");
+});
+
+test("2.1.1-t22's kinds are kept across a restart, as every kind is", () => {
+  assert.deepEqual(kept({ since: "x", checked: { playNext: 1, playlistAdds: 2 }, off: { playQueue: { why: "w", at: 3 }, playlistMoves: { why: "m" } } }),
+    { since: "x", checked: { playNext: 1, playlistAdds: 2 }, off: { playQueue: { why: "w", at: 3 }, playlistMoves: { why: "m", at: 0 } } });
 });
 
 test("what settings.json holds is read safely", () => {

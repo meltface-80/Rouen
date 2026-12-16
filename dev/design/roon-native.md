@@ -148,14 +148,19 @@ methods catalogued; typed wrappers generated for all of them.
   loop.
 - **The first write of each kind after an update is read back** (2.1.1-t10; gap 5 of the risk analysis of Rouen's writes,
   the owner, 2026-12-15: "Read back first write"). Some writes carry a state as a plain number: a heart's favourite or
-  ban, Listen Later's state, a queue move's place (before or after), a zone's repeat mode. If an update of Rouen or of
-  your server changed what a number means, the write would still be taken, and wrong. So after each update the first
+  ban, Listen Later's state, a queue move's place (before or after), a zone's repeat mode, and from 2.1.1-t22 (the owner,
+  2026-12-16: "Yes, add them to the read-back") a play's place in the queue and an add's or a move's in a Roon playlist.
+  If an update of Rouen or of your server changed what a number means, the write would still be taken, and wrong. So after each update the first
   write of each of these kinds is read back from the server before a second one is sent, and a kind whose first write
   reads back otherwise stays off until Rouen or your server updates again, kept across restarts.
   - **The kinds**, each checked on its own: album hearts and track hearts (`Library::FavoriteOrBan`, its two forms),
     Listen Later (`SetListenLaterState`, a put on and a take off alike), queue moves (`Queue::MoveItems`: played next and
     moved to the end; a removal carries no number and is not one), and repeat (`Zone::SetLoop`; shuffle and Radio are
-    true or false and are not).
+    true or false and are not); and (2.1.1-t22, `first-places.js`, `first-queue.js`) Add Next plays and Queue plays
+    (`PlayParameters`' Priority, Next 3 and Queue 4, as `PlayAlbum`, `PlayTrack` and `PlayPlaylist` send it, for an album,
+    a track or a playlist of the library or of TIDAL or Qobuz; Play Now and Shuffle send none, and Start Radio is
+    `PlaySwim`'s, which has none), playlist adds (`InsertTracks` and `InsertAlbums` at End, 1) and playlist moves
+    (`Playlists::MoveItems`, After 2 or Before 3; a removal carries none).
   - **An update** is what the check after every update (above) already finds: Rouen's version, your server's version or
     your server itself differing from what was recorded. A version not known on one side (your server found before it
     has said its version, or by a way that doesn't say it) is no update, as that check counts it: the state is kept, and
@@ -164,27 +169,45 @@ methods catalogued; typed wrappers generated for all of them.
   - **Read back as sent**: the server's own value, read after the write, is what was asked — a track's favourite as the
     server pushes the track back; an album's at the next read of the library (the server does not push the album back,
     `native-remote.md` §8.5), or a push showing it; Listen Later's list read again; the queue read again; the zone's
-    repeat as the official API shows it once the control's watch ends. The kind is checked, and its writes go as before
-    until the next update.
+    repeat as the official API shows it once the control's watch ends; for a play, the zone's queue read before it is
+    sent and again after (`Queue::GetItems`), the new tracks all straight after the one playing, which still plays (Add
+    Next), or all straight after the last track to come (Queue); for a playlist add, the playlist's page holding its last
+    track read before and after (`VirtualItemsQuery`), longer, with that track still where it stood; a playlist move, as
+    every move is (`playlist-edit.md` §4.2). The kind is checked, and its writes go as before until the next update.
   - **Read back otherwise**: the server's own value, read after the write, is something else (for repeat, a mode that is
     neither the one sent nor the one before: still the one before is not read back, below; for a track heart, a push
     that doesn't show it is waited past for twice as long again, as it may be one for something else; for a queue move,
-    only a queue otherwise as it was: one another app changed meanwhile is not read back). The kind is off until the
+    only a queue otherwise as it was: one another app changed meanwhile is not read back; for a play, none of the new
+    tracks where asked, the new ones one run, and from the one playing on every track as it was, in order (new tracks in
+    two places, or a track to come moved, gone or not read, may be another app's: not read back), Roon Radio off, since
+    a track it adds may stand where the new ones would go; for a playlist add, the playlist's old last track still its
+    last, so what was added went before it; for a playlist move, only a page otherwise as it was, with the moved track on
+    it and not at its old place: still there, the move wasn't made, and that is not read back). The kind is off until the
     next update: each write of it is refused with why, naming what was written so it can be looked at in your server's
-    own app, and what has a fallback falls back to it (repeat to the official API); queue moves are refused, removing
-    tracks still works. Listen Later off is as native mode off for it (2.1.1-t13, the review): Rouen's own list is the
+    own app, and what has a fallback falls back to it (repeat to the official API; Add Next and Queue to the official
+    API, as any play native mode can't send, except an album of the Library read from your server while your library is
+    being read, which has no official way yet (`native-remote.md` §19.30): refused, why said and that it plays once the
+    library has been read; a playlist add to Rouen's own playlist of that name, as an add Roon didn't take, and with
+    adds off or the check after an update pending no new playlist is made for one in Roon, to stand there empty);
+    queue moves and playlist moves are refused, removing tracks still works. The write read back otherwise is
+    answered with that why, not as done (it was made, somewhere else), and never made again another way; a playlist
+    add's tracks your server didn't take are still kept in Rouen's own playlist of that name, as on an add believed. Listen Later off is as native mode off for it (2.1.1-t13, the review): Rouen's own list is the
     list, shown and changed, and nothing is sent until the next update moves it onto your server's. Album hearts off
     leaves the album's heart shown as your server has it, a tap on it saying why, and track hearts as they are: each kind
     is checked on its own. Nothing is written to undo it: an undo would send the same number.
   - **Not read back** (refused, no answer, the connection gone, nothing pushed in time, the list or queue not readable, a
-    queue move with nothing to move, a repeat the zone left as it was or already showed): nothing is known, so the kind
+    queue move with nothing to move, a repeat the zone left as it was or already showed; a play on a queue with no track
+    to come, where Add Next's place is Queue's, or whose one playing moved on under an Add Next, where Play Now's place
+    looks the same; an add to an empty playlist, where its end is its start): nothing is known, so the kind
     is not counted checked, each kind's own fallback for that connection applies as before, and its next write is read
     back as the first. An album heart's read-back at the next library read (or a push) still decides it, while the kind
     is unchecked.
   - **One at a time**: while a kind's first write waits to be read back, a second of that kind waits for it (2.1.1-t13,
     the review: refused, a second tap would have gone through a fallback, or been lost), up to 30 s, then goes as the
     read-back decided: as before, refused when the kind went off, or as the first again when it was not read back; still
-    waiting after 30 s, it is refused ("checking"). Track hearts and queue edits already go one at a time. Rouen's own
+    waiting after 30 s, it is refused ("checking"), and a play or a playlist add refused so goes its fallback's way. A
+    first play or playlist add is answered once it is read back (a second or so; up to three reads a second apart).
+    Track hearts, queue edits and playlist edits already go one at a time. Rouen's own
     Listen Later moving onto your server's sends its first album alone and the rest only once that one reads back. Album
     hearts are the exception: their read-back waits for the next library read, so each is answered at once, and each sent
     before that read is judged by it.

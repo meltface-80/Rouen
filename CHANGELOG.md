@@ -6,6 +6,43 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.1.1-t22] — 2026-12-16
+
+### Changed
+
+- **Add Next, Queue, and adding to or moving tracks in a Roon playlist are read back after an update.** The owner,
+  2026-12-16: "Yes, add them to the read-back". Since 2.1.1-t13 the first heart, Listen Later change, queue move and
+  repeat after an update of Rouen or of your server is read back before a second is sent, as each carries a state as a
+  plain number whose meaning an update could change. Four more writes carry one and went unchecked: Add Next and Queue
+  (Roon's play priority, 3 and 4, sent with a library, TIDAL or Qobuz album, track or playlist), an add to a Roon
+  playlist (at the end, 1) and a playlist move (after or before a track, 2 and 3). Each is now a kind of its own, on the
+  Native mode board's "Checked since the last update". After an update:
+  - the first Add Next or Queue reads the zone's queue before it is sent and again after. Its tracks straight after
+    the one playing (Add Next) or after the last track to come (Queue) is as sent. Anywhere else, in one run, the
+    tracks to come otherwise as they were and Roon Radio off, the play is said to have gone elsewhere, and that kind
+    goes the official way until the next update. An album of the Library read from your server while your library is
+    being read has no official way yet: its play says so.
+  - the first add to a Roon playlist reads the playlist's last track before it and after. Still in its place is as sent.
+    Still last (what was added went before it) is said, not also kept in Rouen's own playlist (the tracks your server
+    didn't take still are), and adds go to Rouen's own playlists until the next update, with no new playlist made in
+    Roon for one, to stand there empty.
+  - the first playlist move is judged by the read-back every move already had. Not shown, the page otherwise as it was
+    and the moved track somewhere other than its old place, moves are refused until the next update; removing tracks
+    still works.
+  - anything not readable or not telling (an empty queue or playlist, another app's change meanwhile, new tracks in two
+    places, the track playing moving on under an Add Next, a move not made) is not counted, and the next one is read
+    back as the first.
+
+  The class of error is the same as gap 5's: a state sent as a number whose meaning an update could change, written
+  unchecked. The gates are `test/unit/roon-direct-first-places.test.js`, its stand-in servers putting tracks where Add
+  Next, Queue, End, After and Before would put them under a renumbering, and `roon-direct-first-writes.test.js`'s
+  kinds, with the review's cases (another app's tracks, a move not made, a page that came short, a playlist not made
+  while adds are held, the tracks not taken kept) in it, `playlists-native.test.js` and the DOM suite's
+  `playlists-native.test.js`. `roon-native.md` §3, `playlist-edit.md` §4.2 and `native-remote.md` §11.3, §19.4 and
+  §19.30 are edited to match.
+- `first-places.js` (the gate and the read-back, and a playlist's end) and `first-queue.js` (a zone's queue) are new
+  modules; `PAGE_ROOM` moves to `playlist-items.js` for both readers of a playlist's page.
+
 ## [2.1.1-t21] — 2026-12-16
 
 ### Changed

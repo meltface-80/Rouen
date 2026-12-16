@@ -29,11 +29,13 @@ window.__installFetch(function (url, init) {
   if (url.indexOf("/api/roon-playlists") > -1) {
     if (!post) return window.__json(${native ? `{ available: true, playlists: [{ id: "aa", name: "Morning", tracks: 3 }] }` : `{ available: false, why: "Your server didn't send its playlists to Rouen." }`});
     window.__native.push([url.replace(/^.*\\/api/, "/api"), post]);
-    // The first add taken and shown; the second not shown: the page keeps it in Rouen; the third partly taken.
+    // The first add taken and shown; the second not shown: the page keeps it in Rouen; the third partly taken; the
+    // fourth partly taken, and what was taken put elsewhere (the first since an update, roon-native.md §3).
     var nth = window.__native.length;
     if (url.indexOf("/add") > -1) return window.__json(nth === 1
       ? { ok: true, via: "roon", id: "aa", name: "Morning", added: 1, missing: [], kept: [] }
       : nth === 2 ? { ok: false, fallback: true, why: "Roon didn't show what was added to \\"Morning\\".", name: "Morning" }
+      : nth === 4 ? { ok: false, error: "Adds go to Rouen's own playlists.", name: "Morning", made: true, kept: ["My Old Man"], why: "Your server refused the tracks." }
       : { ok: true, via: "roon", id: "aa", name: "Morning", added: 1, missing: [], kept: ["My Old Man"], why: "Your server refused the tracks." });
     return window.__json({ ok: true });
   }
@@ -75,6 +77,11 @@ const DRIVER = `
   await window.__sleep(400);
   pick(/^Morning/);
   await window.__sleep(400);
+  window.RouenPlaylists.openAddSheet([${JSON.stringify(ENTRY)}, ${JSON.stringify(ENTRY2)}], null);
+  await window.__sleep(400);
+  pick(/^Morning/);
+  await window.__sleep(400);
+  T("toast", (document.getElementById("toast") || {}).textContent || "");
   T("native", window.__native.slice(0, 2));
   T("mine", window.__mine.slice());
   // The Playlists screen, and a Roon playlist's page.
@@ -91,7 +98,7 @@ const DRIVER = `
   var ren = Array.prototype.find.call(document.querySelectorAll(".playlist-actions .overflow-menu .sel-menu-item"), function (b) { return b.textContent === "Rename"; });
   if (ren) ren.click();
   await window.__sleep(300);
-  T("after", window.__native.slice(3));
+  T("after", window.__native.slice(4));
 `;
 
 test("native mode able: Roon's playlists in the sheet, a fallback kept in Rouen, Rouen's own marked, Rename on Roon's page", { skip: !harness.available }, async () => {
@@ -103,7 +110,10 @@ test("native mode able: Roon's playlists in the sheet, a fallback kept in Rouen,
   // The second, not shown by Roon: kept in Rouen's own playlist of that name — the one there is, not a new one.
   // The third, partly taken: only the track Roon didn't take kept there.
   assert.deepEqual(r.mine.map((m) => [m.id, m.name, m.tracks.map((t) => t.title)]),
-    [["u2", undefined, ["All I Want"]], ["u2", undefined, ["My Old Man"]]], "an add Roon didn't show was dropped, or made a second Rouen playlist");
+    [["u2", undefined, ["All I Want"]], ["u2", undefined, ["My Old Man"]], ["u2", undefined, ["My Old Man"]]],
+    "an add Roon didn't show was dropped, or made a second Rouen playlist");
+  // The fourth: what Roon didn't take kept there as well, and then why the rest went elsewhere, said last.
+  assert.equal(r.toast, "Adds go to Rouen's own playlists.");
   assert.deepEqual(r.subtitles, ["2 tracks · In Rouen only", "1 track · In Rouen only", "3 Tracks"]);
   assert.deepEqual(r.menu, ["Share", "Edit playlist", "Rename", "Delete"], "Edit playlist from 2.0.4-t13 (playlist-edit.md §4.1)");
   assert.deepEqual(r.after, [["/api/roon-playlists/rename", { id: "aa", name: "Evening" }]]);
