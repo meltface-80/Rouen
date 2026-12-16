@@ -22,6 +22,8 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { loadIndexFunctions, indexSource } = require("../lib/extract");
+// The rungs, containment and the credit checks: lib/shared-album.js since 2.1.1-t18, wired to these same helpers.
+const { loadWithSharedAlbum } = require("../lib/shared-album-load");
 
 let Database = null;
 try { Database = require("better-sqlite3"); } catch (e) {
@@ -60,14 +62,12 @@ function build(rows) {
     }
   }
 
-  const F = loadIndexFunctions(
-    ["resolveSharedAlbum", "findSharedAlbum", "libraryLookup", "playsForTrack",
+  const F = loadWithSharedAlbum(
+    ["resolveSharedAlbum", "libraryLookup", "playsForTrack",
      "shareTrackRecord", "resolveSharedEntry", "userTrackRecord",
      "shareText", "shareInt", "shareTextMax",
      "normalize", "canonText", "canonArtist", "albumKey", "albumKeys",
      "albumTitleVariants", "creditHasArtist", "namesEqualLoose",
-     "isCompilationCredit", "sharedCreditAgrees", "titleContainsPhrase",
-     "findSharedAlbumByContainment", "sharedContainmentMinWords",
      "trackTitleKeys", "albumKeysForTrack", "resolveSharedByTrackIndex"],
     {
       labelsDb: db,
