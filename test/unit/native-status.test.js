@@ -21,9 +21,9 @@ const merged = (patch) => Object.assign({}, ALL_WELL, patch);
 
 test("THE one: all well — every row green but an add never asked for, in the pane's order", () => {
   const rows = boardRows(ALL_WELL);
-  assert.deepEqual(rows.map((r) => r.id), ["connection", "library", "hearts", "later", "smart", "playlists", "add", "controls", "releases"]);
+  assert.deepEqual(rows.map((r) => r.id), ["connection", "library", "hearts", "later", "smart", "playlists", "add", "controls", "writes", "releases"]);
   assert.deepEqual(lights(rows), { connection: "green", library: "green", hearts: "green", later: "green", smart: "green", playlists: "green", add: "grey",
-    controls: "grey", releases: "grey" });
+    controls: "grey", writes: "grey", releases: "grey" });
   assert.equal(lineOf(rows, "library"), "Your server's own list: 12,968 albums.");
   assert.equal(lineOf(rows, "playlists"), "Your server's playlists: 3 playlists.");
   for (const r of rows) assert.ok(r.name && r.line, `${r.id} has no name or line`);
@@ -100,6 +100,26 @@ test("a move or copy under way is grey, not red; one more than three left is cou
   assert.match(lineOf(many, "playlists"), /^5 playlists of Rouen's own stay in Rouen: "P0": refused; "P1": refused; "P2": refused; and 2 more$/);
 });
 
+test("2.1.1-t10 (gap 5): the writes read back since an update — waiting, not used, checked, being read, off and why", () => {
+  const w = (kinds, since = "2.1.1|2.0 (1500)|core") => boardRows(merged({ writes: { since, kinds } }));
+  const k = (kind, name, state, why) => (why ? { kind, name, state, why } : { kind, name, state });
+  const pending = w([k("repeat", "repeat", "unused")], null);
+  assert.deepEqual([lights(pending).writes, lineOf(pending, "writes")], ["grey", "Waiting for the check after an update."]);
+  const none = boardRows(merged({ writes: null }));
+  assert.equal(lights(none).writes, "grey", "no keeper is not a failure");
+  const unused = w([k("albumHearts", "album hearts", "unused"), k("repeat", "repeat", "unused")]);
+  assert.deepEqual([lights(unused).writes, lineOf(unused, "writes")], ["grey",
+    "Not used since the update: album hearts, repeat (each read back on its first use)."]);
+  const some = w([k("albumHearts", "album hearts", "checked"), k("later", "Listen later", "checking"), k("repeat", "repeat", "unused")]);
+  assert.deepEqual([lights(some).writes, lineOf(some, "writes")], ["green",
+    "Read back as sent: album hearts. Being read back: Listen later. Not used since the update: repeat (each read back on its first use)."]);
+  const off = w([k("albumHearts", "album hearts", "checked"), k("queueMoves", "queue moves", "off", "the queue showed it elsewhere")]);
+  assert.deepEqual([lights(off).writes, lineOf(off, "writes")], ["red",
+    "Off until Rouen or your server updates again: queue moves (the queue showed it elsewhere). Read back as sent: album hearts."]);
+  const down = boardRows(merged({ status: Object.assign({}, UP, { on: false }), writes: { since: "x", kinds: [k("repeat", "repeat", "off", "no")] } }));
+  assert.equal(lights(down).writes, "grey", "native mode off said as a failure");
+});
+
 /** The route against stubs: o.throws makes Roon's smart playlists' read throw. */
 function rig(o = {}) {
   const routes = {};
@@ -113,6 +133,8 @@ function rig(o = {}) {
     adder: { lastAdd: () => null },
     transport: { lastControl: () => ({ ok: true, why: null, at: 1, what: "pause" }) },
     editFacts: { status: () => ({ running: false, last: { read: 8, albums: 8, whole: true, why: null, kept: { kept: 3 } } }) },
+    firstWrites: { status: () => ({ since: "2.1.1|2.0 (1500)|core", kinds: [{ kind: "albumHearts", name: "album hearts", state: "unused" },
+      { kind: "repeat", name: "repeat", state: "checked" }] }) },
   };
   const np = { list: async () => ({ available: true, playlists: [] }), copyProgress: () => IDLE };
   mountNativeStatus(app, { native: () => native, nativePlaylists: () => np, laterRows: () => 0, smartRows: () => 0, userRows: () => 0,
@@ -157,7 +179,8 @@ test("v1.9.67-t6: catalogue numbers and kinds — the walk's state, and what eve
 test("the route: the rows, a read that throws a red row of its own, the moves asked for only with native mode on", async () => {
   const { res, kicked } = await rig()();
   assert.deepEqual(lights(res.body.rows), { connection: "green", library: "green", hearts: "green", later: "green", smart: "green", playlists: "green", add: "grey",
-    controls: "green", releases: "green" });
+    controls: "green", writes: "green", releases: "green" });
+  assert.equal(lineOf(res.body.rows, "writes"), "Read back as sent: repeat. Not used since the update: album hearts (each read back on its first use).");
   assert.equal(lineOf(res.body.rows, "releases"), "Your server's values read: 8 albums, 3 changes. Numbers held for 2 albums (tags 2); kinds for 1 album (your server 1).");
   assert.deepEqual(kicked, [1, 2], "the moves weren't asked for on an open of the board");
   const t = await rig({ throws: true, kickThrows: true })();

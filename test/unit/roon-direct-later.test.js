@@ -61,7 +61,7 @@ async function rig(t, faults, o = {}) {
   assert.ok(await until(() => reads.length >= 1 && s1.albums()), "the library was never read");
   // later.js with short waits, on the same connection (a test sends nothing else at the same time).
   const quick = createLater({ reader: s1.later, link, inTurn: (fn) => fn(), on: () => true, profile: o.requestProfile ? () => s1.actingFor() : () => null, chosen: () => (o.profile || null), albums: () => s1.albums(),
-    finder: s1.finder, keyOf: o.keyOf || keyOf, confirmMs: 300, pollMs: 50 });
+    finder: s1.finder, keyOf: o.keyOf || keyOf, confirmMs: 300, pollMs: 50, first: o.first ? s1.firstWrites : undefined });
   return { core, s1, link, listenLater, quick, changes: () => changes };
 }
 
@@ -265,4 +265,82 @@ test("§13.2, the review: a device with no Roon profile asks for no read of Roon
   assert.equal(later.entryOf({ title: "Dummy", artist: "Portishead" }), null);
   await new Promise((r) => { setTimeout(r, 20); });
   assert.equal(reads, 0, "THE one: a read asked for a device with none");
+});
+
+// 2.1.1-t10 (gap 5, roon-native.md §3): the first change to Roon's Listen later since an update, read back before a second.
+const laterState = (w) => w.s1.firstWrites.status().kinds.find((k) => k.kind === "later");
+
+test("the first change since an update: shown, checked, and the next goes as before", async (t) => {
+  const w = await rig(t, {}, { first: true });
+  assert.equal(laterState(w).state, "unused");
+  assert.deepEqual(await w.quick.set({ title: "Dummy", artist: "Portishead" }, true), { ok: true, on: true, albumId: LIB_ID(3) });
+  assert.equal(laterState(w).state, "checked");
+  assert.equal((await w.quick.set({ title: "Dummy", artist: "Portishead" }, false)).ok, true);
+});
+
+test("the first read and not shown: off until an update, said; the next is not sent, nor is a move's", async (t) => {
+  const w = await rig(t, { laterSetIgnored: true }, { first: true });
+  const r = await w.quick.set({ title: "Dummy", artist: "Portishead" }, true);
+  assert.match(r.notShown, /didn't show "Dummy" on it after Rouen's first change to it since the last update, so Rouen keeps Listen later itself/);
+  assert.deepEqual([laterState(w).state, laterState(w).why], ["off", r.notShown]);
+  assert.deepEqual(await w.quick.set({ title: "Moon Safari", artist: "Air" }, true), { notSent: r.notShown });
+  w.quick.move([{ title: "Moon Safari", artist: "Air" }], () => {});
+  assert.ok(await until(() => !w.quick.moveProgress().running));
+  assert.deepEqual(w.quick.moveProgress().done.map((d) => [d.result, d.why]), [["failed", r.notShown]]);
+  assert.equal(w.core.rec.laterSets.length, 1, "sent while Listen later is off");
+});
+
+test("the review: a second change while the first is read back waits for it, then goes, or is refused once it is off; one never sent leaves the next as the first", async (t) => {
+  // Two Smart Picks put aside at once (index.js runs their puts together): the second is sent once the first shows, not
+  // kept on Rouen's own list, where it would not be shown while your server's list is.
+  const s = await rig(t, {}, { first: true });
+  const both = await Promise.all([s.quick.set({ title: "Dummy", artist: "Portishead" }, true), s.quick.set({ title: "Moon Safari", artist: "Air" }, true)]);
+  assert.deepEqual(both.map((x) => "ok" in x && x.ok), [true, true], "both sent: " + JSON.stringify(both));
+  assert.equal(s.core.rec.laterSets.length, 2);
+  assert.equal(laterState(s).state, "checked");
+  const w = await rig(t, { laterSetIgnored: true }, { first: true });
+  const a = w.quick.set({ title: "Dummy", artist: "Portishead" }, true);
+  assert.ok(await until(() => w.core.rec.laterSets.length === 1));
+  const second = await w.quick.set({ title: "Moon Safari", artist: "Air" }, true);
+  const first = await a;
+  assert.ok("notShown" in first);
+  assert.deepEqual(second, { notSent: first.notShown }, "the first read back otherwise: the second hears it is off");
+  assert.equal(w.core.rec.laterSets.length, 1);
+  const r = await rig(t, { refuseLaterSet: true }, { first: true });
+  assert.ok("notSent" in (await r.quick.set({ title: "Dummy", artist: "Portishead" }, true)));
+  assert.equal(laterState(r).state, "unused", "a refusal read as the server showing otherwise");
+  assert.ok("notSent" in (await r.quick.set({ title: "Moon Safari", artist: "Air" }, true)));
+  assert.equal(r.core.rec.laterSets.length, 2, "the next after one never sent was held back");
+});
+
+test("a move: the first since an update goes alone and is read back; read back otherwise, the rest stay on Rouen's list", async (t) => {
+  const rows = [{ title: "Moon Safari", artist: "Air" }, { title: "Homogenic", artist: "Björk", service: "qobuz" }];
+  const w = await rig(t, {}, { first: true });
+  const moved = [];
+  w.quick.move(rows, (x) => moved.push(x.title));
+  assert.ok(await until(() => !w.quick.moveProgress().running));
+  assert.deepEqual(moved, ["Moon Safari", "Homogenic"]);
+  assert.equal(laterState(w).state, "checked");
+  const o = await rig(t, { laterSetIgnored: true }, { first: true });
+  o.quick.move(rows, () => {});
+  assert.ok(await until(() => !o.quick.moveProgress().running));
+  const done = o.quick.moveProgress().done;
+  assert.deepEqual(done.map((d) => d.result), ["not-shown", "failed"]);
+  assert.equal(done[1].why, laterState(o).why);
+  assert.equal(o.core.rec.laterSets.length, 1, "the rest sent after the first was read back otherwise");
+});
+
+test("the review: Rouen's own list moving while a change's first is read back waits for it, its albums not marked failed", async (t) => {
+  const w = await rig(t, {}, { first: true });
+  // Another device's first change since the update, being read back while the move starts (held here until it is).
+  assert.deepEqual(w.s1.firstWrites.gate("later"), { go: true, first: true });
+  const moved = [];
+  w.quick.move([{ title: "Moon Safari", artist: "Air" }, { title: "Homogenic", artist: "Björk", service: "qobuz" }], (x) => moved.push(x.title));
+  await new Promise((r) => { setTimeout(r, 300); });
+  assert.equal(w.quick.moveProgress().running, true, "it waits");
+  assert.equal(w.core.rec.laterSets.length, 0, "nothing sent meanwhile");
+  w.s1.firstWrites.shown("later");
+  assert.ok(await until(() => !w.quick.moveProgress().running));
+  assert.deepEqual(w.quick.moveProgress().done.map((d) => [d.title, d.result]), [["Moon Safari", "moved"], ["Homogenic", "moved"]]);
+  assert.deepEqual(moved, ["Moon Safari", "Homogenic"]);
 });
