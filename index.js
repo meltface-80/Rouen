@@ -59,6 +59,8 @@ const { mountBrowseFilters } = require("./lib/routes/browse-filters");
 const { createLibraryGenres } = require("./lib/library-genres");
 const { genreParentOf } = require("./lib/roon-direct/album-facts");
 const { mountRandomPicks } = require("./lib/routes/random-picks");
+const seededDraw = require("./lib/seeded-draw");
+const { seededRank, requestSeed } = seededDraw;
 const { mountBackups } = require("./lib/routes/backups");
 const { mountLibraryAlbums } = require("./lib/routes/library-albums");
 const { createChoices } = require("./lib/choices");
@@ -815,21 +817,12 @@ async function navigateToAlbumList(sessionKey, filter) {
 // the album offset, which is stable as long as the library isn't changing.
 // Optionally constrained to a genre or tag (see navigateToAlbumList).
 // ---------------------------------------------------------------------------
-// `want` records out of `pool` (index records), as tiles: the seeded choice
-// when a seed is given (see seededPick), a fresh random one otherwise. The two
-// index-backed paths of pickRandomAlbums share it. The live-browse path below
-// has no stable pool to seed against — the list is Roon's, read per request —
-// so it never takes a seed, and the app does not ask it to re-read.
+// `want` records out of `pool` (index records), as tiles, one of each album (#693): the seeded choice when a seed is
+// given, a fresh one otherwise (lib/seeded-draw.js). The two index-backed paths of pickRandomAlbums share it. The
+// live-browse path below has no stable pool to seed against — the list is Roon's, read per request — so it never takes
+// a seed, and the app does not ask it to re-read.
 function pickFromIndex(pool, want, seed) {
-  let chosen;
-  if (seed !== null && seed !== undefined) {
-    chosen = seededPick(pool, want, seed);
-  } else {
-    const picked = new Set();
-    while (picked.size < want) picked.add(Math.floor(Math.random() * pool.length));
-    chosen = [...picked].map(i => pool[i]);
-  }
-  return chosen.map(al =>
+  return seededDraw.draw(pool, want, seed, listenKey).map(al =>
     withSource({ offset: al.offset, title: al.title || "", subtitle: al.subtitle || "", image_key: al.image_key || null }, al));
 }
 async function pickRandomAlbums(count, filter, seed) {
@@ -6886,45 +6879,8 @@ function albumsWithAddedDate() {
   for (const al of albumIndex.albums) if (albumAddedOf(al) !== null) n++;
   return n;
 }
-// Deterministic shuffle: paging must not reshuffle between requests, so the
-// order is a pure function of (album, seed) rather than Math.random().
-function seededRank(str, seed) {
-  let h = seed >>> 0;
-  for (let i = 0; i < str.length; i++) { h = (h * 31 + str.charCodeAt(i)) >>> 0; }
-  return h;
-}
-// A seeded CHOICE, for the rows that are random but have to be re-readable
-// (v1.8.65). "Random albums" and "Not played in 6 months" are a random pick the
-// user is looking at, and a live screen re-reads them when the data behind them
-// moves — a badge, a play. A re-read that re-rolled the pick would swap every
-// tile under the user for nothing they could see. With a seed the row is a pure
-// function of (seed, library): the same albums in the same order, less any that
-// stopped qualifying — an album played drops out of "Not played" and the next
-// takes the last place, and nothing else moves. A new seed is a new pick.
-//
-// seededRank alone shuffles badly for this. It is a polynomial hash whose
-// first term is the seed, so every key of the same length is offset by the same
-// amount: a new seed rotates each length's order rather than reshuffling it.
-// murmur3's finaliser (fmix32) scrambles that, making each seed its own order.
-function seededMix(str, seed) {
-  let h = seededRank(str, seed);
-  h ^= h >>> 16; h = Math.imul(h, 0x85ebca6b) >>> 0;
-  h ^= h >>> 13; h = Math.imul(h, 0xc2b2ae35) >>> 0;
-  h ^= h >>> 16;
-  return h >>> 0;
-}
-function seededPick(pool, want, seed) {
-  return pool.map(al => ({ al, r: seededMix(String(al.nTitle || "") + String(al.nArtist || ""), seed) }))
-    .sort((a, b) => a.r - b.r)
-    .slice(0, want)
-    .map(x => x.al);
-}
-// The seed a request asked for, or null for "a fresh random pick" — so every
-// caller that sends none is served exactly as before.
-function requestSeed(raw) {
-  const n = parseInt(raw, 10);
-  return Number.isFinite(n) && n > 0 ? n : null;
-}
+// The seeded orders and draws (seededRank, seededMix, seededPick, requestSeed): lib/seeded-draw.js, moved out in
+// 2.1.1-t16. A draw is one of each album, by listenKey (#693).
 // The albums played in the last `months` months, by listenKey (playedAlbumKeysSince).
 function playedAlbumKeySet(months) {
   return playedAlbumKeysSince(Date.now() - months * 30 * 24 * 60 * 60 * 1000, profiles.viewer());
@@ -7188,7 +7144,7 @@ mountShelf(app, {
 // GET /api/home/unplayed, Home's "Not played in N months": lib/routes/home-unplayed.js (moved out in 2.0.10-t26).
 mountHomeUnplayed(app, { connected: () => connection.connected(), ensureIndex: ensureAlbumIndex, albums: () => albumIndex.albums,
   firstPlay: firstPlayTs, heardSince: (cutoff) => playedAlbumKeysSince(cutoff, profiles.viewer()), listenKey, seed: requestSeed,
-  seededPick, withSource });
+  draw: (pool, want, seed) => seededDraw.draw(pool, want, seed, listenKey), withSource });
 
 // Home section: "album of the day" — one completely random album, chosen
 // deterministically from today's date so it's stable all day and changes each

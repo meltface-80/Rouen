@@ -69,13 +69,13 @@ function build(opts) {
     // libFacetDefs and facetMatch are EXTRACTED, not stubbed: they are the
     // shipping facet vocabulary, and a stub beside them would let a facet's
     // predicate change without a single test noticing.
-    ["libraryView", "artistSortName", "libraryPrefix", "libraryPrefixMax", "albumMatchesPrefix", "normalize", "albumYearOf", "albumYearKey", "albumDateOf", "albumAddedOf", "seededRank",
+    ["libraryView", "artistSortName", "libraryPrefix", "libraryPrefixMax", "albumMatchesPrefix", "normalize", "albumYearOf", "albumYearKey", "albumDateOf", "albumAddedOf",
      "libFacetDefs", "facetMatch", "albumReleaseOf", "albumFactKeys", "albumGenresOf", "albumGenresBest", "albumFileFactsOf", "albumFileFacts",
      "libAddedWindows"],
     {
       // libFacetDefs publishes "Record label" only when Labels is on.
       labelsEnabled: true,
-      ...require("../../lib/album-quality"), formatFacetDefs: require("../../lib/album-format-facets").formatFacetDefs, releaseFacts: opts.release || createReleaseFacts(), naturalCompare, TYPE_NAMES, albumKeys: () => [],
+      ...require("../../lib/album-quality"), seededRank: require("../../lib/seeded-draw").seededRank, formatFacetDefs: require("../../lib/album-format-facets").formatFacetDefs, releaseFacts: opts.release || createReleaseFacts(), naturalCompare, TYPE_NAMES, albumKeys: () => [],
       albumYearCache,
       albumDateCache,
       albumSeenCache,
