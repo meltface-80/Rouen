@@ -6,6 +6,19 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.1.1-t12] — 2026-12-16
+
+### Fixed
+
+- **The Queue tab no longer says "Queue is empty." when it couldn't read the queue.** On 15 December, on t8 and again on
+  t9, the tab said "Queue is empty." while WPP played on. The app's log of those minutes holds Rouen's 503s for the
+  queue: Rouen couldn't read it, and the tab read the 503's answer, which has no tracks, as a queue of nothing. It now
+  says "Couldn't load queue: your server couldn't read it just now (HTTP 503)", and the next read that answers puts the
+  rows back. A live re-read that fails leaves the rows on screen, as before. Why Rouen couldn't read that queue is a
+  separate question; its reason is in the log 2.1.1-t10's Save log carries. The rows, the summary and the "Now playing"
+  divider moved out of `public/app.js` into `public/queue-rows.js` unchanged. Class of error: an error answer read as
+  an empty one. The gate: `test/dom/queue-unread.test.js`.
+
 ## [2.1.1-t11] — 2026-12-15
 
 ### Fixed

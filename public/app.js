@@ -6423,7 +6423,9 @@
     try {
       const r = await fetch(`/api/queue?zone=${encodeURIComponent(zoneId)}`);
       if (seq !== queueSeq) return;
-      if (silent && !r.ok) return;
+      // Not 200: the queue couldn't be read, which is not a queue of nothing (2.1.1-t12, queue-rows.js). The catch says
+      // so, or, for a live re-read, keeps the rows on screen.
+      if (!r.ok) throw new Error(window.RouenQueueRows.unread(r.status));
       const j = await r.json();
       if (seq !== queueSeq) return;
       const items = j.items || [];
@@ -6450,11 +6452,7 @@
         return;
       }
       empty.classList.add("hidden");
-      let totalSec = 0;
-      for (const it of items) if (it.length) totalSec += it.length;
-      summary.textContent = items.length
-        ? `${items.length} track${items.length === 1 ? "" : "s"} · ${fmtDuration(totalSec)} remaining`
-        : "Nothing more queued";
+      summary.textContent = window.RouenQueueRows.summary(items);
 
       // Above the "Now playing" divider, because that is where it happened.
       renderQueueHistory(out, history);
@@ -6462,31 +6460,9 @@
       const toCome = [];
       for (let i = 0; i < items.length; i++) {
         const it = items[i];
-        if (i === 0) {
-          // Roon-style "Now playing" divider above the current track
-          const div = document.createElement("li");
-          div.className = "q-divider";
-          div.setAttribute("aria-hidden", "true");
-          div.innerHTML =
-            '<span class="q-divider-line"></span>' +
-            '<span class="q-divider-label">Now playing</span>' +
-            '<span class="q-divider-line"></span>';
-          out.appendChild(div);
-        }
-        const li = document.createElement("li");
-        if (i === 0) li.classList.add("is-now");
-        else li.classList.add("is-tappable");
-
-        const art = document.createElement("img"); art.className = "q-art";
-        if (it.image_key) art.src = `/api/image/${encodeURIComponent(it.image_key)}?size=120`;
-        else art.style.visibility = "hidden";
-        const tx = document.createElement("div"); tx.className = "q-text";
-        const tt = document.createElement("div"); tt.className = "q-title";  tt.textContent = it.title || "";
-        const ts = document.createElement("div"); ts.className = "q-sub";    ts.textContent = it.subtitle || "";
-        tx.appendChild(tt); tx.appendChild(ts);
-        const len = document.createElement("span"); len.className = "q-len";
-        if (it.length) len.textContent = fmtDuration(it.length);
-        li.appendChild(art); li.appendChild(tx); li.appendChild(len);
+        // The "Now playing" divider above the current track, then the row (queue-rows.js).
+        if (i === 0) out.appendChild(window.RouenQueueRows.divider());
+        const li = window.RouenQueueRows.row(it, i);
 
         if (i !== 0) {
           toCome.push({ li, item: it });
