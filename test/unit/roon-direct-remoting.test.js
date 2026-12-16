@@ -272,7 +272,7 @@ test("remoting (2.0.9): a call's own limit, and a quiet call left unanswered mar
   assert.match(rc.uncertain, /did not answer call 2 within 30 ms/, "any other call unanswered still does");
 });
 
-test("methods (2.0.9): quiet only for QUIET's reads, the review alone", async () => {
+test("methods (2.0.9; 2.1.2-t8): quiet only for QUIET's reads; late always for the plain reads unless asked not, never a query", async () => {
   const { guarded, SIG, QUIET } = require("../../lib/roon-direct/methods");
   const asked = [];
   const g = guarded(/** @type {any} */ ({ call: (_o, s, _a, opts) => { asked.push([s, opts]); return Promise.resolve({}); } }));
@@ -281,6 +281,11 @@ test("methods (2.0.9): quiet only for QUIET's reads, the review alone", async ()
   await g.call(1n, SIG.localizedEntityText, Buffer.alloc(0), { timeoutMs: 30000, quiet: true });
   assert.deepEqual(asked, [[SIG.localizedEntityText, { timeoutMs: 30000, quiet: true }]]);
   assert.throws(() => g.call(1n, SIG.getAlbum, Buffer.alloc(0), { quiet: true }), /not a call that may go unanswered/);
+  assert.throws(() => g.call(1n, SIG.trackQuery, Buffer.alloc(0), { late: true }), /not a plain read/);
+  assert.throws(() => g.call(1n, SIG.playAlbum, Buffer.alloc(0), { late: true }), /not a plain read/);
   await g.call(1n, SIG.getAlbum, Buffer.alloc(0));
-  assert.equal(asked.length, 2);
+  await g.call(1n, SIG.getAlbum, Buffer.alloc(0), { timeoutMs: 20000, late: false });
+  await g.call(1n, SIG.trackQuery, Buffer.alloc(0));
+  assert.deepEqual(asked.slice(1), [[SIG.getAlbum, { late: true }], [SIG.getAlbum, { timeoutMs: 20000, late: false }], [SIG.trackQuery, undefined]],
+    "a plain read always late unless its caller says not; a query as asked");
 });

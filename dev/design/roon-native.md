@@ -113,6 +113,24 @@ methods catalogued; typed wrappers generated for all of them.
   the last `Dispose` is not lost — on the assumption that the Core drops a client's objects when
   its connection closes. That assumption is unverified; it is why stage 0 is a one-off by hand and
   not a connection Rouen keeps open.
+- **A slow answer** (2.1.2-t8; the owner's logs of 2026-12-16). A call unanswered within its limit (10 s) has made the
+  connection uncertain since v1.9.21: the Core may have opened something for it (a query, a retained page) whose handle
+  was in the answer this side dropped, so nothing more is sent, every read refuses ("The connection to your server is
+  being checked"), and at the next minute's check the connection is replaced and the library read again. That is right
+  for a query, a page, a write or a play; for a **plain read** it was not. A plain read (`methods.js` `PLAIN`: `GetAlbum`,
+  `GetAlbumTrackLites` and its IncludingHidden twin, `GetPerformer`, `GetToplevelGenres`, `GetAllTagLites`,
+  `GetMultiAlbumEditInfo`, `GetTrackEditInfo`, `Queue::GetItems`, `GetListenLater`, `GetConfigInfo`, `GetDspConfig`)
+  changes nothing and opens nothing the server holds for a reply; its answer is values and references to objects the
+  server pushes in frames of their own, which the graph takes whatever becomes of the answer. So a plain read is always
+  sent `late` (`remoting.js`): past its limit its caller is told, its place among the calls out (`maxInFlight`) is given
+  back as any call's is, and the connection stays trusted; only one still unanswered a minute after its limit makes the
+  connection uncertain, as any call did, and the link replaces it. The quiet calls keep their own rule
+  (`native-remote.md` §16.8: never uncertain, however late). A caller whose plain read names an object the server then
+  holds for this connection asks `late: false` and keeps the old rule: a TIDAL or Qobuz album's `GetAlbum`
+  (`native-remote.md` §19.13). What a dropped late answer brought stays in the graph until the connection ends (a few
+  dozen objects each; the graph's cap, 200,000, replaces the connection when reached, as before). What the owner saw:
+  a version's tracks answered in 15 s on a busy server, and every album page refused for a minute, the connection
+  replaced, the library read again (more work for a server already slow), four times in twelve minutes.
 - **Reads before writes.** No mutating call ships until the read path has run on the owner's Core.
 - **A write that threw is said as maybe done** (2.1.1-t3; gap 6 of the risk analysis of Rouen's writes, the owner,
   2026-12-15). A write route whose calls threw can't tell what your server did: the call may have gone out and got
