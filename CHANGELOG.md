@@ -6,6 +6,29 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.1.1-t13] — 2026-12-16
+
+### Changed
+
+- **After an update, the first write of each kind is read back before a second is sent.** A heart, a Listen later
+  change, a queue move and a repeat mode each send their state to your server as a plain number. If an update of Rouen
+  or of your server changed what a number means, the write would still be taken, and wrong. Now, after each update,
+  the first album heart, track heart, Listen later change, queue move and repeat change is read back from your server.
+  Shown as sent: that kind goes on as before until the next update. Shown otherwise: that kind is off until Rouen or
+  your server updates again, kept across restarts, and each try says why and names what to look at in your server's own
+  app. Listen later off is as native mode off for it: Rouen's own list is the list, shown and changed there, until the
+  next update moves it onto your server's. Repeat falls back to the official API; removing tracks from the queue still
+  works. Album hearts off leaves track hearts on, and the other way round. Not read back at all (no answer, nothing
+  shown in time, a queue another app changed meanwhile): nothing is decided, and the next write is read back instead. A
+  second change of a kind while its first is read back waits for it (up to 30 s) rather than being refused. A track
+  heart's read-back waits past a push for something else. An album heart is answered at once and judged by the next
+  library read, since your server doesn't send the album back. Your server found before it has said its version is no
+  update. The Native mode board's new row, **Checked since the last update**, shows each kind
+  (`dev/design/roon-native.md` §3). Class of error: a state sent as a number whose meaning an update could change,
+  written unchecked. The gates: `test/unit/roon-direct-first-writes.test.js`,
+  `test/unit/roon-direct-first-hearts.test.js`, and the read-back tests in the Listen later, queue edit, transport and
+  Native mode board suites.
+
 ## [2.1.1-t12] — 2026-12-16
 
 ### Fixed

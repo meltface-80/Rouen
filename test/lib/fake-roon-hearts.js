@@ -101,7 +101,16 @@ function handleHeart(c) {
     if (c.faults.refuseHearts || !c.tracksByOid(oid)) { c.refuse(c.rid, c.faults.refuseHearts ? "Refused" : "NoSuchObject"); return true; }
     c.ok(c.rid);
     const t = c.tracksByOid(oid);
-    if (t && !c.faults.heartsIgnored && !c.faults.noTrackHeartUpdate) { c.trackFav.set(String(oid), state === 1); c.pushTrack(t, true); }
+    // trackHeartOtherwise (2.1.1-t10): the track pushed again showing the other state, as a server that read the call's
+    // state as something else would.
+    if (t && c.faults.trackHeartOtherwise) { c.trackFav.set(String(oid), state !== 1); c.pushTrack(t, true); }
+    // trackHeartLate (the review of 2.1.1-t13): the track pushed at once for something else, as it was, and the heart's own
+    // push only after that many ms, as a busy server might.
+    else if (t && c.faults.trackHeartLate) {
+      c.pushTrack(t, true);
+      setTimeout(() => { c.trackFav.set(String(oid), state === 1); c.pushTrack(t, true); }, c.faults.trackHeartLate);
+    }
+    else if (t && !c.faults.heartsIgnored && !c.faults.noTrackHeartUpdate) { c.trackFav.set(String(oid), state === 1); c.pushTrack(t, true); }
     return true;
   }
   throw new Error("a FavoriteOrBan form the fake does not take: " + c.sig);
