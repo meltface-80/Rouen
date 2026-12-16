@@ -1,4 +1,4 @@
-/* album-extra.css — an album page's Extra (2.1.2-t3, dev/design/album-extra.md §4–§5; public/album-extra.js): the
+/* album-extra.css — an album page's Extra (2.1.2-t4, dev/design/album-extra.md §4–§5; public/album-extra.js): the
    grid under the tracks or on the phone's EXTRA tab, the button beside Share in landscape, and the viewer. Shown only
    while the album has some (#album-modal[data-extra="some"]), never on Now playing. */
 

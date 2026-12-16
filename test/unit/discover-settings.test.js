@@ -1,6 +1,6 @@
 // @ts-check
 "use strict";
-// Discover's switch and hour in Settings (lib/routes/discover-settings.js, moved out of index.js unchanged in 2.1.2-t3):
+// Discover's switch and hour in Settings (lib/routes/discover-settings.js, moved out of index.js unchanged in 2.1.2-t4):
 // what GET says, what POST keeps, and that a switch turned on starts the daily clock now.
 
 const test = require("node:test");

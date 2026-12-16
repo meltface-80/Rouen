@@ -1,6 +1,6 @@
 // @ts-check
 /*
- * album-extra.js — an album page's Extra (2.1.2-t3, dev/design/album-extra.md §4–§5): the artwork in the album's
+ * album-extra.js — an album page's Extra (2.1.2-t4, dev/design/album-extra.md §4–§5): the artwork in the album's
  * folder in /music beyond its front cover, from /api/album/files (lib/routes/album-files.js), and a viewer to swipe
  * through it. Its look is album-extra.css, loaded beside it.
  *
@@ -11,7 +11,7 @@
  *   * landscape from 720px (the three columns, a phone on its side, a desktop): a button beside Share, which opens the
  *     viewer at the first.
  * Nothing at all when the album has none: no /music, an album not there (a streaming one), or nothing but the cover.
- * Booklets (PDFs) are listed by the server but left out here until their viewer comes (2.1.2-t4, §7).
+ * Booklets (PDFs) are listed by the server but left out here until their viewer comes (2.1.2-t5, §7).
  *
  * The viewer: black, the picture as big as it fits; a swipe, or the arrow keys, to the next; "3 of 12" at the foot;
  * ‹ at the top left, Escape and Android's back (app-back.js) close it. The thumbnail stands in until the full file has
@@ -130,7 +130,7 @@
     try { const r = await fetch("/api/album/files?" + new URLSearchParams(a), { cache: "no-store" }); j = r.ok ? await r.json() : null; }
     catch (e) { j = null; }   // Extra is extra: the page stands without it, and the album opened again asks again
     if (mine !== seq) return;
-    // Pictures only until the booklet's viewer comes (2.1.2-t4): a PDF in a new tab shows nothing in the Android apps.
+    // Pictures only until the booklet's viewer comes (2.1.2-t5): a PDF in a new tab shows nothing in the Android apps.
     const list = (j && Array.isArray(j.items) ? j.items : [])
       .filter((/** @type {any} */ it) => it && typeof it.id === "string" && it.id && it.kind === "image")
       .map((/** @type {any} */ it) => ({ id: it.id, name: String(it.name || it.id) }));

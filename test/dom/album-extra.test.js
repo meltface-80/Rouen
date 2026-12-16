@@ -1,6 +1,6 @@
 "use strict";
 // ---------------------------------------------------------------------------
-// 2.1.2-t3: an album page's Extra (public/album-extra.js and .css, album-phone.js's tab, app-back.js's step;
+// 2.1.2-t4: an album page's Extra (public/album-extra.js and .css, album-phone.js's tab, app-back.js's step;
 // dev/design/album-extra.md §4–§5). The owner, 2026-12-16: "Additional album cover artwork. … Phone: an Extra tab.
 // Tablet portrait: a grid under the tracks. Landscape: an Extra button next to Share. A swipe viewer, full width in
 // portrait and full height in landscape."
@@ -137,7 +137,7 @@ const PHONE = LOOK + `
   T("none", { tabs: tabs(), extra: $("#album-modal").dataset.extra, tracks: seen($("#modal-tracks li")), section: seen($("#album-extra")), tiles: tiles().length });
   await open(Object.assign({}, ${JSON.stringify(ALBUM)}, { offset: 4, title: "Broken" }));
   T("failed", { tabs: tabs(), extra: $("#album-modal").dataset.extra });
-  // Only booklets: nothing to show until their viewer comes (t4).
+  // Only booklets: nothing to show until their viewer comes (t5).
   await open(Object.assign({}, ${JSON.stringify(ALBUM)}, { offset: 5, title: "Aerial" }));
   T("booklets", { tabs: tabs(), extra: $("#album-modal").dataset.extra });
   await open(Object.assign({}, ${JSON.stringify(ALBUM)}, { offset: 6 }));

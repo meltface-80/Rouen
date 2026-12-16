@@ -116,10 +116,10 @@ portrait, full height in landscape), swiped like the artwork, with "Page 3 of 24
 
 ## 7. Builds
 
-- **2.1.2-t3**: §2–§5, the server and the page: the tab, the grid, the button and the artwork viewer. The listing
-  carries booklets, but the page leaves them out until t4: a PDF opened in a new tab shows nothing in the Android
+- **2.1.2-t4**: §2–§5, the server and the page: the tab, the grid, the button and the artwork viewer. The listing
+  carries booklets, but the page leaves them out until t5: a PDF opened in a new tab shows nothing in the Android
   apps.
-- **2.1.2-t4**: §6, the booklet tiles and the booklet viewer.
+- **2.1.2-t5**: §6, the booklet tiles and the booklet viewer.
 
 ## 8. Not in these builds
 

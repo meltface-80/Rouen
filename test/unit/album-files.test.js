@@ -1,6 +1,6 @@
 // @ts-check
 "use strict";
-// An album page's Extra, the server (dev/design/album-extra.md §2–§3, 2.1.2-t3): what the album's folder in /music
+// An album page's Extra, the server (dev/design/album-extra.md §2–§3, 2.1.2-t4): what the album's folder in /music
 // lists, in what order, what it leaves out, and that no request reads a file the listing does not list.
 
 const test = require("node:test");
