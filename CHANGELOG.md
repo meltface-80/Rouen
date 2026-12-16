@@ -6,6 +6,22 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.1.1-t19] — 2026-12-16
+
+### Fixed
+
+- **The Shelf's switch said off while the Shelf was on (#678).** In the Rouen app, the Shelf turned on, Settings left
+  and opened again showed its switch off with the Shelf still on; turning it off took on, then off. A page brought
+  back through its history has its controls' saved states put back by Chromium right after the load event: after Rouen
+  has painted them from the server, with no change event, so nothing paints them again. The app's WebView brings its
+  page back that way when Android has recreated the app; which of that or a Back did it on the owner's phone is
+  inferred, the mechanism is reproduced. The class of error: the browser's form-state restore overwriting a control
+  painted from Rouen's truth. `public/form-restore.js`, the last script of every page with controls, marks each
+  control there at load `autocomplete="off"`, which Chromium honours when it restores, so every switch, slider and
+  picker shows what the server says. The gates: `test/dom/form-restore.test.js` (the page in a frame, sent away and
+  back after the server's setting changed, failing on the old code) and `test/static/form-restore.test.js` (every page
+  with controls loads it last).
+
 ## [2.1.1-t18] — 2026-12-16
 
 ### Fixed
