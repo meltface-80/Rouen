@@ -74,6 +74,18 @@ test("a file changed under the same Rouen version is a new version for the app (
   assert.match(after.version, /^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$/, "a name PageStore.kt takes for a folder");
 });
 
+test("vendor/ is not in the phone's copy: pdf.js comes from Rouen when a booklet opens (2.1.2-t5)", () => {
+  const { pub } = fixture();
+  fs.mkdirSync(path.join(pub, "vendor", "pdfjs", "wasm"), { recursive: true });
+  fs.writeFileSync(path.join(pub, "vendor", "pdfjs", "pdf.min.mjs"), "export {};");
+  fs.writeFileSync(path.join(pub, "vendor", "pdfjs", "wasm", "jbig2.wasm"), "\0asm");
+  fs.mkdirSync(path.join(pub, "icons", "vendor"), { recursive: true });
+  fs.writeFileSync(path.join(pub, "icons", "vendor", "b.png"), "x");
+  const names = listPageFiles(pub, "1").files.map((f) => f.path);
+  assert.ok(!names.some((n) => n.startsWith("vendor/")), names.join(", "));
+  assert.ok(names.includes("icons/vendor/b.png"), "only the top folder named vendor is left out");
+});
+
 test("nothing outside public/, no dotfiles, and plain paths the app can keep", () => {
   const { pub } = fixture();
   const { files } = listPageFiles(pub, "1");
@@ -95,7 +107,8 @@ test("Rouen's own public/: every file listed, each as it is on disk", () => {
     }
   };
   walk(pub, "");
-  assert.deepEqual(files.map((f) => f.path), onDisk.sort());
+  assert.ok(onDisk.some((f) => f.startsWith("vendor/pdfjs/")), "Rouen's public/ has pdf.js");
+  assert.deepEqual(files.map((f) => f.path), onDisk.filter((f) => !f.startsWith("vendor/")).sort(), "every file but vendor/'s");
   const index = files.find((f) => f.path === "index.html");
   const html = fs.readFileSync(path.join(pub, "index.html"));
   assert.deepEqual(index, { path: "index.html", bytes: html.length, sha256: sha(html) });
