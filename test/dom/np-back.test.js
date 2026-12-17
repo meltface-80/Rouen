@@ -89,7 +89,7 @@ const DRIVER = `
   document.getElementById("menu-overlay").classList.add("hidden"); window.__applyFilter(null);   // Random albums (a menu item until v1.8.83)
   await window.__sleep(900);
 
-  // The middle tile, so there is a neighbour both ways and both chevrons show.
+  // The middle tile, so there is a neighbour both ways.
   document.querySelectorAll("#album-grid .album")[1].click();
   await window.__sleep(1100);
   var modal = document.getElementById("album-modal");
@@ -101,8 +101,7 @@ const DRIVER = `
   T("back_shown", box(close.querySelector(".ico-back")).shown);
   T("close_label", close.getAttribute("aria-label"));
   T("art", box(".modal:not(.np-mode) .modal-art"));
-  T("prev", box("#modal-prev"));
-  T("next", box("#modal-next"));
+  T("steps", document.querySelectorAll("#modal-prev, #modal-next, .modal-step").length);
   T("title_before", document.getElementById("modal-title").textContent);
 
   // The mini player, over the open album.
@@ -142,10 +141,21 @@ const DRIVER = `
 
   home.click();
   await window.__sleep(1100);
-  T("steps_after_back", { prev: box("#modal-prev").shown, next: box("#modal-next").shown });
   T("after_back", { hidden: modal.classList.contains("hidden"), np: modal.classList.contains("np-mode"),
                     title: document.getElementById("modal-title").textContent,
                     reduced: modal.classList.contains("np-reduced") });
+  // The album it returns to still walks the list it came from: the arrow keys, both ways.
+  var keyed = [];
+  document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+  await window.__sleep(600);
+  keyed.push(document.getElementById("modal-title").textContent);
+  document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+  await window.__sleep(600);
+  keyed.push(document.getElementById("modal-title").textContent);
+  document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+  await window.__sleep(600);
+  keyed.push(document.getElementById("modal-title").textContent);
+  T("steps_after_back", keyed);
 
   // Now playing opened with NOTHING open: Back just closes it.
   close.click();
@@ -183,11 +193,8 @@ test("the album page's ‹, Now playing's × and the reduced card (v1.8.75, 2.1.
       `the cover starts at y=${r.art.top}, under Back (which ends at ${r.close.bottom})`);
   });
 
-  await t.test("the prev/next chevrons stay on the cover's centre line", () => {
-    for (const k of ["prev", "next"]) {
-      assert.equal(r[k].shown, true, k + " is not shown");
-      assert.ok(Math.abs(r[k].mid - r.art.mid) <= 1, `${k} is centred at ${r[k].mid}, the cover at ${r.art.mid}`);
-    }
+  await t.test("no previous / next arrows on the cover (2.1.2-t10: the swipe and the keys step)", () => {
+    assert.equal(r.steps, 0, "a step arrow is still in the album view");
   });
 
   await t.test("Not played in 6 months is hidden until it has albums; Random Album is under the greeting", () => {
@@ -229,7 +236,11 @@ test("the album page's ‹, Now playing's × and the reduced card (v1.8.75, 2.1.
   });
 
   await t.test("the album it returns to still steps to its neighbours", () => {
-    assert.deepEqual(r.steps_after_back, { prev: true, next: true });
+    const [next, back, prev] = r.steps_after_back;
+    assert.notEqual(next, r.title_before, "the arrow key did not step forward");
+    assert.equal(back, r.title_before);
+    assert.notEqual(prev, r.title_before, "the arrow key did not step back");
+    assert.notEqual(prev, next);
   });
 
   await t.test("with nothing open underneath, Back just closes Now playing", () => {
@@ -252,6 +263,7 @@ test("on a phone held upright the album view keeps its back chevron, and no size
   assert.equal(r.x_shown, false);
   assert.equal(r.close_label, "Back");
   assert.equal(r.size_shown, false, "the size button showed on a phone");
+  assert.equal(r.steps, 0, "a step arrow is still on a phone's album page");
   assert.equal(r.np_back_label, "Back", "Now playing on a phone goes back, not closes");
   assert.equal(r.np_chevron_shown, true);
   assert.equal(r.np_x_shown, false);
@@ -271,4 +283,5 @@ test("a tablet in landscape — as wide as a laptop, but touch — goes back wit
   assert.equal(r.back_shown, true, "a tablet's album page has no back chevron");
   assert.equal(r.x_shown, false, "a tablet's album page still shows an ×");
   assert.equal(r.close_label, "Back");
+  assert.equal(r.steps, 0, "a step arrow is still on a tablet's album page");
 });

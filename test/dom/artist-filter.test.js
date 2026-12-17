@@ -117,10 +117,9 @@ const DRIVER = `
   tiles()[0].click();
   await window.__sleep(400);
   T("artist_open", lastAlbum());
-  // ...and the next album, stepped to from the album view.
-  var next = document.getElementById("modal-next");
-  T("step_shown", !!next && !next.classList.contains("hidden"));
-  if (next) next.click();
+  // ...and the next album, stepped to from the album view (the arrow key; the cover's chevrons went in 2.1.2-t10).
+  T("before_step", lastAlbum());
+  document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
   await window.__sleep(400);
   T("artist_step", lastAlbum());
   closeModal();
@@ -217,7 +216,7 @@ test("albums reached from the artist page are found in the whole library, whatev
       "a full-library offset was sent with the genre filter — the server looks it up in the genre's list");
   });
   await t.test("and so is the next album, stepped to from the album view", () => {
-    assert.equal(r.step_shown, true, "precondition: no next album to step to");
+    assert.equal(r.before_step.offset, "2527", "precondition: the step starts from another album");
     assert.equal(r.artist_step.offset, "2530");
     assert.equal(r.artist_step.filter_type || "", "");
   });

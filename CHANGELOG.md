@@ -6,6 +6,18 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.1.2-t10] — 2026-12-17
+
+### Changed
+- **No ‹ › on the album's cover.** The previous and next album arrows on the cover's edges are gone, on every screen
+  size (the owner: swiping does the same). A sideways swipe on the album page, or the arrow keys on a keyboard, still
+  step to the album either side of the one opened. The stepping moved out of `app.js` into its own module.
+
+### Fixed
+- **On a desktop the arrow keys step after a mouse click opened the album.** The tile clicked kept the keyboard focus
+  behind the album page, and the keys answered only a focus on the page itself; with the arrows gone they are a
+  desktop's only way to step. A test now opens the album with the tile focused, as a real click leaves it.
+
 ## [2.1.2-t9] — 2026-12-16
 
 ### Fixed

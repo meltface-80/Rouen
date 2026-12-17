@@ -876,26 +876,6 @@ main { padding-top: calc(var(--topbar-h) + 14px); }
 }
 .modal-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
 
-/* Previous / next album (v1.8.66): a quiet hint on the cover's edges for what
-   a sideways swipe on the card does, and the way to do it without a touch
-   screen. A dark disc under a light chevron reads on any cover, pale or dark,
-   and at partial opacity it stays a hint rather than a control competing with
-   the artwork. Never on Now playing: that screen is the zone, not a list. */
-.modal-step {
-  position: absolute; top: 50%; z-index: 2;
-  transform: translateY(-50%);
-  width: 38px; height: 38px; padding: 0; margin: 0;
-  display: flex; align-items: center; justify-content: center;
-  border: 0; border-radius: 50%;
-  background: rgba(0, 0, 0, .32); color: #fff;
-  opacity: .6; cursor: pointer;
-  transition: opacity .15s ease;
-}
-.modal-step:hover, .modal-step:focus-visible { opacity: 1; }
-.modal-step-prev { left: 10px; }
-.modal-step-next { right: 10px; }
-.modal.np-mode .modal-step { display: none; }
-
 /* ── The album-art hero (v1.7.84) ─────────────────────────────────────
    The album view used to lead with a 280px square floating in the middle of a
    padded column. It now leads with the cover itself, edge to edge, fading into
