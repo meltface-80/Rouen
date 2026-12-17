@@ -130,7 +130,9 @@ test("index.js: the album page, the clients' label stamp, the lazy trigger and a
   // index.js handing it the same index and switch.
   assert.match(fs.readFileSync(path.join(__dirname, "../../lib/routes/labels-list.js"), "utf8"), /if \(d\.enabled\(\) && !li\.building && !li\.waitingForRoon &&/);
   assert.match(SRC, /mountLabelsList\(app, \{ connected: \(\) => connection\.connected\(\), enabled: \(\) => labelsEnabled, labels: \(\) => labelsIndex,/);
-  assert.match(SRC, /labelDiskCache\.clear\(\);\n  labelFileKeys\.clear\(\);/);
+  // Force rescan moved to lib/routes/labels-rescan.js in 2.1.3-t5 (the route, unchanged).
+  assert.match(fs.readFileSync(path.join(__dirname, "../../lib/routes/labels-rescan.js"), "utf8"), /labelDiskCache\.clear\(\);\n    labelFileKeys\.clear\(\);/);
+  assert.match(SRC, /\nmountLabelsRescan\(app, \{[^}]*labelDiskCache, labelFileKeys,/);
   assert.match(SRC, /stmtInsertName\.run\(e\.key, e\.label, "net"\);/);
   assert.equal((SRC.match(/stmtInsertName\.run\(/g) || []).length, 2, "a write to label_names without its source");
 });

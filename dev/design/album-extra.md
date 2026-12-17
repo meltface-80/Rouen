@@ -58,7 +58,8 @@ format.
 - **The front cover too** (2.1.2-t7, the owner: "Name irrelevant"): a picture named `cover`, `folder`, `front` or
   `album` is listed like any other. Until 2.1.2-t7 the one at the folder's top (and at a disc's) was left out as the
   album page's own picture.
-- **Nothing to show, no Extra**: no `/music` mount (Rouen Lite has none), an album the walk didn't find (a TIDAL or
+- **Nothing to show, no Extra**: no `/music` mount (Rouen Lite has none; on the Windows install, until a folder is
+  chosen in Setup → Music folder, `music-folder.md`), an album the walk didn't find (a TIDAL or
   Qobuz album, one outside the mount), or a folder with no picture and no booklet in it or in any folder inside it:
   the tab, the grid and the button are not there at all. No empty "Nothing extra" state. An album whose folder holds
   only its front cover has an Extra of one picture.
