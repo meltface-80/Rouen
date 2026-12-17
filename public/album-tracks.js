@@ -24,7 +24,7 @@
 
   /**
    * @typedef {{ title?: string, subtitle?: string }} Track
-   * @typedef {{ title?: string, subtitle?: string, image_key?: string | null }} Album
+   * @typedef {{ title?: string, subtitle?: string, image_key?: string | null, version?: { id: string } }} Album
    * @typedef {{
    *   selecting: () => boolean,
    *   select: (li: HTMLElement, t: Track, idx: number) => void,
@@ -105,7 +105,8 @@
    */
   function idOf(album) {
     let id = ids.get(album);
-    if (!id) { id = { title: album.title || "", subtitle: album.subtitle || "", image_key: album.image_key || "" }; ids.set(album, id); }
+    // A version's page (2.1.2-t11) keeps its own list, never the album's of the same title and artist.
+    if (!id) { id = { title: album.title || "", subtitle: album.subtitle || "", image_key: album.image_key || "", version: album.version ? String(album.version.id) : "" }; ids.set(album, id); }
     return id;
   }
 

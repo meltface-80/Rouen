@@ -10,11 +10,12 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { ObjectGraph, P } = require("../../lib/roon-direct/objects");
 const { BinaryWriter } = require("../../lib/roon-direct/wire");
-const { SIG, ALLOWED, playAlbumArgs } = require("../../lib/roon-direct/methods");
+const { SIG, ALLOWED, playAlbumArgs, playTrackArgs } = require("../../lib/roon-direct/methods");
 const { createVersions, versionsOf, formatSaid } = require("../../lib/roon-direct/versions");
 const { createVersionsProbe } = require("../../lib/roon-direct/versions-probe");
 const { mountAlbumVersions } = require("../../lib/routes/album-versions");
 const { createServices } = require("../../lib/roon-direct/services");
+const { createVersionPage } = require("../../lib/roon-direct/version-page");
 
 const A = "Sooloos.Broker.Api.";
 const put = (graph, oid, type, fields) => { graph.objects.set(String(oid), { oid: BigInt(oid), typeName: A + type, loaded: true, fields }); };
@@ -109,20 +110,42 @@ function rig(o = {}) {
   }
   const s = { graph, root: { library: { oid: 3n }, profiles, profileId: HOUSE },
     g: { uncertain: () => "", defineType: () => 1,
-      call: async (oid, sig, args) => {
-        calls.push({ oid: String(oid), sig, args });
+      call: async (oid, sig, args, opts) => {
+        calls.push({ oid: String(oid), sig, args, opts });
         if (sig === SIG.playAlbum) { if (!o.playRefused && !o.silent) zoneShows = Object.assign({}, zoneShows, { state: "playing" }); return o.playRefused ? { success: false, status: "InvalidArgument" } : { success: true }; }
+        if (sig === SIG.playTrack) return { success: true };
         if (o.during) o.during(graph);
+        if (o.unanswered) throw new Error("the Core did not answer call 7 within 10000 ms");
+        // The 1973 copy asked for by its object: its own Album (copy()), its tracks and their lengths; or not answered.
+        // (The TIDAL remaster, 38323949, answered with the same Album: what is asked is the test.)
+        if (args.equals(new BinaryWriter().long(38323949n).toBuffer())) { copy(graph); return { success: true, status: "Success", payload: new BinaryWriter().long(555n).toBuffer() }; }
+        if (args.equals(new BinaryWriter().long(220281n).toBuffer())) {
+          if (o.unansweredPage) throw new Error("the Core did not answer call 9 within 10000 ms"); copy(graph); return { success: true, status: "Success", payload: new BinaryWriter().long(555n).toBuffer() }; }
         return { success: true, status: "Success", payload: new BinaryWriter().long(38322294n).toBuffer() };
       } } };
   const known = new Map([["226343", { oid: "226343", title: "The Dark Side of the Moon", artist: "Pink Floyd" }]]);
-  const asked = [];
   const versions = createVersions({ link: { session: () => s }, inTurn: (fn) => fn(), known: () => known, off: () => o.off || null, on: () => !o.off,
-    keyOf: (t, a) => `${t}||${a}`.toLowerCase(), profile: () => null, zone: (id) => (id === "16aa" ? zoneShows : null),
-    trackTimes: { byOid: async (oid) => { asked.push(oid); return { read: true, tracks: [{ disc: 1, number: 1, title: "Speak to Me", seconds: 67 }] }; } },
-    answerMs: 50, confirmMs: 200, pollMs: 10 });
-  return { versions, calls, asked, graph, s, known, zone: (id) => (id === "16aa" ? zoneShows : null) };
+    keyOf: (t, a) => `${t}||${a}`.toLowerCase(), answerMs: 50 });
+  return { versions, calls, graph, s, known, zone: (id) => (id === "16aa" ? zoneShows : null) };
 }
+
+/** The 1973 copy's Album (555), as GetAlbum pushes it: its title, artist and two tracks with their credits and lengths. */
+function copy(graph) {
+  put(graph, 3001, "PerformerLite", { [k("PerformerLite", "Name")]: "Pink Floyd" });
+  [["Speak to Me", 67], ["Breathe (In the Air)", 169]].forEach(([title, secs], i) => {
+    put(graph, 1101 + i, "DataList", { $items: [{ [k("Credit", "Type")]: 3, [k("Credit", "Performer")]: { $ref: 3001n } }] });
+    put(graph, 1001 + i, "Track", { [k("Track", "Title")]: title, [k("Track", "MediaNumber")]: 1, [k("Track", "TrackNumber")]: i + 1,
+      [k("Track", "LengthSeconds")]: secs, [k("Track", "Credits")]: { $ref: BigInt(1101 + i) } });
+  });
+  put(graph, 556, "DataList", { $items: [{ $ref: 1001n }, { $ref: 1002n }] });
+  put(graph, 555, "Album", { [k("Album", "Title")]: "The Dark Side of the Moon", [k("Album", "PerformedBy")]: "Pink Floyd", [k("Album", "Tracks")]: { $ref: 556n } });
+}
+
+/** Stage 1's services on the rig, as index.js makes them (2.0.10-t35: a play as the device's Roon profile). */
+const servicesOf = (r, playAs) => createServices({ link: { session: () => r.s }, inTurn: (fn) => fn(), log: () => {},
+  deps: { keyOf: (t, a) => `${t}||${a}`.toLowerCase(), zone: r.zone }, heartsOff: () => null, known: () => r.known, kept: () => null,
+  off: () => null, on: () => true, profile: () => HOUSE.toString("hex"), readAs: () => null, acting: () => null, playAs,
+  inForce: () => null, readOn: () => null, checking: () => false, onFacts: () => {} });
 
 test("read: GetAlbum once a connection, the album by its object; none but itself gives none; native mode off says why", async () => {
   const { versions, calls } = rig();
@@ -155,33 +178,61 @@ test("still loading: the Album kept and read again from the graph, no second cal
   assert.equal(calls.length, 1);
 });
 
-test("tracks and play: a version found by its id; played whole on the chosen zone and believed when it plays", async () => {
-  const { versions, calls, asked } = rig();
-  assert.deepEqual(await versions.tracks("The Dark Side of the Moon", "Pink Floyd", "l2270255"), { read: true, tracks: [{ disc: 1, number: 1, title: "Speak to Me", seconds: 67 }] });
-  assert.deepEqual(asked, ["220281"], "the hidden copy's tracks, by its object");
-  assert.equal((await versions.tracks("The Dark Side of the Moon", "Pink Floyd", "l999")).read, false);
-  assert.deepEqual(await versions.play("The Dark Side of the Moon", "Pink Floyd", "l2270255", "16aa", true), { ok: true });
-  const p = calls.find((c) => c.sig === SIG.playAlbum);
+test("2.1.2-t11 (#133): a version's own page — the copy's Album by its object, its tracks and lengths — and its plays", async () => {
+  const r = rig();
+  const { versionPage } = servicesOf(r, () => null);
+  const got = await versionPage.read("The Dark Side of the Moon", "Pink Floyd", "l2270255");
+  assert.ok("page" in got, "why" in got ? got.why : "");
+  assert.deepEqual(r.calls.map((c) => [c.sig, c.args.toString("hex")]).slice(-1), [[SIG.getAlbum, new BinaryWriter().long(220281n).toBuffer().toString("hex")]],
+    "the hidden copy's Album, by its object");
+  assert.deepEqual(got.page.tracks.map((t) => [t.title, t.subtitle, t.seconds]), [["Speak to Me", "Pink Floyd", 67], ["Breathe (In the Air)", "Pink Floyd", 169]]);
+  assert.deepEqual([got.page.album.title, got.page.album.subtitle, got.page.version.name], ["The Dark Side of the Moon", "Pink Floyd", "The Dark Side of the Moon (1973)"]);
+  const asked = r.calls.length;
+  await versionPage.read("The Dark Side of the Moon", "Pink Floyd", "l2270255");
+  assert.equal(r.calls.length, asked, "kept: made again from the Album held, nothing asked");
+  assert.match((await versionPage.read("The Dark Side of the Moon", "Pink Floyd", "l999")).why, /doesn't list that version/);
+
+  // Played whole, with the play's priority: the copy by its object, as the sheet sent it since t16.
+  assert.deepEqual(await versionPage.play("The Dark Side of the Moon", "Pink Floyd", "l2270255", "16aa", "shuffle"), { ok: true, invoked: "Shuffle" });
+  const p = r.calls.filter((c) => c.sig === SIG.playAlbum).pop();
   assert.equal(p.oid, "50", "to the Transport");
-  assert.deepEqual(p.args, playAlbumArgs(/** @type {any} */ ({ defineType: () => 1 }), 60n, Buffer.from("00112233445566778899aabbccddeeff", "hex"), true, 220281n));
+  assert.deepEqual(p.args, playAlbumArgs(/** @type {any} */ ({ defineType: () => 1 }), 60n, HOUSE, true, 220281n, 0));
   assert.ok(p.args.toString("hex").endsWith(new BinaryWriter().long(220281n).boolean(false).boolean(true).toBuffer().toString("hex")),
     "the copy by its object, favourites only false, hidden included");
-  assert.ok(ALLOWED.has(SIG.playAlbum));
-  assert.deepEqual(await versions.play("The Dark Side of the Moon", "Pink Floyd", "l2270255", "nope", false), { notSent: "Choose a zone to play on first." });
-  assert.deepEqual(await rig({ silent: true }).versions.play("The Dark Side of the Moon", "Pink Floyd", "l2270255", "16aa", false),
-    { notShown: "Your server took it, but the zone didn't start playing." }, "taken, but the zone never plays it: not believed");
-  assert.match((await rig({ playRefused: true }).versions.play("The Dark Side of the Moon", "Pink Floyd", "l2270255", "16aa", false)).notSent, /refused/);
+  // A track of it, by its Track on the page: the one at its place when its title is the one asked for.
+  assert.deepEqual(await versionPage.track("The Dark Side of the Moon", "Pink Floyd", "l2270255", 1, "Breathe (In the Air)", "16aa", "play_now"),
+    { ok: true, invoked: "Play Now", track: "Breathe (In the Air)" });
+  const t = r.calls.filter((c) => c.sig === SIG.playTrack).pop();
+  assert.deepEqual(t.args, playTrackArgs(/** @type {any} */ ({ defineType: () => 1 }), 60n, HOUSE, 1002n, 0));
+  assert.match((await versionPage.track("The Dark Side of the Moon", "Pink Floyd", "l2270255", 0, "Breathe (In the Air)", "16aa", "play_now")).notSent,
+    /has changed: open it again/, "the track at that place not the one asked for: none played");
+  assert.match((await versionPage.track("The Dark Side of the Moon", "Pink Floyd", "l2270255", 2, "", "16aa", "play_now")).notSent, /has changed/);
+  assert.deepEqual(await versionPage.play("The Dark Side of the Moon", "Pink Floyd", "l2270255", "nope", "play_now"), { notSent: "Choose a zone to play on first." });
+  assert.match((await servicesOf(rig({ playRefused: true }), () => null).versionPage.play("The Dark Side of the Moon", "Pink Floyd", "l2270255", "16aa", "play_now")).notSent, /refused/);
+  assert.ok([SIG.getAlbum, SIG.playAlbum, SIG.playTrack].every((x) => ALLOWED.has(x)));
+});
+
+test("2.1.2-t11 (#133): a streaming copy asked as its service's page asks; the copies kept a connection; native mode off", async () => {
+  const r = rig();
+  const keep1 = createVersionPage({ link: { session: () => r.s }, inTurn: (fn) => fn(), off: () => null, on: () => true, versions: r.versions,
+    play: () => null, keep: 1, answerMs: 50 });
+  assert.ok("page" in await keep1.read("The Dark Side of the Moon", "Pink Floyd", "l2270255"));
+  assert.equal(r.calls.slice(-1)[0].opts, undefined, "a library copy: a call's own time");
+  assert.ok("page" in await keep1.read("The Dark Side of the Moon", "Pink Floyd", "s201918"));
+  assert.deepEqual(r.calls.slice(-1)[0].opts, { timeoutMs: 20000, late: false }, "a TIDAL copy: the service asked, as streaming-album.js asks");
+  const asked = r.calls.length;
+  assert.ok("page" in await keep1.read("The Dark Side of the Moon", "Pink Floyd", "l2270255"));
+  assert.equal(r.calls.length, asked + 1, "one kept: the 1973 copy, let go for the TIDAL one, asked for again");
+  assert.deepEqual(await keep1.play("The Dark Side of the Moon", "Pink Floyd", "l2270255", "16aa", "play_now"), { notSent: "Native mode is off." });
+  assert.deepEqual(await keep1.track("The Dark Side of the Moon", "Pink Floyd", "l2270255", 0, "Speak to Me", "16aa", "play_now"), { notSent: "Native mode is off." });
 });
 
 test("2.0.10-t35 (profiles.md §13.2): a version played, through stage 1's services, as the device's Roon profile", async () => {
   const r = rig({ twoProfiles: true });
-  const services = (playAs) => createServices({ link: { session: () => r.s }, inTurn: (fn) => fn(), log: () => {},
-    deps: { keyOf: (t, a) => `${t}||${a}`.toLowerCase(), zone: r.zone }, heartsOff: () => null, known: () => r.known, kept: () => null,
-    off: () => null, on: () => true, profile: () => HOUSE.toString("hex"), readAs: () => null, acting: () => null, playAs,
-    inForce: () => null, readOn: () => null, checking: () => false, onFacts: () => {} });
-  assert.deepEqual(await services((z) => (z === "16aa" ? OTHER.toString("hex") : null)).versions.play("The Dark Side of the Moon", "Pink Floyd", "l2270255", "16aa", false), { ok: true });
+  assert.deepEqual(await servicesOf(r, (z) => (z === "16aa" ? OTHER.toString("hex") : null)).versionPage.play("The Dark Side of the Moon", "Pink Floyd", "l2270255", "16aa", "play_now"),
+    { ok: true, invoked: "Play Now" });
   const p = r.calls.find((c) => c.sig === SIG.playAlbum);
-  assert.deepEqual(p.args, playAlbumArgs(/** @type {any} */ ({ defineType: () => 1 }), 60n, OTHER, false, 220281n),
+  assert.deepEqual(p.args, playAlbumArgs(/** @type {any} */ ({ defineType: () => 1 }), 60n, OTHER, false, 220281n, 0),
     "THE one for issue #650: the household's profile named");
 });
 
@@ -204,26 +255,43 @@ test("the probe: each library copy's edit info asked, its DuplicateOf said by wh
   assert.ok(!calls.some((c) => /::Edit\(/.test(c.sig)), "nothing written");
 });
 
-test("the routes: a title or a 400; the answer as read; a play's outcome by its status; the probe only with run=1", async () => {
+test("the routes: a title or a 400; the answer as read; a version's page as /api/album's, its plays' outcomes; the probe only with run=1", async () => {
   const routes = {};
   const app = { get: (p, h) => { routes["GET " + p] = h; }, post: (p, h) => { routes["POST " + p] = h; } };
-  let played = { ok: true };
-  mountAlbumVersions(app, { read: async () => ({ read: true, complete: false, versions: [{ id: "l1" }] }), tracks: async () => ({ read: false, wait: true, why: "w" }),
-    play: async () => played }, { run: async () => ({ versions: [] }) });
+  let played = { ok: true, invoked: "Shuffle" }, read = { why: "w", wait: true };
+  const asked = [];
+  mountAlbumVersions(app, { read: async () => ({ read: true, complete: false, versions: [{ id: "l1" }] }) }, { run: async () => ({ versions: [] }) },
+    { read: async () => read, play: async (...a) => { asked.push(a); return played; }, track: async (...a) => { asked.push(a); return played; } });
   const call = async (key, req) => { const res = { code: 200, headers: {}, set(a, b) { this.headers[a] = b; }, status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; } };
     await routes[key](req, res); return res; };
   assert.equal((await call("GET /api/album/versions", { query: {} })).code, 400);
   const r = await call("GET /api/album/versions", { query: { title: "T", artist: "A" } });
   assert.deepEqual([r.body, r.headers["Cache-Control"]], [{ versions: [{ id: "l1" }], status: "ok", complete: false }, "no-store"]);
-  assert.deepEqual((await call("GET /api/album/version-tracks", { query: { title: "T", id: "l1" } })).body, { tracks: [], status: "pending", why: "w" });
-  assert.equal((await call("GET /api/album/version-tracks", { query: { title: "T", id: "../x" } })).code, 400);
-  const body = { title: "T", artist: "A", id: "s201662", zone_id: "16aa", shuffle: true };
-  assert.equal((await call("POST /api/album/version-play", { body })).code, 200);
-  played = { notShown: "n" };
-  assert.equal((await call("POST /api/album/version-play", { body })).code, 409);
+  const q = { query: { title: "T", artist: "A", id: "l1" } };
+  assert.deepEqual([(await call("GET /api/album/version-page", q)).code, (await call("GET /api/album/version-page", q)).body], [503, { error: "w", pending: true }], "not yet: asked again");
+  read = { why: "gone" };
+  assert.deepEqual([(await call("GET /api/album/version-page", q)).code, (await call("GET /api/album/version-page", q)).body], [404, { error: "gone" }]);
+  read = { page: { album: { title: "T", subtitle: "A", image_key: null }, discs: null, version: { id: "l1", name: "1973", format: null, where: "Library" }, copy: "9", session: {},
+    tracks: [{ oid: "1", title: "One", subtitle: "A", seconds: 60, session: {} }, { oid: "2", title: "Two", subtitle: "A", disc: 2, session: {} }] } };
+  const page = (await call("GET /api/album/version-page", q)).body;
+  assert.deepEqual(page.tracks, [{ title: "One", subtitle: "A", seconds: 60 }, { title: "Two", subtitle: "A", disc: 2 }], "as /api/album gives tracks: no object ids, no connection");
+  assert.deepEqual(page.actions.map((x) => x.kind), ["play_now", "play_next", "queue", "shuffle", "radio"]);
+  assert.equal((await call("GET /api/album/version-page", { query: { title: "T", id: "../x" } })).code, 400);
+  const body = { title: "T", artist: "A", id: "s201662", zone_id: "16aa", kind: "shuffle" };
+  assert.deepEqual((await call("POST /api/album/version-play", { body })).body, { ok: true, action: "Shuffle" });
+  assert.deepEqual(asked.pop(), ["T", "A", "s201662", "16aa", "shuffle"]);
   played = { notSent: "n" };
-  assert.equal((await call("POST /api/album/version-play", { body })).code, 503);
-  assert.equal((await call("POST /api/album/version-play", { body: { title: "T", id: "s1" } })).code, 400);
+  assert.deepEqual([(await call("POST /api/album/version-play", { body })).code, (await call("POST /api/album/version-play", { body })).body], [503, { error: "n" }]);
+  played = { error: "e" };
+  assert.equal((await call("POST /api/album/version-play", { body })).code, 500, "sent, and not answered as asked");
+  assert.equal((await call("POST /api/album/version-play", { body: { title: "T", id: "s1", zone_id: "z", kind: "dance" } })).code, 400);
+  played = { ok: true, invoked: "Add Next", track: "Two" };
+  const tb = { title: "T", artist: "A", id: "l1", track: 1, track_title: "Two", zone_id: "16aa", kind: "play_next" };
+  assert.equal((await call("POST /api/album/version-track-play", { body: tb })).code, 200);
+  assert.deepEqual(asked.pop(), ["T", "A", "l1", 1, "Two", "16aa", "play_next"]);
+  for (const bad of [{ track: -1 }, { track: "1" }, { kind: "shuffle" }, { kind: "radio" }, { zone_id: "" }]) {
+    assert.equal((await call("POST /api/album/version-track-play", { body: Object.assign({}, tb, bad) })).code, 400, JSON.stringify(bad));
+  }
   assert.equal((await call("GET /api/debug/roon-album-versions", { query: { title: "T" } })).body.ran, false);
   assert.equal((await call("GET /api/debug/roon-album-versions", { query: { run: "1", title: "T" } })).body.ran, true);
 });
@@ -240,4 +308,24 @@ test("the review's: nothing pushed while the album is asked for is let go — a 
   assert.equal((await versions.read("The Dark Side of the Moon", "Pink Floyd")).read, true);
   assert.ok(graph.get(5151n) && graph.get(5151n).loaded, "the grouped zone, pushed meanwhile, still held");
   for (const k2 of before) assert.ok(graph.objects.has(k2), "nothing the graph held before is let go: " + k2);
+});
+
+test("2.1.2-t11 (#133, the owner's log of 2026-12-16 22:22): a read the server doesn't answer in time is 'not yet', never a 500", async () => {
+  // GetAlbum went unanswered while the server was slow; the call's time limit threw, and the route answered 500 with
+  // the bare error, which the version's sheet showed. Not yet: the page asks again.
+  const r = rig({ unanswered: true });
+  const read = await r.versions.read("The Dark Side of the Moon", "Pink Floyd");
+  assert.deepEqual([read.read, read.wait], [false, true]);
+  assert.match(read.why, /didn't answer/);
+  const routes = {};
+  const { versions, versionPage } = servicesOf(r, () => null);
+  mountAlbumVersions({ get: (p, h) => { routes[p] = h; }, post: () => {} }, versions, { run: async () => ({}) }, versionPage);
+  const res = { code: 200, set() {}, status(c) { this.code = c; return this; }, json(b) { this.body = b; return this; } };
+  await routes["/api/album/version-page"]({ query: { title: "The Dark Side of the Moon", artist: "Pink Floyd", id: "l2270255" } }, res);
+  assert.deepEqual([res.code, res.body.pending], [503, true], "not yet: the page asks again");
+  await routes["/api/album/versions"]({ query: { title: "The Dark Side of the Moon", artist: "Pink Floyd" } }, res);
+  assert.equal(res.body.status, "pending");
+  // The versions read, the copy's own page unanswered: not yet, too.
+  const page = await servicesOf(rig({ unansweredPage: true }), () => null).versionPage.read("The Dark Side of the Moon", "Pink Floyd", "l2270255");
+  assert.deepEqual([page.wait, /didn't answer in time/.test(page.why)], [true, true]);
 });

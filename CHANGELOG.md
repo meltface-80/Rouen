@@ -6,6 +6,26 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.1.2-t11] — 2026-12-17
+
+### Changed
+- **A version opens as its own album page.** A tap on a version in Versions now opens it as the album page itself:
+  its tabs on a phone, its columns on a tablet or a computer. The version's own title, cover, tracks and their lengths
+  are shown, with its name and format under the artist. Play Now, Queue, Play Next, Shuffle and Radio play that copy,
+  and so does each track's Play now, Play next and Queue, one track or several selected (a track of a version could
+  not be played before). Credits, About and Versions are the album's. The heart, Listen later, Download to this phone
+  and Extra are left off a version's page: each would act on the album, not on that copy. Back returns to the album.
+  The sheet a version opened before is gone (the owner: "They must open the proper album view screens").
+- The album page's play buttons moved out of `app.js` into a module of their own, unchanged for an album.
+
+### Fixed
+- **A version no longer shows "the Core did not answer call N" when your server is slow.** The owner's log of
+  2026-12-16 22:22 shows the server slow to answer: the request for the version's album, or its tracks, went
+  unanswered within its time, the call's limit threw, and nothing caught it, so the route answered 500 with the bare
+  message and the sheet showed it. Class of error: a call's time limit thrown through a read that says "not yet" for
+  every other wait. Now it is "not yet": the page shows Loading… and asks again, and the versions list and an album's
+  track lengths do the same. Unit tests make the server not answer each of the three reads.
+
 ## [2.1.2-t10] — 2026-12-17
 
 ### Changed

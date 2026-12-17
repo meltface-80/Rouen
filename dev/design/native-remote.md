@@ -3308,8 +3308,8 @@ genres and search. A hidden album is a duplicate of another (`DuplicateOf`) or o
 - **Album pages** (§19.5) show every track, hidden ones too, as `LoadAlbum` does with the switch on. That is also what
   plays: Rouen's `PlayAlbum` has sent `includehidden` true since 2.0.3-t16. A copy hidden as a duplicate has only hidden
   tracks, so without this its page would show none and go the official way. Track lengths
-  (`/api/album/track-times`) read `GetAlbumTrackLitesIncludingHidden` first, as a version's do (album-versions.md
-  §3.3), the plain read when it is refused. A hidden copy's page does not file its track list (`rememberAlbumTracks`
+  (`/api/album/track-times`) read `GetAlbumTrackLitesIncludingHidden` first, as a version's sheet's did (album-versions.md
+  §3.3; a version's page reads its own from its `Album` since 2.1.2-t11), the plain read when it is refused. A hidden copy's page does not file its track list (`rememberAlbumTracks`
   keeps one per title and artist, the visible album's); the plays' history reads the visible copy's too.
 - **The tiles.** A hidden album is its own tile, as in Roon. The official list has no row for it, so it is never paired
   with one (§3.2's pairing, `library.js`): it takes an offset past the official list's end (`PAST_END`), and a visible
