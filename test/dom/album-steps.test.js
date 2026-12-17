@@ -1,6 +1,9 @@
 "use strict";
 // ---------------------------------------------------------------------------
-// v1.8.66: step to the previous / next album from the album view.
+// v1.8.66: step to the previous / next album from the album view — by a
+// sideways swipe on the card or the arrow keys. The chevrons on the cover's
+// edges went in 2.1.2-t10 (the owner: "remove the < & > from the album art …
+// as swiping does the same"; album-view-landscape.md §4.1).
 //
 // Asked for on the Roon forum: "When looking at a detail card, I'd love to be
 // able to swipe left or right to see previous/next … it's so clunky to go back
@@ -18,105 +21,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const harness = require("./harness");
 
-const tile = (offset, title, subtitle) => ({ offset, title, subtitle, image_key: "k" + offset });
-const LIB = [tile(10, "Alpha", "Ann"), tile(11, "Bravo", "Bob"), tile(12, "Charlie", "Cy"), tile(13, "Delta", "Di")];
-const GENRE = [tile(70, "Kind of Blue", "Miles Davis"), tile(71, "Blue Train", "John Coltrane"), tile(72, "Moanin'", "Art Blakey")];
-const ZONE = {
-  zone_id: "z1", display_name: "Living Room", state: "playing",
-  settings: { shuffle: false, loop: "disabled", auto_radio: false }, queue_items_remaining: 1,
-  outputs: [{ output_id: "o1", display_name: "Living Room", is_muted: false, volume: null }],
-  now_playing: { line1: "So What", line2: "Miles Davis", line3: "Kind of Blue", artists: [], length: 300, seek_position: 3 },
-};
-
-const STUB = `
-window.__albumAsks = [];
-window.__lib = window.__libOverride || ${JSON.stringify(LIB)};
-window.__rev = { snapshot: "1", library: "1", dates: "1", plays: "1", settings: "1",
-                 labels: "1", picks: "1", discover: "1", day: "1" };
-try {
-  localStorage.setItem("rra-zone", "z1");
-  localStorage.removeItem("rra-home-cache-v1");
-  localStorage.removeItem("rra-library-view");
-  localStorage.removeItem("rra-filter");
-} catch (e) { /* storage optional here */ }
-window.__installFetch(function (url) {
-  var q = new URLSearchParams(url.split("?")[1] || "");
-  if (url.indexOf("/api/library/facets") > -1)
-    return window.__json({ total: 4, dated: 0, decades: [], sources: [], hasPlays: false });
-  // Live answers only where a test asks for them (window.__liveOn).
-  if (window.__liveOn && url.indexOf("/api/live") > -1)
-    return window.__json({ rev: JSON.parse(JSON.stringify(window.__rev)) });
-  if (url.indexOf("/api/library/albums") > -1)
-    return window.__json({ albums: window.__lib, offset: 0, total: window.__lib.length });
-  if (url.indexOf("/api/random-albums") > -1)
-    return window.__json({ albums: q.get("filter_type") ? ${JSON.stringify(GENRE)} : ${JSON.stringify(LIB)},
-                           total: 4, filtered: !!q.get("filter_type"), whole: !!window.__whole });
-  if (url.indexOf("/api/home/unplayed") > -1)
-    return window.__json({ albums: ${JSON.stringify(LIB.slice(0, 2))}, total: 2 });
-  if (url.indexOf("/api/home/album-of-the-day") > -1) return window.__json({ album: ${JSON.stringify(tile(99, "Today", "Tess"))} });
-  if (url.indexOf("/api/album/extras") > -1) return window.__json({ year: 2001 });
-  if (url.indexOf("/api/album/release-date") > -1) return window.__json({ release_date: null });
-  if (url.indexOf("/api/album?") > -1) {
-    window.__albumAsks.push({ offset: q.get("offset"), title: q.get("title"), filter: q.get("filter_type") || null });
-    return window.__json({ title: q.get("title"), subtitle: q.get("subtitle"), image_key: "k",
-      actions: [{ kind: "play_now", title: "Play Now" }], tracks: [{ title: "One", subtitle: "x" }] });
-  }
-  if (url.indexOf("/api/zone-state") > -1) return window.__json({ zone: ${JSON.stringify(ZONE)} });
-  if (url.indexOf("/api/zones") > -1)      return window.__json({ zones: [${JSON.stringify(ZONE)}] });
-  if (url.indexOf("/api/queue") > -1)      return window.__json({ items: [], history: [] });
-  if (url.indexOf("/api/filters") > -1)    return window.__json({ genres: [] });
-  if (url.indexOf("/api/home/") > -1)      return window.__json({ albums: [], label: null });
-  if (url.indexOf("/api/status") > -1)     return window.__json({ paired: true });
-  if (url.indexOf("/api/settings") > -1)   return window.__json({});
-  return undefined;
-});
-`;
-
-const HELPERS = `
-  var modal = document.getElementById("album-modal");
-  function title() { return document.getElementById("modal-title").textContent; }
-  // Rendered, not merely un-classed: on screen with a size.
-  function shown(id) {
-    var el = document.getElementById(id);
-    var b = el.getBoundingClientRect();
-    return getComputedStyle(el).display !== "none" && b.width > 0 && b.height > 0;
-  }
-  // What a finger at the middle of the element would actually press.
-  function hits(id) {
-    var el = document.getElementById(id), b = el.getBoundingClientRect();
-    var top = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
-    return !!top && (top === el || el.contains(top));
-  }
-  function open() { return !modal.classList.contains("hidden"); }
-  function tileIn(rowId, name) {
-    var tiles = document.querySelectorAll("#" + rowId + " .album");
-    for (var i = 0; i < tiles.length; i++) {
-      var t = tiles[i].querySelector(".album-title");
-      if (t && t.textContent === name) return tiles[i];
-    }
-    return null;
-  }
-  // A one-finger drag on the card, from (x0, y) to (x1, y + dy). drag() keeps
-  // the finger down and reports what the card looks like mid-gesture; the
-  // caller then lifts it with the lift function it returns.
-  function touch(type, x, yy) {
-    var body = modal.querySelector(".modal-body");
-    var t = new Touch({ identifier: 1, target: body, clientX: x, clientY: yy });
-    var list = type === "touchend" ? [] : [t];
-    body.dispatchEvent(new TouchEvent(type, { touches: list, targetTouches: list, changedTouches: [t],
-                                              bubbles: true, cancelable: true }));
-  }
-  function drag(x0, x1, dy) {
-    var y = 420, steps = 6;
-    touch("touchstart", x0, y);
-    for (var i = 1; i <= steps; i++) touch("touchmove", x0 + (x1 - x0) * i / steps, y + (dy || 0) * i / steps);
-    return {
-      cardShift: modal.querySelector(".modal-body").style.transform || "",
-      lift: function () { touch("touchend", x1, y + (dy || 0)); },
-    };
-  }
-  function swipe(x0, x1, dy) { drag(x0, x1, dy).lift(); }
-`;
+const { tile, STUB, HELPERS } = require("./album-steps-kit");
 
 test("the album view steps to the albums either side of the one it came from", async (t) => {
   if (!harness.available) { t.skip("no chromium binary available"); return; }
@@ -129,22 +34,22 @@ test("the album view steps to the albums either side of the one it came from", a
       tileIn("home-library", "Bravo").click();
       await window.__sleep(500);
       T("opened", title());
-      T("hints_mid", [shown("modal-prev"), shown("modal-next")]);
-      T("hints_tappable", [hits("modal-prev"), hits("modal-next")]);
+      T("edges", coverEdges());
 
-      document.getElementById("modal-next").click();
+      swipe(300, 120, 8);                     // right to left: towards the next album
       await window.__sleep(700);
       T("after_next", title());
 
-      (document.activeElement || document.body).dispatchEvent(
-        new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+      key("ArrowRight");
       await window.__sleep(700);
       T("after_key", title());
-      T("hints_end", [shown("modal-prev"), shown("modal-next")]);
 
-      swipe(300, 120, 8);                     // right to left: towards the NEXT album — there is none
+      swipe(300, 120, 8);                     // towards the NEXT album — there is none
       await window.__sleep(700);
       T("after_swipe_at_end", title());       // nothing after Delta
+      key("ArrowRight");
+      await window.__sleep(500);
+      T("after_key_at_end", title());
 
       swipe(120, 300, 6);                     // rightwards: back to the previous album
       await window.__sleep(700);
@@ -184,19 +89,17 @@ test("the album view steps to the albums either side of the one it came from", a
   });
   harness.assertNoPageError(assert, r);
 
-  await t.test("opens with both ways open in the middle of the row", () => {
+  await t.test("THE REPORTED ONE (2.1.2-t10): no ‹ › on the cover, with neighbours both ways", () => {
     assert.equal(r.opened, "Bravo");
-    assert.deepEqual(r.hints_mid, [true, true]);
-    assert.deepEqual(r.hints_tappable, [true, true],
-      "a chevron is drawn but something else on the cover takes the tap");
+    assert.deepEqual(r.edges, { at: ["cover", "cover"], steps: 0 }, "a step arrow is still on the cover");
   });
-  await t.test("the chevron and the arrow key step forward", () => {
+  await t.test("a swipe and the arrow key step forward", () => {
     assert.equal(r.after_next, "Charlie");
     assert.equal(r.after_key, "Delta");
   });
-  await t.test("at the end of the row there is no next — hint gone, swipe does nothing", () => {
-    assert.deepEqual(r.hints_end, [true, false]);
+  await t.test("at the end of the row there is no next — neither a swipe nor the key steps", () => {
     assert.equal(r.after_swipe_at_end, "Delta");
+    assert.equal(r.after_key_at_end, "Delta");
   });
   await t.test("a swipe the other way steps back", () => {
     assert.equal(r.after_swipe_back, "Charlie");
@@ -233,7 +136,7 @@ test("a step on a genre wall opens the album inside the genre, as its tile does"
       var tiles = document.querySelectorAll("#album-grid .album");
       tiles[0].click();
       await window.__sleep(500);
-      document.getElementById("modal-next").click();
+      swipe(300, 120, 8);
       await window.__sleep(700);
       T("title", title());
       T("asks", window.__albumAsks);
@@ -262,7 +165,7 @@ test("a genre wall whose draw says whole opens and steps its albums in the whole
       var tiles = document.querySelectorAll("#album-grid .album");
       tiles[0].click();
       await window.__sleep(500);
-      document.getElementById("modal-next").click();
+      swipe(300, 120, 8);
       await window.__sleep(700);
       T("title", title());
       T("asks", window.__albumAsks);
@@ -287,13 +190,21 @@ test("only albums are stepped to, and never from Now playing", async (t) => {
       // the day, and nothing else — so Album of the day has no neighbour.
       tileIn("home-today", "Today").click();
       await window.__sleep(500);
-      T("aotd_hints", [shown("modal-prev"), shown("modal-next")]);
+      // A step onto the Random Album tile would press it: a random album would start playing.
+      var unheard = 0, playUnheard = window.__playUnheard;
+      window.__playUnheard = function () { unheard++; };
+      key("ArrowLeft"); await window.__sleep(400); swipe(120, 300, 6); await window.__sleep(500);
+      window.__playUnheard = playUnheard;
+      T("aotd_unheard", unheard);
+      T("aotd_prev", title());
+      key("ArrowRight"); await window.__sleep(400); swipe(300, 120, 8); await window.__sleep(500);
+      T("aotd_next", title());
       document.querySelector("#album-modal [data-close]").click();
       await window.__sleep(300);
       // The Not-played row holds albums only: its first steps to its second.
       tileIn("home-unplayed", "Alpha").click();
       await window.__sleep(500);
-      T("alpha_hints", [shown("modal-prev"), shown("modal-next")]);
+      key("ArrowLeft"); await window.__sleep(400); swipe(120, 300, 6); await window.__sleep(500);
       T("after_aotd", title());
       // A sheet over the card (an import, an add-to-playlist): the keys are its.
       window.__openImportSheet();
@@ -314,12 +225,19 @@ test("only albums are stepped to, and never from Now playing", async (t) => {
       await window.__sleep(100);
       T("selecting", modal.querySelectorAll("#modal-tracks .t-mark").length > 0 &&
                      getComputedStyle(modal.querySelector("#modal-tracks .t-mark")).display !== "none");
-      T("sel_hints", [shown("modal-prev"), shown("modal-next")]);
+      // Back, the one way Bravo (the row's last) has to go; then forward. No album is asked for.
+      var asked = window.__albumAsks.length;
+      document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+      await window.__sleep(300);
+      swipe(100, 300, 0);
+      await window.__sleep(500);
+      T("sel_back", title());
       document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
       await window.__sleep(300);
       swipe(300, 100, 0);
       await window.__sleep(500);
       T("sel_title", title());
+      T("sel_asks", window.__albumAsks.length - asked);
       document.querySelector("#album-modal [data-close]").click();
       await window.__sleep(300);
       // Now playing is the zone's screen, not a list.
@@ -328,7 +246,7 @@ test("only albums are stepped to, and never from Now playing", async (t) => {
       document.querySelector(".mt-info").click();
       await window.__sleep(600);
       T("np_mode", modal.classList.contains("np-mode"));
-      T("np_hints", [shown("modal-prev"), shown("modal-next")]);
+      T("np_steps", document.querySelectorAll("#modal-prev, #modal-next, .modal-step").length);
       var before = title();
       document.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
       await window.__sleep(500);
@@ -337,14 +255,16 @@ test("only albums are stepped to, and never from Now playing", async (t) => {
   });
   harness.assertNoPageError(assert, r);
   await t.test("the Random Album tile is not an album to step to", () => {
-    assert.deepEqual(r.aotd_hints, [false, false]);
-    assert.deepEqual(r.alpha_hints, [false, true]);
-    assert.equal(r.after_aotd, "Alpha");
+    assert.equal(r.aotd_unheard, 0, "a step pressed the Random Album tile, which plays a random album");
+    assert.equal(r.aotd_prev, "Today", "Album of the day stepped back onto the Random Album tile");
+    assert.equal(r.aotd_next, "Today");
+    assert.equal(r.after_aotd, "Alpha", "the first album of the row stepped back to something");
   });
   await t.test("no step while a track selection is being made", () => {
     assert.equal(r.selecting, true, "the long press did not start a selection, so this measures nothing");
-    assert.deepEqual(r.sel_hints, [false, false]);
+    assert.equal(r.sel_back, "Bravo", "a step back took the selection being made off the screen");
     assert.equal(r.sel_title, "Bravo", "a step took the selection being made off the screen");
+    assert.equal(r.sel_asks, 0, "an album was opened while a selection was being made");
   });
   await t.test("the arrow keys do not change the album under a sheet opened over it", () => {
     assert.equal(r.under_sheet, "Alpha", "the album changed underneath an open sheet");
@@ -352,8 +272,42 @@ test("only albums are stepped to, and never from Now playing", async (t) => {
   });
   await t.test("Now playing has no steps", () => {
     assert.equal(r.np_mode, true);
-    assert.deepEqual(r.np_hints, [false, false]);
+    assert.equal(r.np_steps, 0);
     assert.equal(r.np_after_key, true);
+  });
+});
+
+// Home's Listen later row mixes albums with picks Roon does not have, whose tiles open the Listen later screen: a step
+// passes over them, as it does over everything in a list that is not an album (app.js: __albumNav).
+test("a step passes over a tile that is not an album", async (t) => {
+  if (!harness.available) { t.skip("no chromium binary available"); return; }
+  const later = (title, artist, offset) => ({ key: title.toLowerCase() + "||" + artist.toLowerCase(), title, artist,
+    service: offset === null ? "qobuz" : "", album_id: "", image: "", source: "picks", added_at: 1, added: false,
+    service_url: null, offset, library_title: offset === null ? "" : title, library_subtitle: offset === null ? "" : artist,
+    image_key: offset === null ? null : "k" + offset });
+  const LATER = [later("Alpha", "Ann", 10), later("Further", "Flying Saucer Attack", null), later("Charlie", "Cy", 12)];
+  const r = harness.renderPage({
+    name: "album-steps-later", windowSize: "390x844", stub: "window.__later = " + JSON.stringify(LATER) + ";\n" + STUB,
+    driver: `
+      ${HELPERS}
+      await window.__sleep(900);
+      T("row", Array.prototype.map.call(document.querySelectorAll("#home-later .album-title"),
+                                        function (e) { return e.textContent; }));
+      tileIn("home-later", "Alpha").click();
+      await window.__sleep(500);
+      key("ArrowRight");
+      await window.__sleep(700);
+      T("next", { open: open(), title: title() });
+      swipe(120, 300, 6);
+      await window.__sleep(700);
+      T("back", { open: open(), title: title() });
+    `,
+  });
+  harness.assertNoPageError(assert, r);
+  await t.test("from Alpha, past the pick, to Charlie and back", () => {
+    assert.deepEqual(r.row, ["Alpha", "Further", "Charlie"], "precondition: the row is not as set up");
+    assert.deepEqual(r.next, { open: true, title: "Charlie" }, "a step landed on the pick, not the album after it");
+    assert.deepEqual(r.back, { open: true, title: "Alpha" });
   });
 });
 
@@ -367,7 +321,9 @@ test("the steps follow the row when it changes under an open album", async (t) =
       await window.__sleep(900);
       tileIn("home-library", "Delta").click();
       await window.__sleep(500);
-      T("before", [shown("modal-prev"), shown("modal-next")]);
+      key("ArrowRight");
+      await window.__sleep(500);
+      T("before", title());
       // An album added to the library while Delta is open: the row behind the
       // card re-reads itself (v1.8.65) and Echo now sits after Delta.
       window.__lib = window.__lib.concat([{ offset: 14, title: "Echo", subtitle: "Ed", image_key: "k14" }]);
@@ -375,18 +331,16 @@ test("the steps follow the row when it changes under an open album", async (t) =
       await window.__sleep(6000);
       T("row", Array.prototype.map.call(document.querySelectorAll("#home-library .album-title"),
                                         function (e) { return e.textContent; }));
-      T("after", [shown("modal-prev"), shown("modal-next")]);
-      document.getElementById("modal-next").click();
+      swipe(300, 120, 8);
       await window.__sleep(700);
       T("stepped", title());
     `,
   });
   harness.assertNoPageError(assert, r);
-  await t.test("the next hint appears once there is a next", () => {
-    assert.deepEqual(r.before, [true, false]);
+  await t.test("a next appears once there is one", () => {
+    assert.equal(r.before, "Delta", "the last album of the row stepped to something");
     assert.deepEqual(r.row, ["Alpha", "Bravo", "Charlie", "Delta", "Echo"], "the row never re-read");
-    assert.deepEqual(r.after, [true, true], "the hint still describes the row as it was when the album opened");
-    assert.equal(r.stepped, "Echo");
+    assert.equal(r.stepped, "Echo", "the step still follows the row as it was when the album opened");
   });
 });
 
@@ -409,7 +363,7 @@ test("a step keeps the album it lands on in view behind the card, clear of the t
       // The open album's tile parked right at the top of the list, under the
       // translucent bar; the one before it is under the bar or above the screen.
       main.scrollTop += tiles[10].getBoundingClientRect().top - main.getBoundingClientRect().top - 2;
-      document.getElementById("modal-prev").click();
+      swipe(120, 300, 6);
       await window.__sleep(700);
       T("title", title());
       T("bar", parseFloat(getComputedStyle(main).getPropertyValue("--topbar-h")) || 0);
@@ -422,38 +376,5 @@ test("a step keeps the album it lands on in view behind the card, clear of the t
     assert.equal(r.title, "Album 10");
     assert.ok(r.bar > 20, "the harness reported no top bar height (" + r.bar + "), so this measures nothing");
     assert.ok(r.top >= r.bar, "the tile was revealed at " + r.top + "px, under the " + r.bar + "px top bar");
-  });
-});
-
-test("on a desktop-width screen the chevrons are on the cover and take the click", async (t) => {
-  if (!harness.available) { t.skip("no chromium binary available"); return; }
-  // Two columns at this width: the cover is a 320px square beside the tracks,
-  // not the full-bleed hero, and the dialog's own buttons sit at its corners.
-  const r = harness.renderPage({
-    name: "album-steps-desktop", windowSize: "1400x900", stub: STUB,
-    driver: `
-      ${HELPERS}
-      await window.__sleep(900);
-      tileIn("home-library", "Bravo").click();
-      await window.__sleep(500);
-      var art = modal.querySelector(".modal-art").getBoundingClientRect();
-      function inside(id) {
-        var b = document.getElementById(id).getBoundingClientRect();
-        return b.left >= art.left && b.right <= art.right && b.top >= art.top && b.bottom <= art.bottom;
-      }
-      T("shown", [shown("modal-prev"), shown("modal-next")]);
-      T("on_cover", [inside("modal-prev"), inside("modal-next")]);
-      T("tappable", [hits("modal-prev"), hits("modal-next")]);
-      document.getElementById("modal-next").click();
-      await window.__sleep(700);
-      T("after", title());
-    `,
-  });
-  harness.assertNoPageError(assert, r);
-  await t.test("both drawn, inside the cover, and on top", () => {
-    assert.deepEqual(r.shown, [true, true]);
-    assert.deepEqual(r.on_cover, [true, true]);
-    assert.deepEqual(r.tappable, [true, true]);
-    assert.equal(r.after, "Charlie");
   });
 });

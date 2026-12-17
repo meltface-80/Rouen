@@ -227,18 +227,6 @@
         <div class="modal-art">
           <img id="modal-img" alt="">
           <span id="modal-quality" class="album-quality hidden"></span>
-          <!-- Previous / next album in the list this one was opened from
-               (v1.8.66). A quiet hint on the cover's edges for what a swipe
-               on the card does; shown only when there IS a neighbour that
-               way, and never on Now playing. -->
-          <button class="modal-step modal-step-prev hidden" id="modal-prev" type="button"
-                  aria-label="Previous album" title="Previous album">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
-          </button>
-          <button class="modal-step modal-step-next hidden" id="modal-next" type="button"
-                  aria-label="Next album" title="Next album">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
-          </button>
         </div>
         <!-- About this album (v1.8.81, Mandarin v0.7.8): a sibling of the cover,
              so from 720px up (a tablet, a laptop) it sits UNDER the cover in the

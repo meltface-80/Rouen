@@ -86,8 +86,13 @@ long track list or a long review scrolls.
 of three at every width of §3). A section with nothing to show is not drawn; a middle column with neither a review
 nor a biography stays, empty (§4.1).
 
-Back and Share keep their corners: Back (‹) at the top left, an × until 2.1.2-t1 (the owner: "< on every album page");
-the previous/next album arrows stay on the cover's edges. An album with a picture or a booklet in its folder has an
+Back and Share keep their corners: Back (‹) at the top left, an × until 2.1.2-t1 (the owner: "< on every album page").
+The cover carries no previous/next album arrows since 2.1.2-t10 (the owner: "remove the < & > from the album art …
+as swiping does the same"); from v1.8.66 they sat on its edges. A sideways swipe on the card and the arrow keys still
+step to the album either side of the one opened, at every size (`public/album-steps.js`); on a desktop without a
+touch screen the arrow keys are the way, with the focus on the card or on the album's tile behind it (a mouse click
+on a tile leaves it focused). A mouse with no keyboard (a TV with a mouse, §4.2), and a screen reader on a phone (it
+takes the swipe), have no step: Back and the next tile. An album with a picture or a booklet in its folder has an
 Extra button beside Share, its size and look (2.1.2-t4, `album-extra.md` §4).
 
 ### 4.2 A desktop and a TV (v1.9.70-t12, §2.7)
