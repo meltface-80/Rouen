@@ -6,6 +6,28 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.1.4-t3] — 2026-12-17
+
+### Fixed
+- **Extra stayed empty for hours on a music folder on a network share**, on Windows and anywhere else. Extra and a box
+  set's disc pictures find an album's folder in the record the walk of the music folder writes, and the walk wrote it
+  only when it ended. A Windows user's second log shows the first walk running all along and taking 1 h 46 min over a
+  share (85,135 folders, 63,458 albums' tags read one at a time), with Extra empty until the end; 2.1.4-t2's skipped
+  startup walk was real, but was not why, as its entry could not yet say. The class of error: a long job over a slow
+  source that publishes only at its end, its reads made one after another and blocking. Now three things:
+  - **A walk's folders are used as it finds them**: while the first walk runs, an album is also looked for, by its
+    keys alone, among the folders it has found so far (`lib/labels/local-dirs.js`). The record, the badges and the
+    rest still change only when the walk ends.
+  - **Extra says the folder is still being read**: "Rouen is still reading your music folder (1,234 of 5,678 album
+    folders)", in the Extra tab, under the tracks or beside them, asked again every half minute until the album's
+    pictures show. A box set's disc opened from its cover goes to its Extra when they come.
+  - **The walk reads several folders at once**: it lists the folders, then reads eight albums' tags at a time without
+    blocking the server, using each in the walk's own order, so what it records is the same as before
+    (`lib/labels/walk-reads.js`). It also says how many folders it found before it reads their tags.
+  The gate: unit tests of the walk's order and concurrency (one fails on reading one at a time), of the lookup during
+  a walk and of the route's `reading`, a DOM test of the line on a phone, a tablet and the three columns, and a static
+  test that the walk makes no blocking read (dev/design/music-folder.md, dev/design/album-extra.md).
+
 ## [2.1.4-t2] — 2026-12-17
 
 ### Fixed

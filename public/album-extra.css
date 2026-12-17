@@ -1,7 +1,8 @@
 /* album-extra.css — an album page's Extra (2.1.2-t4, t5 and t7, dev/design/album-extra.md §4–§6; public/album-extra.js,
    public/album-booklet.js): the grid under the tracks or on the phone's EXTRA tab, the button beside Share in
-   landscape, the viewer, and the booklet's. Shown only while the album has some (#album-modal[data-extra="some"]),
-   never on Now playing. */
+   landscape, the viewer, and the booklet's. Shown only while the album has some (#album-modal[data-extra="some"]), or
+   while a first walk of the music folder hasn't reached it ("reading", 2.1.4-t3: the line, no button), never on Now
+   playing. */
 
 .extra-section, .modal-extra { display: none; }
 .extra-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px 10px; margin-top: 10px; }
@@ -21,11 +22,15 @@
 /* A picture whose thumbnail this device can't show (2.1.2-t7): the picture's symbol, quieter than a booklet's. */
 .extra-nopic { color: var(--text-dim); }
 .extra-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: calc(12px * var(--ui-chrome, 1)); }
+/* The music folder still being read (2.1.4-t3): a quiet line where the grid would be. */
+.extra-reading { display: none; margin: 10px 0 0; color: var(--text-dim); font-size: calc(13px * var(--ui-chrome, 1)); line-height: 1.45; }
+.modal[data-extra="reading"] .extra-reading { display: block; }
 
 /* A phone upright: the EXTRA tab is the grid, three across (album-phone.css says what the other tabs show). */
 @media (max-width: 719px) {
   .extra-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 14px; }
-  .modal:not(.np-mode)[data-extra="some"][data-album-tab="extra"] .extra-section { display: block; order: 9; }
+  .modal:not(.np-mode)[data-extra="some"][data-album-tab="extra"] .extra-section,
+  .modal:not(.np-mode)[data-extra="reading"][data-album-tab="extra"] .extra-section { display: block; order: 9; }
   .modal:not(.np-mode)[data-album-tab="extra"] .track-list-wrap,
   .modal:not(.np-mode)[data-album-tab="extra"] .modal-aside { display: none; }
   .modal:not(.np-mode)[data-album-tab="extra"] .extra-section > .section-label { display: none; }
@@ -33,6 +38,11 @@
 /* Upright from 720px (a tablet): a section under the tracks. */
 @media (min-width: 720px) and (orientation: portrait) {
   .modal:not(.np-mode)[data-extra="some"] .extra-section { display: block; margin-top: 22px; }
+}
+/* Still reading, from 720px either way up: the section under the tracks, its line; on its side there is no button to
+   open, as there is nothing to open yet. */
+@media (min-width: 720px) {
+  .modal:not(.np-mode)[data-extra="reading"] .extra-section { display: block; margin-top: 22px; }
 }
 /* On its side from 720px (the three columns, a phone on its side, a desktop): a button beside Share, Share's size and
    look (style.css's .modal-share rules, its scrim on the cover and the palette's brass disc), one control and the gap

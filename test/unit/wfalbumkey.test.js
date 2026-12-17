@@ -16,15 +16,19 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { loadIndexFunctions } = require("../lib/extract");
+// wfAlbumKey moved out of index.js unchanged in 2.1.4-t3: lib/labels/local-dirs.js's keyOf, over index.js's own keys.
+const { createLocalDirs } = require("../../lib/labels/local-dirs");
 
 function fixture(dirs) {
   const localAlbumDirs = new Map(dirs || []);
   const F = loadIndexFunctions(
-    ["wfAlbumKey", "albumKeys", "albumKey", "albumTitleVariants",
+    ["albumKeys", "albumKey", "albumTitleVariants",
      "canonText", "canonArtist", "normalize"],
-    { localAlbumDirs, AK: require("../../lib/albumkeys") }
+    {}
   );
-  return { ...F, localAlbumDirs };
+  const { keyOf } = createLocalDirs({ dirs: () => localAlbumDirs, soFar: () => null, albumKeys: F.albumKeys,
+    canonArtist: F.canonArtist, AK: require("../../lib/albumkeys") });
+  return { ...F, wfAlbumKey: keyOf, localAlbumDirs };
 }
 
 test("the keyed match is used when it exists", () => {

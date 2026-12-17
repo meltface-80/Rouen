@@ -180,6 +180,58 @@ test("a walk asked for while one runs says which one it waits on (2.1.4-t2)", as
   assert.equal(out.filter(l => l.startsWith("[files] tag scan started")).length, 1);
 });
 
+test("2.1.4-t3: a running walk's folders are found before it ends, and it says how far it has got", async () => {
+  // A first walk of a network share took 1 h 46 min, and until it ended no album's folder was known: Extra empty for
+  // every album, the ones already walked too. Every read after the first waits here, so the walk stands after one.
+  const tree = musicTree({ "A/One/01.flac": meta({ album: "One", albumartist: "A" }), "B/Two/01.flac": meta({ album: "Two", albumartist: "B" }) });
+  let release, calls = 0, first = "";
+  const gate = new Promise(r => { release = r; });
+  const d = treeDeps(tree, { albumIndex: { albums: [], count: 1, building: null }, importMetadata: async () => ({
+    parseFile: async (file) => { if (++calls > 1) await gate; else first = file; return tree.metas.get(file); } }) });
+  const scan = createFileScan(d);
+  assert.equal(scan.walkSoFar(), null, "how far a walk has got, with none running");
+  const { value: v } = await quietly(async () => {
+    const run = scan.runFileMetadataScan("local keys absent");
+    for (let i = 0; i < 200 && !(scan.walkSoFar() && scan.walkSoFar().folders); i++) await new Promise((r) => { setTimeout(r, 5); });
+    const [walked, waiting] = first.includes("One") ? [["One", "A"], ["Two", "B"]] : [["Two", "B"], ["One", "A"]];
+    const mid = { soFar: scan.walkSoFar(), found: scan.dirSoFar(K.albumKeys(...walked)), notYet: scan.dirSoFar(K.albumKeys(...waiting)),
+      dir: path.dirname(first) };
+    release();
+    await run;
+    return Object.assign(mid, { after: [scan.walkSoFar(), scan.dirSoFar(K.albumKeys(...walked))] });
+  });
+  assert.deepEqual(v.soFar, { folders: 1, of: 2 }, "how far it has got: one album folder read, of two");
+  assert.equal(v.found, v.dir, "an album the walk has read is not found before the walk ends");
+  assert.equal(v.notYet, null, "an album the walk hasn't reached is found");
+  assert.deepEqual(v.after, [null, null], "a walk that ended still answers: the record does now");
+  const rec = d.calls.find(c => c[0] === "setLocalAlbumKeys");
+  assert.deepEqual([...rec[2].values()].sort(), [path.join(tree.root, "A", "One"), path.join(tree.root, "B", "Two")],
+    "the record has both albums' folders");
+});
+
+test("2.1.4-t3: album folders' tags read several at once, and recorded in the walk's order whichever comes back first", async () => {
+  // Twelve folders of one album key: the walk files a key under the LAST folder it uses, so which folder the record
+  // keeps shows the order they were used in. Each read is slower than the one after it, so they come back backwards.
+  const files = {};
+  for (let i = 1; i <= 12; i++) files["A" + i + "/Same/01.flac"] = meta({ album: "Same", albumartist: "X" });
+  const tree = musicTree(files);
+  const asked = [];
+  let now = 0, most = 0;
+  const d = treeDeps(tree, { importMetadata: async () => ({ parseFile: async (file) => {
+    asked.push(file);
+    now++;
+    most = Math.max(most, now);
+    await new Promise((r) => { setTimeout(r, 60 - 4 * asked.length); });
+    now--;
+    return tree.metas.get(file);
+  } }) });
+  const { value: r } = await quietly(() => buildFileLabelMap(d));
+  assert.ok(most > 1, "one album folder's tags read at a time: " + most);
+  assert.ok(most <= 8, "more than eight at once: " + most);
+  assert.equal(r.localDirs.get(K.albumKey("Same", "X")), path.dirname(asked[asked.length - 1]),
+    "the record keeps a folder the walk used before the last: it went by which read came back first");
+});
+
 test("the walk job runs once at a time, and a failure is logged and frees it", async () => {
   let release;
   const gate = new Promise(r => { release = r; });

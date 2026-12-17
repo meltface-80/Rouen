@@ -11,6 +11,9 @@
  *   * landscape from 720px (the three columns, a phone on its side, a desktop): a button beside Share, which opens the
  *     viewer at the first.
  * Nothing at all when the album has none: no /music, an album not there (a streaming one), or no picture or booklet.
+ * While a first walk of the music folder hasn't reached the album yet (2.1.4-t3, album-extra.md §4), a line saying so
+ * and how far it has got, where the grid would be (#album-modal[data-extra="reading"]; no button beside Share), and
+ * the album asked again every half minute until the walk reaches it or ends.
  * A booklet's tile is the booklet symbol over its name, and opens the booklet itself; a picture whose thumbnail this
  * device can't show, the picture symbol over its name.
  *
@@ -70,6 +73,8 @@
   const sec = el("div", "more-section extra-section");
   sec.id = "album-extra";
   sec.appendChild(el("h3", "section-label", "Extra"));
+  const line = el("p", "extra-reading");
+  sec.appendChild(line);
   const grid = el("div", "extra-grid");
   sec.appendChild(grid);
   tracksWrap.after(sec);
@@ -102,21 +107,39 @@
   let items = [];
   /** @type {Record<string, string> | null} */
   let album = null;
-  let seq = 0, shownFor = "";
+  let seq = 0, shownFor = "", soon = 0, away = false;
+  /** How often an album not found yet is asked again while the music folder's first walk goes on. */
+  const AGAIN_MS = 30000;
   const ROUTE = { thumb: "/api/album/file/thumb?", file: "/api/album/file?", view: "/api/album/file/view?" };
   /** Its thumbnail, the file itself, or the server's JPEG of it. @param {Item} it @param {"thumb" | "file" | "view"} as */
   const urlOf = (it, as) => ROUTE[as] + new URLSearchParams(Object.assign({ title: "", artist: "" }, album, { id: it.id }));
 
   /** Nothing to show (none, or not yet). @param {string} state */
   function none(state) {
+    W.clearTimeout(soon);
     items = [];
     grid.textContent = "";
+    line.textContent = "";
     modal.dataset.extra = state;
+  }
+  /**
+   * The music folder's first walk hasn't reached the album yet: the line, and the album asked again in a while.
+   * @param {any} r  { folders, of }: album folders read so far, of how many (0 while they are still being found)
+   * @param {number} mine  the read this answers
+   */
+  function reading(r, mine) {
+    none("reading");
+    const n = Number(r && r.folders) || 0, of = Number(r && r.of) || 0;
+    line.textContent = "Rouen is still reading your music folder" + (of ? ` (${n.toLocaleString()} of ${of.toLocaleString()} album folders)` : "") +
+      ". This album's pictures and booklets show here once its folder is read.";
+    soon = W.setTimeout(() => { if (mine === seq) void load(true); }, AGAIN_MS);
   }
   /** The tiles. @param {Item[]} list */
   function render(list) {
+    W.clearTimeout(soon);
     items = list;
     grid.textContent = "";
+    line.textContent = "";
     list.forEach((it, k) => {
       const tile = /** @type {HTMLButtonElement} */ (el("button", "extra-tile"));
       tile.type = "button";
@@ -149,17 +172,21 @@
     modal.dataset.extra = "some";
   }
 
-  /** Read the open album's Extra. */
-  async function load() {
+  /**
+   * Read the open album's Extra.
+   * @param {boolean} [again]  asked again while the music folder is still read: the same album is read again, and what
+   *   shows stays until the answer comes
+   */
+  async function load(again) {
     if (!open()) return;
     const a = albumNow();
     const key = a ? JSON.stringify(a) : "";
-    if (key === shownFor) return;
+    const same = key === shownFor;
+    if (same && !again) return;
     shownFor = key;
     album = a;
     const mine = ++seq;
-    shut();
-    none("");
+    if (!same) { shut(); none(""); }
     if (!a) return;
     /** @type {any} */
     let j = null;
@@ -169,7 +196,9 @@
     const list = (j && Array.isArray(j.items) ? j.items : [])
       .filter((/** @type {any} */ it) => it && typeof it.id === "string" && it.id && (it.kind === "image" || it.kind === "pdf"))
       .map((/** @type {any} */ it) => ({ id: it.id, name: String(it.name || it.id), kind: String(it.kind), show: it.show === "jpeg" ? "jpeg" : "file" }));
-    if (list.length) render(list); else none("none");
+    if (list.length) render(list);
+    else if (j && j.reading) reading(j.reading, mine);
+    else none("none");
   }
 
   // ── The viewer ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -404,8 +433,11 @@
   // An album opened (its title drawn), Now playing over it and back, the page closed: read again when it is shown.
   // Closed: its read stops, and nothing is left saying it has some; Now playing over it keeps them, the viewer shut.
   const changed = () => {
-    if (!open()) { shut(); if (modal.classList.contains("hidden")) { shownFor = ""; seq++; none(""); } return; }
-    void load();
+    if (!open()) { away = true; shut(); if (modal.classList.contains("hidden")) { shownFor = ""; seq++; none(""); } return; }
+    // Back from Now playing while the music folder was read: asked again, as its wait may have gone by unasked.
+    const back = away;
+    away = false;
+    void load(back && modal.dataset.extra === "reading");
   };
   new MutationObserver(changed).observe(title, { childList: true, characterData: true, subtree: true });
   new MutationObserver(changed).observe(modal, { attributes: true, attributeFilter: ["class"] });
