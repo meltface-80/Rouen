@@ -6,6 +6,20 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.1.3-t2] — 2026-12-17
+
+### Changed
+- **A disc's folder may name the disc anywhere in its name** (dev/design/album-extra.md §2, box-sets.md §5.1). The owner:
+  "Toys in the Attic (CD3)… Need this to be a catch all feature". Until now only a name that starts as a disc's
+  (`CD1`, `Disc 2`) was one.
+  - `CD`, `Disc`, `Disk` or `Disque` and the disc's number, in any case, with a space, `-`, `_`, `.` or nothing between:
+    `CD1`, `cd 1`, `Disc1`, `disc 1`, `Toys in the Attic (CD3)`, `Pump [Disc 2]`, `Rocks - CD 04`.
+  - Such a folder's parent is read as the album's (its booklet, its Box Covers, every disc's Extra and each disc's
+    cover) only when it is a set's: no music of its own, and every folder with music in it named as a disc, two or
+    more, no two of one number. So an artist's folder holding `Pump (CD1)`, `Pump (CD2)` and `Get a Grip`, or two
+    sets side by side, is never taken for one album: the disc's own folder is read, as before.
+  - Not a disc: `13CD Box Set`, `Abcd 2`, `Disco Inferno`, `Disc 2000`.
+
 ## [2.1.3-t1] — 2026-12-17
 
 ### Changed

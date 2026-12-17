@@ -31,6 +31,13 @@ format.
   (or `Disc 1`, `Disk 2`, `Disque 1`, `Disco 2`, any case, any separator) is one of the discs. When the found
   folder's name is a disc's, Extra reads its parent: the album's folder, where the booklet and the scans of a set
   are kept, with every disc inside it, each disc's pictures read with the rest.
+  - **A disc named anywhere in its folder's name** (2.1.3-t2, the owner: "Toys in the Attic (CD3)", "Need this to be
+    a catch all feature"): `CD`, `Disc`, `Disk` or `Disque` not within a word, then the disc's number from 1 to 999,
+    any case, a space, `-`, `_`, `.` or `#` between or none (`Pump (cd 2)`, `[Disc 3]`, `Rocks - CD 04`); `13CD Box
+    Set`, `Abcd 2`, `Disco Inferno` and `Disc 2000` are none. Such a folder's parent is read only when it is a set's:
+    no music of its own, and two or more folders with music, every one named as a disc, no two of one number. An
+    artist's folder holding `Pump (CD1)` and `Pump (CD2)` beside `Get a Grip`, or two sets side by side, is none:
+    the disc's own folder is read, as before 2.1.3-t2. A name that starts as a disc's (`CD1`) needs no such look.
 - **Never the whole mount**: a folder that is `/music` itself or above it is refused (no Extra), as an album filed
   loose at the mount's top would otherwise list everyone's artwork.
 - **What is read** (2.1.2-t7): the folder and every folder inside it, at any depth, nearer folders first (the album's
@@ -38,7 +45,8 @@ format.
   reading stopped two levels down at 40 folders. Everything found is put in order (below) and then the first 500
   kept, so a booklet is never lost behind 600 scans. Left out, with everything inside it:
   - **another album's folder**: one holding music of its own that isn't one of the album's discs (by its name, as
-    above). An album whose tracks lie loose in its artist's folder, beside that artist's albums' folders, would
+    above; in a folder with music of its own only a name that starts as a disc's is one, so `Artist/Pump (CD2)`
+    beside the tracks loose in `Artist` is another album's). An album whose tracks lie loose in its artist's folder, beside that artist's albums' folders, would
     otherwise show all their covers and scans (the review of 2.1.2-t7). A folder of bonus tracks under another name
     is passed over with them;
   - **a NAS's or a disk's own folders**: `@eaDir` (Synology's thumbnails, a folder of them for every file), `#recycle`,

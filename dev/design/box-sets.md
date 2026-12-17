@@ -161,9 +161,13 @@ none is found, **the box's**.
 
 - **The box's folder** is found as Extra finds a set of discs (`album-extra.md` §2): the walk records the folder
   holding the audio, which for a box is one of its disc folders; that folder's name is a disc's (`CD1`, `Disc 2`,
-  `Disk 3`, `Disque 4`, `Disco 5`, any case, any separator), so the box's folder is its parent.
+  `Disk 3`, `Disque 4`, `Disco 5`, any case, any separator), so the box's folder is its parent. Since 2.1.3-t2 a disc
+  may be named anywhere in its folder's name (`Toys in the Attic (CD3)`, the owner's "catch all"); the parent is then
+  the box's folder only when it is a set's (`album-extra.md` §2: no music of its own, every folder with music in it
+  named as a disc, two or more, no two of one number), so an artist's folder of albums is never taken for a box.
 - **A disc's folder** is a folder directly inside the box's folder whose name is a disc's, numbered by that name
-  (`CD1` is disc 1, `CD13` disc 13); disc N's folder is the one numbered N. Two folders numbered alike (`CD1` and
+  (`CD1` is disc 1, `CD13` disc 13, `Toys in the Attic (CD3)` disc 3; in a box's folder with music of its own, only a
+  name that starts as a disc's); disc N's folder is the one numbered N. Two folders numbered alike (`CD1` and
   `Disc 1`) are both disc 1's. A disc with no folder of its number has none: its page has no Extra (§5.2) and the box's
   cover (§5.3).
 - Everything inside a disc's folder is that disc's, at any depth ("it will not matter if in another folder").
