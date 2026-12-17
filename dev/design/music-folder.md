@@ -68,5 +68,5 @@ for one on the network, and it asks nothing of Roon's private protocol.
 
 ## 4. Docs
 
-`docs/windows.html`'s "Music files" paragraph moves at the next promotion (`dev/release.md`: the docs site moves only
-then): choose the folder in Setup → Music folder.
+`docs/windows.html`'s "Music files" note says to choose the folder in Settings → Setup → Music folder, in all nine
+languages: moved with v2.1.3's promotion (`dev/release.md`: the docs site moves only then).

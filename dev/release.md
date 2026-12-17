@@ -276,7 +276,14 @@ places in each `i18n/<lang>.json`. `grep -rn "<old version>" docs` finds every o
   it doesn't do short hooked concise"): a short **What it does / What it doesn't**, the same bullets as the site's
   contents page (`about.*` in `docs/index.html` and each `i18n/<lang>.json`). A change to what Rouen does or doesn't
   moves all three.
-- Current version in the README: **v2.1.2**, at the owner's word (2026-12-17: "As soon as that's done I want to put an
+- Current version in the README: **v2.1.3**, at the owner's word (2026-12-17: "When merged and dev is green do the
+  update release to main"). Favourites on Home, every album of two or more discs as a box set, and the music folder on
+  Windows; one short entry (What's new, What's fixed, What's changed) for everything since v2.1.2, 2.1.3-t1 to t5
+  folded in. Its release branch into `dev` bumped 2.1.3-t5 to 2.1.3 and carried the promotion (the README's title, the
+  docs site's badge, fallback, version lines, "What's new" line and Windows file names in all nine languages, the
+  Windows page's "Music files" note for Setup → Music folder (`dev/design/music-folder.md` §4), this note,
+  `dev/history.md`). Claude merges it into `dev`, then `dev` into `main`, at that word; the owner marks it Latest.
+- Before that the README pointed at **v2.1.2**, at the owner's word (2026-12-17: "As soon as that's done I want to put an
   update out. Normal style with What's new / What's fixed / What's changed. I'll mark it latest when I want to"). Box
   sets, an album's booklet and artwork, and fixes; one short entry (What's new, What's fixed, What's changed) for
   everything since v2.1.1, 2.1.2-t1 to t18 folded in. Its release branch into `dev` bumped 2.1.2-t18 to 2.1.2 and
