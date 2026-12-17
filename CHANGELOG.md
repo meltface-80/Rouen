@@ -6,6 +6,25 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.1.4-t2] — 2026-12-17
+
+### Fixed
+- **Extra and the disc pictures could stay empty after the music folder was set**, on Windows and anywhere else. They
+  come from the walk of the music folder, which finds which album is in which folder; with no record of it yet (a
+  first start, or a folder just changed) Rouen walks a minute after it starts. That walk had one try, given up for good
+  if Rouen wasn't paired with Roon at that moment, a label scan was running, or the album list wasn't read: nothing
+  then walked the folder until the 12-hour rescan or a Rescan. A Windows user's log has Roon dropping the pairing from
+  53 s to 63 s after a start, the minute falling inside it, and no walk finished in the half hour after. The class of
+  error: a job with one try, its conditions checked once and nothing said when they failed. Now it is tried again
+  each minute until it runs, waiting also for a folder given that isn't there yet (a share that comes up after Rouen),
+  and the log says what it waits for (`[files] tag scan (local keys absent) waits for Roon; tried again each minute`).
+  Every walk now also says when it starts (`[files] tag scan started (reason) in <folder>`), how far it has got every
+  2,000 album folders, and how long it took; a Rescan pressed while one runs says which it waits on. On a large
+  library on a network share a walk takes many minutes and said nothing until it ended, so the log could not tell a
+  walk still running from one never started; that log can't yet say which of the two this user had. The startup walk moved out of index.js into `lib/labels/owed-walk.js` (dev/design/music-folder.md). The
+  gate: unit tests of the startup walk (one fails on the old one-try rule), of the walk's lines, and a static test of
+  index.js's wiring.
+
 ## [2.1.4-t1] — 2026-12-17
 
 ### Fixed
