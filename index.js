@@ -27,6 +27,7 @@ const { mountLibraryFacets } = require("./lib/routes/library-facets");
 const { createReleaseFacts, naturalCompare, TYPE_NAMES } = require("./lib/release-facts");
 const { mountLabelsSettings } = require("./lib/routes/labels-settings");
 const { mountHomeRows } = require("./lib/routes/home-rows");
+const { mountFilterDecades } = require("./lib/routes/filter-decades");
 const { createAlbumOfTheDay } = require("./lib/routes/album-of-the-day");
 const { createDiscogs, sanitizeDiscogsSearchTerm } = require("./lib/discogs");
 const { createLabelScan, createRoonLabelLayer, createLabelResolver, createRoonWait, startLabelsRescan, createLabelMisses,
@@ -57,7 +58,7 @@ const { createStreamingSearch } = require("./lib/search-streaming");
 const { mountIndexStatus } = require("./lib/routes/index-status");
 const { mountBrowseFilters } = require("./lib/routes/browse-filters");
 const { createLibraryGenres } = require("./lib/library-genres");
-const { libAddedWindows, facetMatch, libSavedFacetIds, tagFacetDef, tagUnavailable } = require("./lib/library-focus");
+const { libAddedWindows, facetMatch, libSavedFacetIds, tagFacetDef, tagUnavailable, favFacetDef, favUnavailable } = require("./lib/library-focus");
 const { genreParentOf } = require("./lib/roon-direct/album-facts");
 const { mountRandomPicks } = require("./lib/routes/random-picks");
 const seededDraw = require("./lib/seeded-draw");
@@ -6395,6 +6396,7 @@ aotd.mount(app);
 //   day       the server's date: the daily builds turn over at midnight
 //             whether or not anything else moved.
 //   aotd      Album of the day's date, which turns over at 00:01.
+//   hearts    a favourite set or cleared, by anyone (the Shelf's count, factsRev).
 //
 // Nothing here costs a Core call, a query or an allocation beyond the reply.
 // ---------------------------------------------------------------------------
@@ -6412,6 +6414,8 @@ function liveRevisions() {
     day:      smartDayKey(),
     // Album of the day turns over at 00:01, a minute after `day` does; "off" while it is switched off.
     aotd:     aotd.revision(),
+    // A heart set or cleared anywhere (the Shelf's count, stage1.js factsRev): Home's Favourites row (favourites.md §3).
+    hearts:   String(roonDirect.factsRev()),
   };
 }
 app.get("/api/live", (req, res) => {
@@ -6442,37 +6446,9 @@ mountZoneReads(app, { connected: () => connection.reachable(), zones: () => zone
 
 // The genre/tag filter in a request: lib/filter-params.js since v1.9.72-t12.
 
-// Decades that actually have albums, from the per-album years collected during
-// scanning / browsing. Purely in-memory (no Roon call); populates gradually.
-//
-// Counted over the LIBRARY, not over the year cache. The cache is keyed by
-// album identity and is never pruned, so it also holds years for albums the
-// user has removed and — via /api/album/extras — for Qobuz releases they merely
-// looked at and don't own. Counting its values advertised totals this filter
-// could not deliver, since the filter itself (like the Focus sheet) resolves
-// years per album through albumYearOf.
-app.get("/api/filters/decades", async (req, res) => {
-  // Counting over the library means the library has to exist. Answer 503 while
-  // it doesn't, exactly as /api/library/facets does — an empty decade list and
-  // "not ready yet" are very different answers, and returning [] for both told
-  // the user their library has no dated albums during every restart window.
-  if (!connection.connected() && !isIndexBuilt()) return res.status(503).json({ error: "Not paired with Roon Core yet" });
-  // ensureAlbumIndex only builds when the snapshot is EMPTY (first pair), so
-  // this can't trigger a Roon scan on an ordinary user action.
-  await ensureAlbumIndex();
-  if (!isIndexBuilt()) return res.status(503).json({ error: "Library index is still building" });
-  const counts = new Map();
-  for (const al of albumIndex.albums) {
-    const y = albumYearOf(al);
-    if (y === null) continue;
-    const d = Math.floor(y / 10) * 10;
-    counts.set(d, (counts.get(d) || 0) + 1);
-  }
-  const decades = [...counts.entries()]
-    .sort((a, b) => b[0] - a[0]) // newest first
-    .map(([d, n]) => ({ title: d + "s", subtitle: n.toLocaleString() + (n === 1 ? " album" : " albums") }));
-  res.json({ decades });
-});
+// The Filter sheet's decades (lib/routes/filter-decades.js, moved out in 2.1.3-t3).
+mountFilterDecades(app, { connected: () => connection.connected(), built: isIndexBuilt, ensureIndex: ensureAlbumIndex,
+  albums: () => albumIndex.albums, yearOf: albumYearOf });
 
 // An artist's albums in the snapshot, own and appearances, and their routes (lib/routes/artist-albums.js, v2.0.3-t3).
 const artistLibraryAlbums = createArtistLibraryAlbums({ albums: () => albumIndex.albums, count: () => albumIndex.count, canonArtist, applyCreditIdentities });
@@ -6600,6 +6576,8 @@ function albumFileFactsOf(al) { return albumFileFacts(al.title, al.subtitle, al)
 // read whole (lib/roon-direct/format-sets.js, shelf-focus.md §4.4); else its one AlbumFormat, else the file scan.
 function libFacetDefs() {
   return [
+    // Roon's hearts, for the profile the asking device acts as (favourites.md §2): lib/library-focus.js.
+    favFacetDef(() => (roonDirect.heartsFor ? roonDirect.heartsFor() : null)),
     { id: "genre",  label: "Genre",   // Roon's own genres where native mode read them (shelf-focus.md §4.4)
       values: (al) => albumGenresBest(al) },
     // Roon's own tags (shelf-focus.md §4.4, #683): lib/library-focus.js.
@@ -6920,6 +6898,8 @@ function libraryView(q) {
   const readsPlays = sort === "plays" || sort === "lastplayed" || played !== "any";
   const sig = [albumIndex.builtAt, libraryMetaVersion, sort === "year" ? "d" + libraryDateVersion : "",
                readsPlays ? "n" + playsVersion + "@" + profiles.viewerKey() : "",
+               // Favourites chosen: whose, and the count of heart changes (favourites.md §2), as the Shelf's state key.
+               picked.some(x => x.def.id === "fav") ? "h" + roonDirect.factsRev() + "@" + roonDirect.actingFor() : "",
                sort, desc, seed, played, "p=" + prefix]
     .concat(picked.map(x => x.def.id + "=" + x.sel.slice().sort().join(","))).join("|");
   // A free-text param is unbounded, so it must not be allowed to fill a
@@ -7401,7 +7381,9 @@ function smartPlaylistUnavailable(sp) {
     return "This playlist is in label order, and Labels is off in Settings. Switch Labels on to use it.";
   }
   // Tags (#683): only once the index is built, as before it no album has any. The routes ask after building it.
-  return isIndexBuilt() ? tagUnavailable(view, albumIndex.albums) : null;
+  // Favourites (favourites.md §2), likewise, through the one table's own def, for whoever asks.
+  return isIndexBuilt() ? tagUnavailable(view, albumIndex.albums) ||
+    favUnavailable(view, albumIndex.albums, () => libFacetDefs().find((d) => d.id === "fav")) : null;
 }
 
 app.get("/api/smart-playlist", async (req, res) => {

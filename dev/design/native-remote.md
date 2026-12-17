@@ -266,7 +266,7 @@ is in; every route below is under `/api/` and so needs the account's login (`lib
 - **Native mode off** (or hearts fallen back, §8.3): no heart. The official extension API has no
   way to set one, and a heart that only Rouen knew of is what the owner asked to be rid of.
 - Not in N2: Ban (Roon's "not for me"), hearts on artists and works, a Favourites filter on the
-  library (N6, with Focus).
+  library (N6, with Focus; built in 2.1.3-t3 from the hearts the library read holds, `favourites.md`).
 
 ### 8.2 The calls
 

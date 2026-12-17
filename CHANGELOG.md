@@ -6,6 +6,30 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.1.3-t3] — 2026-12-17
+
+### Added
+- **Favourites on Home and in the Library's Focus** (dev/design/favourites.md). The owner: "I've also noticed my
+  favourites carousel no long seems to be showing. Nor is it a focus item." Rouen had neither until now: the Shelf's
+  Favourites tab was the one place to choose them. A favourite is an album you have hearted in Roon, for this device's
+  Roon profile, as on the Shelf (native mode on).
+  - **A Favourites row on Home**, after Listen later, newest in the library first (Roon's date added). Its title opens
+    the Library showing only your favourites. With none yet it says so rather than hide, and a heart set anywhere shows
+    in it within seconds. It can be moved or switched off in Settings → Home Screen like any row.
+  - **Favourites in the Library's Focus**, first after Listening: tap once for only favourites, again for none of them,
+    once more to clear. A Dynamic Playlist can keep it; one with no favourite to play says why, and moving one to Roon
+    stops, named, as a Tag filter does.
+
+### Changed
+- Moved out unchanged: the Random albums Filter sheet's decades route from index.js into lib/routes/filter-decades.js,
+  and the Library Focus sheet's facet sections from public/app.js into public/lib-view.js. Length baselines ratcheted down.
+
+### Fixed
+- **Discover (and now Favourites) missing from Home until a reload, when the app was opened while Rouen was
+  restarting**, as after an in-app update. The class of error: a layout read once at the start, its failure never read
+  again. Home's layout is now read again once the server answers; a test opens the app with the server down and
+  checks the row appears when it comes up.
+
 ## [2.1.3-t2] — 2026-12-17
 
 ### Changed
