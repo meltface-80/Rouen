@@ -16,7 +16,8 @@
  * on <html>; 2.0.10-t44): a download's list, not Rouen's.
  *
  * Only titles and second lines are kept: the rows the album view draws. A track list is the album's, the same for
- * every profile; hearts are read live (album-actions.js).
+ * every profile; hearts are read live (album-actions.js). A box set's own list (2.1.2, dev/design/box-sets.md §3) keeps
+ * each row's disc and the box's discs too, so its kept rows show under their discs' lines (album-discs.js) at once.
  */
 (function trackCache() {
   "use strict";
@@ -50,20 +51,41 @@
     } catch (e) { return []; } // a corrupt index starts again empty; the entries it named are swept when room is needed
   }
 
-  /**
-   * An album's kept list, or null.
-   * @param {Id} id
-   * @returns {Array<{ title: string, subtitle: string }> | null}
-   */
-  function read(id) {
+  /** A disc's place among the box's discs, 1 up. @param {any} d */
+  const isDisc = (d) => Number.isInteger(d) && d >= 1;
+  /** An album's kept entry, read whole and checked, or null. @param {Id} id @returns {{ tracks: any[][], box?: any[][] } | null} */
+  function entry(id) {
     const key = keyOf(id), s = store();
     if (!key || !s) return null;
     try {
       const v = JSON.parse(s.getItem(PREFIX + key) || "null");
       if (!v || !Array.isArray(v.tracks) || !v.tracks.length) return null;
-      if (!v.tracks.every((/** @type {any} */ r) => Array.isArray(r) && typeof r[0] === "string" && typeof r[1] === "string")) return null;
-      return v.tracks.map((/** @type {string[]} */ r) => ({ title: r[0], subtitle: r[1] }));
+      if (!v.tracks.every((/** @type {any} */ r) => Array.isArray(r) && typeof r[0] === "string" && typeof r[1] === "string" && (r.length < 3 || isDisc(r[2])))) return null;
+      return v;
     } catch (e) { return null; } // a corrupt entry is read as none; the live answer keeps a good one over it
+  }
+
+  /**
+   * An album's kept list, or null: a box set's rows with their discs (`disc`, its place among the box's, 1 up).
+   * @param {Id} id
+   * @returns {Array<{ title: string, subtitle: string, disc?: number }> | null}
+   */
+  function read(id) {
+    const v = entry(id);
+    return v ? v.tracks.map((r) => (r.length > 2 ? { title: r[0], subtitle: r[1], disc: r[2] } : { title: r[0], subtitle: r[1] })) : null;
+  }
+
+  /**
+   * A box set's discs as its list was kept (Roon's number for each, and its title or null), or null for any other album.
+   * @param {Id} id @returns {Array<{ n: number, title: string | null }> | null}
+   */
+  function box(id) {
+    const v = entry(id);
+    if (!v || !Array.isArray(v.box) || v.box.length < 2) return null;
+    if (!v.box.every((r) => Array.isArray(r) && Number.isInteger(r[0]) && (r[1] === null || typeof r[1] === "string"))) return null;
+    // Every row under one of them (a row with no disc reads undefined, which is at most nothing).
+    if (!v.tracks.every((r) => r[2] <= /** @type {any[]} */ (v.box).length)) return null;
+    return v.box.map((r) => ({ n: r[0], title: r[1] }));
   }
 
   /** Entries no index names (an index lost or corrupt), removed. @param {Storage} s @param {Named[]} named */
@@ -86,14 +108,21 @@
   /**
    * Keep an album's live answer, when it is whole. Returns whether it was kept.
    * @param {Id} id
-   * @param {{ tracks?: Array<{ title?: string, subtitle?: string }>, partial?: boolean, library_moved?: boolean }} answer
+   * @param {{ tracks?: Array<{ title?: string, subtitle?: string, disc?: number }>, box?: Array<{ n: number, title: string | null }> | null,
+   *           partial?: boolean, library_moved?: boolean }} answer
    */
   function keep(id, answer) {
     const key = keyOf(id), s = store();
     if (!key || !s || !answer || answer.partial || answer.library_moved || offline()) return false;
     const tracks = Array.isArray(answer.tracks) ? answer.tracks : [];
     if (!tracks.length) return false;
-    const value = JSON.stringify({ tracks: tracks.map((t) => [String((t && t.title) || ""), String((t && t.subtitle) || "")]) });
+    // A box set's own list: each row's disc, and the discs (a disc's page keeps its own rows, as they are).
+    const discs = !id.disc && Array.isArray(answer.box) && answer.box.length > 1 ? answer.box : null;
+    const boxed = !!discs && tracks.every((t) => t && isDisc(t.disc) && Number(t.disc) <= discs.length);
+    const rows = tracks.map((t) => [String((t && t.title) || ""), String((t && t.subtitle) || "")].concat(boxed ? [Number(t.disc)] : []));
+    const value = JSON.stringify(boxed && discs
+      ? { tracks: rows, box: discs.map((d) => [Number(d.n), d.title ? String(d.title) : null]) }
+      : { tracks: rows });
     const size = PREFIX.length + key.length + value.length;
     const rest = index(s).filter((e) => e[0] !== key);
     if (size > MAX_ONE) {
@@ -136,5 +165,5 @@
     writeIndex(s, index(s).filter((e) => e[0] !== key));
   }
 
-  W.RouenTrackCache = { read, keep, forget, ROOM, BUDGET, MAX_ONE };
+  W.RouenTrackCache = { read, box, keep, forget, ROOM, BUDGET, MAX_ONE };
 })();

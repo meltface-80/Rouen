@@ -32,7 +32,9 @@ cache) in order with it.
   album as it was opened: its title and artist (the identity `/api/album` is asked with), and its cover's key when it
   has one, so that albums of one title by one artist (a self-titled run) are kept apart. A suggestion opened without a
   cover is kept as it was opened, though the answer names its cover. Kept in the page (`localStorage`), so in every
-  client: Rouen for Android, Rouen Lite, a browser.
+  client: Rouen for Android, Rouen Lite, a browser. A box set's own list (`box-sets.md` §3, 2.1.2) also keeps each
+  row's disc and the box's discs, so its kept rows show under their discs' lines; a disc's own page keeps its rows
+  alone, under its own key.
 - **Not kept:** an answer that is short (`partial`), empty, or read while the library was changing (`library_moved`).
   These are already shown as not whole, and the next opening asks again.
 - **Shown at once:** opening an album that has a kept list draws that list straight away, with the same rows as the

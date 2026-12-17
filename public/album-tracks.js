@@ -125,6 +125,8 @@
     clear(list);
     const kept = W.RouenTrackCache ? W.RouenTrackCache.read(idOf(album)) : null;
     if (!kept) return false;
+    // A box set's kept rows under their discs' lines, as its answer will draw them (album-discs.js, box-sets.md §3).
+    if (W.RouenAlbumDiscs && W.RouenTrackCache.box) W.RouenAlbumDiscs.kept(album, kept, W.RouenTrackCache.box(idOf(album)));
     draw(list, kept, on);
     keptFor = album;
     if (wrap) wrap.classList.remove("hidden");
