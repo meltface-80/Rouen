@@ -11,7 +11,8 @@
  * not paired" until it was reloaded. Now: every two seconds for a minute, then every ten, saying so.
  *
  * window.RouenStart(h), called once by app.js with what it owns:
- *   layout, menu   Home's layout and the feature menu, from the server, before the first paint
+ *   layout, menu   Home's layout and the feature menu, from the server, before the first paint (the layout again
+ *                  once the server answers, if it didn't at first)
  *   hydrate        paint the last Home from cache; true when it did
  *   setBanner      app.js's banner (text, sticky)
  *   loadZones      the zones, read again every 15 s once started
@@ -48,6 +49,9 @@
       }
       if (paired) {
         h.setBanner(null);
+        // Not answering at first, the server may not have answered Home's layout either: the table's default stood, which
+        // lists app.js's own rows only, so Discover and Favourites stayed hidden until a reload. Read it again now.
+        if (i > 0) await h.layout();
         await h.loadZones();
         h.land();
         if (!early) h.reopen();

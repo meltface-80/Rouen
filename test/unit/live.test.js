@@ -43,6 +43,7 @@ function revisions(over) {
     laterVersion: 10,
     smartDayKey: () => "2026-09-27",
     aotd: { revision: () => "2026-09-27" },
+    roonDirect: { factsRev: () => 11 },   // the hearts' count of changes (2.1.3-t3, favourites.md §3)
   }, over || {});
   return loadIndexFunctions(["liveRevisions"], inj).liveRevisions();
 }
@@ -52,7 +53,7 @@ test("liveRevisions: one revision per kind of data, moving with it and nothing e
 
   await t.test("every key the app follows is there, as a string", () => {
     assert.deepEqual(Object.keys(base).sort(),
-      ["aotd", "dates", "day", "discover", "labels", "later", "library", "picks", "plays", "settings", "snapshot"]);
+      ["aotd", "dates", "day", "discover", "hearts", "labels", "later", "library", "picks", "plays", "settings", "snapshot"]);
     for (const [k, v] of Object.entries(base)) assert.equal(typeof v, "string", k + " is not a string");
   });
 
@@ -82,6 +83,8 @@ test("liveRevisions: one revision per kind of data, moving with it and nothing e
       day:      { smartDayKey: () => "2026-09-28" },
       // Album of the day's date, which turns at 00:01 rather than midnight ("off" while switched off).
       aotd:     { aotd: { revision: () => "2026-09-28" } },
+      // A heart set or cleared anywhere (2.1.3-t3): Home's Favourites row.
+      hearts:   { roonDirect: { factsRev: () => 12 } },
     };
     for (const [key, over] of Object.entries(cases)) {
       const moved = revisions(over);
@@ -196,7 +199,7 @@ function withRevisions(names, inj) {
     albumIndex: { builtAt: 1 }, libraryMetaVersion: 0, libraryDateVersion: 0,
     playsVersion: 0, settingsStore: createSettingsStore({ file: "/nowhere/settings.json", dir: "/nowhere", fs: noDisk }),
     picksVersion: 0, discoverVersion: 0, laterVersion: 0, labelsEnabled: false, labelsIndex: { builtAt: 0, map: new Map() },
-    labelEditsVersion: 0, smartDayKey: () => "2026-09-27", aotd: { revision: () => "2026-09-27" },
+    labelEditsVersion: 0, smartDayKey: () => "2026-09-27", aotd: { revision: () => "2026-09-27" }, roonDirect: { factsRev: () => 0 },
   }, inj));
 }
 

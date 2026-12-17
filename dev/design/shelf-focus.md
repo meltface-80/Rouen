@@ -258,3 +258,7 @@ playlist with tags is still one the editor refuses (`focus-unmap.js`, `native-re
 step. The Focus's vocabulary that reads nothing of `index.js` (the facets a saved view holds, the Added windows, the
 match with its exclude, the Tag facet) is `lib/library-focus.js`, and the chips' include-exclude-clear cycle is
 `public/lib-view.js`'s.
+
+Its **Favourites** (2.1.3-t3) is the Shelf's Favourites tab as a Focus item: an album hearted in Roon for the profile
+the asking device acts as, first after Listening, always applied and sent as Tag is. It is specified, with Home's
+Favourites row, in `favourites.md`.

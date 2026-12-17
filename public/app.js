@@ -2176,7 +2176,7 @@
   // persisted-state migration below calls libSortDefaultDir().
   const { LIB_SORT_OPTIONS, LIB_PLAYED_OPTIONS, libSortHasDir, libSortDefaultDir, LIB_FACET_IDS, libEmptyFacets, SMART_VIEW_KEYS,
           describeLibView, SMART_LIMITS, SMART_LIMIT_DEFAULT, SMART_MODES, SMART_MODE_DEFAULT, SMART_ORDERS, SMART_ORDER_DEFAULT,
-          facetState, facetCycle } = window.RouenLibView;
+          facetSections } = window.RouenLibView;
   // A seed the server hasn't just served, so a reshuffle visibly reorders
   // instead of repainting the same shuffle. 1..100000: the server does
   // `parseInt(seed) || 1`, so 0 would silently mean "the default seed".
@@ -3838,8 +3838,6 @@
         n.textContent = text;
         host.appendChild(n);
       };
-      // Why a facet's chips don't add up to the library: public/lib-view.js (moved out in 2.0.6-t15).
-      const { COVERAGE_NOTE, COVERAGE_OF } = window.RouenLibView;
 
       const renderFocusBody = () => {
         body.innerHTML = "";
@@ -3895,61 +3893,14 @@
           }
         }
 
-        for (const facet of (f.facets || [])) {
-          const sel = libView[facet.id];
-          if (!Array.isArray(sel)) continue;   // a facet this client doesn't know
-          if (!facet.values.length && !sel.length) continue;   // sent empty (Tag, #683): shown only while chosen
-          const s = section(facet.id, facet.label, sel.length);
-          if (!s) continue;
-          for (const v of facet.values) {
-            chip(s.chips, v.label + " (" + v.count + ")",
-                 facetState(sel, v.value), () => facetCycle(sel, v.value));
-          }
-          // Anything SELECTED that the server didn't send back gets a chip of
-          // its own. Genre and Label are truncated to the commonest values, so a
-          // saved playlist — or a filter set before the library changed — can
-          // easily name one that isn't in the list. Without this the filter is
-          // active, invisible, and clearable only by Clear all, which would
-          // take every other filter with it.
-          const listed = facet.values.map(v => v.value);
-          for (const raw of sel) {
-            const value = raw.charAt(0) === "!" ? raw.slice(1) : raw;
-            if (listed.includes(value)) continue;
-            chip(s.chips, value, facetState(sel, value), () => facetCycle(sel, value));
-          }
-          if (facet.total_values > facet.values.length) {
-            note(s.section, "Showing the " + facet.values.length + " most common of " +
-                            facet.total_values.toLocaleString() + ".");
-          }
-          const covId = COVERAGE_OF[facet.id] || facet.id;
-          const have = f.coverage && f.coverage[covId];
-          if (COVERAGE_NOTE[covId] && Number.isFinite(have) && f.total && have < f.total) {
-            note(s.section, have.toLocaleString() + " of " + f.total.toLocaleString() +
-                            " albums. " + COVERAGE_NOTE[covId]);
-          }
-          if (facet.id === "source" && f.sources_derived) {
-            // Say WHERE the number came from. Matching file tags against Roon's
-            // own metadata is lossy — Roon rewrites titles for albums it
-            // identifies — so when nothing else can claim an album, counting by
-            // elimination is both exact and honest, and the user should know
-            // that's the reasoning rather than assume every file was matched.
-            // Which fact the elimination rests on (v1.8.61): Roon's own list of
-            // services when it has been read — "none" there is true even while
-            // this extension is signed in to Qobuz for its own features, and
-            // saying "no service is connected" then contradicts Settings.
-            note(s.section, (f.sources_derived_why === "roon"
-                              ? "Roon isn't signed in to any streaming service"
-                              : "No streaming service is connected") +
-                            ", so every album in your Roon library came from your own files.");
-          }
-        }
+        // Each facet the server sent, as its section of chips: public/lib-view.js (moved out in 2.1.3-t3).
+        facetSections(f, libView, { section, chip, note });
 
         const foot = document.createElement("div");
         foot.className = "lib-sheet-note";
         foot.textContent =
           "Tap a filter once to include it, again to exclude it, once more to clear it. " +
-          "Roon can also focus on star ratings, its own favourites and album types — " +
-          "those aren't in the API extensions can read.";
+          "Roon can also focus on star ratings, which aren't in the API extensions can read.";
         body.appendChild(foot);
       };
       renderFocusBody();
@@ -8331,6 +8282,16 @@
   // offsets, which is a tile's default since v1.9.2 — they open, step and
   // multi-select there whatever filter is on.
   window.__buildAlbumTile = (a) => buildAlbumTile(a);
+  // Home's Favourites row (public/home-favourites.js, favourites.md §3): Home's tile, the live revisions, and its title's
+  // Library wall, focused on the one facet value alone, the wall's own order kept, and saved as any Focus choice is.
+  window.__homeTile = (a) => homeTile(a);
+  window.__onLive = onLive;
+  window.__showLibraryFocused = (id, value) => {
+    Object.assign(libView, libEmptyFacets(), { played: "any", prefix: "" });
+    libView[id] = [value];
+    saveLibView();
+    showLibraryWall();
+  };
   window.__loadRandom = loadRandom;
   window.__showToast = (msg, kind) => showToast(msg, kind);
   // The same dialog for the top-level screens outside this IIFE (Backup &

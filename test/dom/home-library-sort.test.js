@@ -43,7 +43,8 @@ window.__installFetch(function (url) {
     return window.__json({ total: 4, dated: 4, decades: [], sources: [], hasPlays: true });
   if (url.indexOf("/api/library/albums") > -1) {
     var p = new URLSearchParams(url.split("?")[1] || "");
-    window.__libCalls.push({ sort: p.get("sort"), dir: p.get("dir"), count: p.get("count") });
+    // The Library row's asks only: Home's Favourites row (2.1.3-t3) reads the same endpoint with its own Focus.
+    if (p.get("fav") !== "fav") window.__libCalls.push({ sort: p.get("sort"), dir: p.get("dir"), count: p.get("count") });
     // The server really does order by the sort it is given. A stub that
     // returned one fixed list would let a row that never asks for the order
     // pass every on-screen assertion below.
