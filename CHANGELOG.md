@@ -6,6 +6,16 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.1.3-t4] — 2026-12-17
+
+### Added
+- **‹ › in Extra's viewers on a desktop, a laptop or a TV** (dev/design/album-extra.md §5, §6). The owner, from the
+  TV: "I cannot swipe between images, pages of a pdf etc. desktops need < and > on either side of the screen. Enough to
+  be visible but not to get in the way of what's showing, like a full screen pdf." A faint round button at the middle
+  of each side of the artwork's viewer and the booklet's, brighter with the pointer on it: none past either end, none
+  with one picture, none while a booklet opens or when it can't be opened, and none on a touch screen (a phone or a
+  tablet swipes). The arrow keys turn as before, and so does a drag with the mouse in a desktop browser.
+
 ## [2.1.3-t3] — 2026-12-17
 
 ### Added
