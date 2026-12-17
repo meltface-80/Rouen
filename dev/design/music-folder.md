@@ -69,6 +69,16 @@ the next test cycle" (§2, §4).
   before anything reads it, removes `data/local-albums.json`, the walk's record of which album is in which folder. So
   the first walk is a minute after Rouen starts (as on a first start) and nothing is looked up in the old folder until
   then. The first folder ever set needs it no more than any other: with no folder there was no walk, so no record.
+- **That first walk is not given up** (2.1.4-t2, `lib/labels/owed-walk.js`). It waits until Rouen is paired with Roon,
+  no label scan is running, the album list is read and a folder given (saved, or `MUSIC_DIR`) is there, asked without
+  holding up the server, since a share can come up after Rouen; it is tried again each minute until then, and the
+  first wait is said in the log (`[files] tag scan (local keys absent) waits for Roon; tried again each minute`). A
+  folder not given (`/music` on Docker, there from the start or not at all) is not waited for. Until 2.1.4-t2 it
+  had one try, and a Windows log (2026-12-17) has Roon dropping the pairing from 53 s to 63 s after a start, the
+  minute inside it, and no walk in the half hour after: Extra stayed empty. Every walk says when it starts
+  (`[files] tag scan started (reason) in <folder>`), how far it has got every 2,000 album folders, and how long it
+  took; one asked for while another runs says which it waits on. On a large library on a network share a walk takes
+  many minutes, and said nothing until it ended, so a log could not tell one still running from one never started.
 - The routes are `lib/routes/music-folder.js`'s:
 
       GET  /api/music-folder          { can, docker, from: "saved" | "env" | "default", dir, mounted, empty?, albums? }

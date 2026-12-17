@@ -143,7 +143,41 @@ test("the walk job: not without /music or a library; then the walk, its keys, th
   assert.equal(scan.lastFileLabelMap().get("b||a"), "Label B");
   assert.ok(scan.lastFileBandcampMap() instanceof Map);
   assert.equal(scan.fileScanRunning(), false);
-  assert.ok(out.includes("[files] tag scan complete (test)"));
+  assert.ok(out.some(l => /^\[files\] tag scan complete \(test\) in \d+ s$/.test(l)), out.join("\n"));
+});
+
+test("the walk job says it started, how far it has got, and how long it took (2.1.4-t2)", async () => {
+  // A walk of a large library on a network share takes many minutes and said nothing until it ended, so a Windows log
+  // (2026-12-17) could not tell a walk still running from one never started.
+  const files = {};
+  for (let i = 1; i <= 2000; i++) files["A" + i + "/B/01.flac"] = meta({ album: "B" + i, albumartist: "A" + i });
+  const tree = musicTree(files);
+  const d = treeDeps(tree, { albumIndex: { albums: [], count: 1, building: null } });
+  const { out } = await quietly(() => createFileScan(d).runFileMetadataScan("local keys absent"));
+  assert.equal(out[0], "[files] tag scan started (local keys absent) in " + tree.root, "the start is not said first");
+  assert.deepEqual(out.filter(l => l.includes("album folders read so far")),
+    ["[files] tag scan: 2000 album folders read so far"], "how far the walk has got is not said, every 2,000 folders");
+  assert.ok(out.some(l => /^\[files\] tag scan complete \(local keys absent\) in \d+ s$/.test(l)), out.join("\n"));
+
+  const none = await quietly(() => createFileScan(treeDeps(tree)).runFileMetadataScan("test"));
+  assert.deepEqual(none.out, [], "a walk that can't start (no album list) says it started");
+});
+
+test("a walk asked for while one runs says which one it waits on (2.1.4-t2)", async () => {
+  let release;
+  const gate = new Promise(r => { release = r; });
+  const d = deps({ albumIndex: { albums: [], count: 1, building: null },
+    importMetadata: async () => { await gate; return { parseFile: async () => ({}) }; } });
+  const scan = createFileScan(d);
+  const { out } = await quietly(async () => {
+    const first = scan.runFileMetadataScan("local keys absent");
+    await scan.runFileMetadataScan("manual rescan");
+    release();
+    await first;
+  });
+  assert.ok(out.includes("[files] tag scan (manual rescan) not started: the one started 0 s ago (local keys absent) " +
+    "is still running"), out.join("\n"));
+  assert.equal(out.filter(l => l.startsWith("[files] tag scan started")).length, 1);
 });
 
 test("the walk job runs once at a time, and a failure is logged and frees it", async () => {
