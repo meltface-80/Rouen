@@ -6,6 +6,23 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.1.2-t18] — 2026-12-17
+
+### Fixed
+- **A booklet opens on an older iPad again, in Safari and in Chrome, and always in Rouen** (dev/design/album-extra.md
+  §6.1, §6.2). On iPadOS 16 the booklet said "This booklet couldn't be opened".
+  - The class of error: a library Rouen ships was made for newer browsers than the devices Rouen serves. pdf.js 6.5 is
+    made for Safari 18 and Chrome 125, and calls three things Safari added only in 17.4 without bringing its own.
+  - Rouen now carries two pdf.js builds. 6.5 is used only where the browser is one it is made for (Safari 18, Chrome
+    126 on). Everywhere else, and wherever 6.5 can't load or can't open the booklet, pdf.js 5.7, made for Safari 16.4
+    and Chrome 118, reads it. The booklet's first megabyte is asked once, whichever build reads it.
+  - Where neither runs (iPadOS before 16.4), the server draws the booklet's pages as pictures, at the size the screen
+    needs, and the viewer pages through them as ever. The pictures need poppler, which comes with this image: a
+    container updated in-app from an older image, Windows and Rouen Lite have none, and say the booklet couldn't be
+    opened there instead.
+  - The gate that would have caught it: the viewer's tests now run in a browser with those features taken away
+    (`test/dom/album-booklet-older.test.js`), and a build that fails at each point gives way to the next.
+
 ## [2.1.2-t17] — 2026-12-17
 
 ### Added

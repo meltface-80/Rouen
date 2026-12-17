@@ -16,6 +16,9 @@ RUN CGO_ENABLED=0 GOOS=${TARGETOS:-linux} GOARCH=${TARGETARCH:-amd64} \
 FROM mirror.gcr.io/library/node:20-bookworm-slim
 
 RUN apt-get update && apt-get install -y git tar python3 make g++ && rm -rf /var/lib/apt/lists/*
+# poppler's pdfinfo and pdftoppm: a booklet's pages as pictures for a browser no pdf.js runs in (2.1.2-t18,
+# dev/design/album-extra.md §6.2).
+RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 
