@@ -115,7 +115,7 @@ const PHONE = LINES + `
   T("loose", list());
   await back();
 
-  // An album of two unnamed discs: no lines.
+  // An album of two discs, neither named (the owner, 2.1.3-t1): its lines too, each disc by its number.
   window.__tracks = null;
   await open(${JSON.stringify(PLAIN)});
   T("plain", list());
@@ -236,10 +236,14 @@ test("box sets: the box's own list split by disc, as Roon's; each disc numbered 
       [5, "Lord of the Thighs"], [6, "Toys in the Attic"], [7, "Dream On"]], "the answer no box's: no lines, numbered through");
   });
 
-  await t.test("discs out of order, a track no disc holds, or none named: one list, numbered through", () => {
+  await t.test("discs out of order, or a track no disc holds: one list, numbered through", () => {
     assert.deepEqual(r.unordered, [[1, "Alpha"], [2, "Beta"], [3, "Gamma"]]);
     assert.deepEqual(r.loose, [[1, "Alpha"], [2, "Beta"], [3, "Gamma"]]);
-    assert.deepEqual(r.plain, [[1, "Side A"], [2, "Side B"]]);
+  });
+
+  await t.test("two discs, neither named: a line before each, \"Disc 1\" and \"Disc 2\", each numbered from 1", () => {
+    assert.deepEqual(r.plain.map((x) => (typeof x[0] === "string" ? [x[0], x[1], x[3]] : x)),
+      [["Disc 1", "Disc 1 · 1 track", "Play Disc 1"], [1, "Side A"], ["Disc 2", "Disc 2 · 1 track", "Play Disc 2"], [1, "Side B"]]);
   });
 
   await t.test("a disc with no cover in the box's folders: its line shows the box's cover from Roon", () => {

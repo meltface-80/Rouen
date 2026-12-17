@@ -17,8 +17,10 @@ The owner's folders (screenshots of 2026-12-17): `Music/Aerosmith/Box of Fire 13
 
 The owner's answers (2026-12-17):
 
-1. **Which albums**: an album of two or more discs where Roon names at least one disc. A plain 2-CD album with
-   unnamed discs keeps today's page.
+1. **Which albums**: every album of two or more discs, whether Roon names its discs or not (the owner, 2026-12-17,
+   after 2.1.2: "2 disc sets, I want the same support there as well. So any album with 2 or more are to show like the
+   work completed for 2+ disc box sets"). Until 2.1.3-t1 only an album with at least one disc Roon names was a box set;
+   a 2-CD album with unnamed discs kept one list, numbered through.
 2. **A disc's cover**: a picture in that disc's folder (or a folder inside it) named cover, front or folder; if there is
    none, the box's cover from Roon.
 3. **The box's Extra**: only what is outside the disc folders (`Box Covers`, anything loose in the box's folder). Each
@@ -31,7 +33,8 @@ The owner's answers (2026-12-17):
 
 - **Native mode only.** The album's page as the server reads it (`lib/roon-direct/album-page.js`, `pageOf`): its tracks
   carry their disc (`Track.MediaNumber`), and the `Album`'s `Discs` carry each disc's own title (`Disc.Title`). An
-  album is a box set when its shown tracks lie on two or more discs and at least one disc has a title (answer 1). The
+  album is a box set when its shown tracks lie on two or more discs, named or not (answer 1): each disc unnamed is
+  "Disc 2" wherever its title would show (Discs, its line, its page), and its page shows the set's review (§4.1). The
   official API's browse names no disc, so an album opened the official way has no Discs.
 - **Nothing new is asked of Roon.** The titles come with the `Album` the page already reads (`Library::GetAlbum`, as
   2.0.10-t5 reads it); a disc's plays are the box's track plays (`Transport::PlayTrack`, as an album page's selected
