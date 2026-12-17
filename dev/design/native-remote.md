@@ -3269,6 +3269,19 @@ each track. Rouen's page is built from the same `Album`, by the same rules, so i
   the Album or any of its tracks or artists not come within the wait, the connection out of room. A track play: the
   same, plus no track of that title on the page, or `PlayTrack` refused or not sendable. A track play sent and not
   answered is an error, as an album's is.
+- **Not yet** (#134, 2.1.2; the owner's log of 2026-12-16, no extension): when native mode gave a reason that passes
+  and the official way throws too (no extension: "Not paired with a Roon Core yet"), the page is "not yet" in native
+  mode's words: `/api/album` answers 503 `{ error, pending: true }`, and the official way's failure is logged. The
+  reader marks a reason that passes with `wait`: native mode on and not ready (the library not read yet on this
+  connection, checking after an update), no connection, the connection being checked, the turn held longer than a page
+  waits, GetAlbum unanswered, the Album or its tracks and artists not all come. A reason that lasts carries no `wait`
+  and is the official way's error, as before: native mode off or suspended, the album not in the library as read, the
+  server refusing it or naming no album, no tracks shown, no room left in the graph (that waits for the next
+  connection). Before Rouen
+  reaches the server at all, its 503 carries `pending` too (`unpaired.js` says it as the library being read while it
+  is). The page (`public/album-ask.js`) stays on Loading… and asks again every 4 seconds, four times in all, while the
+  album is open, then says those words; a move (409) and every other error are said at once, as before. Until then
+  the page showed the official way's error and no tracks.
 - **The answer** is the official one's shape (`album`, `tracks` each `{ title, subtitle, disc? }`, `discs`, `actions`
   each `{ kind, title }`, `offset`), with `native: true`; `library_moved` and `partial` are false and
   `declared_tracks` null, as they are about the official walk. The page's track list is filed under the album

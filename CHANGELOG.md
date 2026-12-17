@@ -6,6 +6,21 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.1.2-t12] — 2026-12-17
+
+### Fixed
+- **An album page no longer says "Not paired with a Roon Core yet" while your server is busy or being checked.** The
+  owner's log of 2026-12-16 (no extension) shows native mode unable to read the page yet: a library read held the
+  connection, or the connection was being checked. The page then went the extension's way, which isn't there, and
+  showed its error with no tracks. Class of error: a passing "not yet" answered with a fallback's permanent error.
+  Now the page stays on Loading… and asks again every 4 seconds, four times in all, while the album is open; if your
+  server still can't give it, the page says why in your server's words. The same happens before Rouen has reached your
+  server at all. Only a reason that passes is asked again; one that lasts (native mode off or suspended, an album not
+  in the library, your server refusing it) is said at once, as before. Unit tests make both ways fail, and a page test
+  has the server say "not yet".
+- "Why an album page couldn't open" moved out of `app.js` into the new module, unchanged. The module loads before
+  `app.js`.
+
 ## [2.1.2-t11] — 2026-12-17
 
 ### Changed

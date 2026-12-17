@@ -6058,14 +6058,8 @@
     if (!isNP) fetchAlbumMore(album).catch(() => { /* below the review: non-critical, like the extras */ });
   }
 
-  // Why an album view couldn't open; a suggestion Roon's search can't name (a 409, 2.0.6-t14) says so and offers it.
-  function showOpenError(album, err) {
-    // Kept rows never stay up for an album the server could not open (device-cache.md §3.1).
-    window.RouenAlbumTracks.failed(modalTracks, album, trackRowHooks);
-    const said = album.suggested && err.status === 409 ? "Roon's search didn't find this album by its title and artist." : err.message;
-    modalActs.innerHTML = `<div class="modal-error">${escapeHtml(said)}</div>`;
-    if (album.suggested && window.RouenStreaming) window.RouenStreaming.offerSearch(modalActs, album);
-  }
+  // Why an album view couldn't open (album-ask.js, moved out in 2.1.2, loaded before this file).
+  function showOpenError(album, err) { window.RouenAlbumAsk.failed({ tracks: modalTracks, acts: modalActs, hooks: trackRowHooks }, album, err); }
 
   // Put the modal's scroller back to the top.
   //
@@ -6739,9 +6733,10 @@
     // instead of returning whatever album now sits at that position.
     const idQS = `&title=${encodeURIComponent(album.title || "")}` +
                  `&subtitle=${encodeURIComponent(album.subtitle || "")}`;
-    // A version's page (2.1.2-t11) is its own route's (album-version-page.js), asked again while not yet.
+    // A version's page (2.1.2-t11) is its own route's (album-version-page.js); any other's "not yet" (a 503 with
+    // pending) is asked again while it is open (album-ask.js, #134).
     const VP = window.RouenVersionPage;
-    const r = !album.version ? await fetch(`/api/album?offset=${album.offset}${idQS}${filterQSOf(currentDetailFilter)}`)
+    const r = !album.version ? await window.RouenAlbumAsk(`/api/album?offset=${album.offset}${idQS}${filterQSOf(currentDetailFilter)}`, () => album === currentAlbum)
       : VP ? await VP.detail(album) : null;
     if (!r) throw new Error("Rouen is still starting: open this version again.");
     if (!r.ok) {
