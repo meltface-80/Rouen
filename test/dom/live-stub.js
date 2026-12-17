@@ -55,7 +55,8 @@ function __route(url) {
     return window.__json({ total: 5, dated: 5, decades: [], sources: [], hasPlays: true });
   if (url.indexOf("/api/library/albums") > -1) {
     var off = +q.get("offset") || 0, cnt = +q.get("count") || 60;
-    window.__asks.lib.push({ sort: q.get("sort"), count: cnt, offset: off });
+    // The Library row's and wall's asks only: Home's Favourites row (2.1.3-t3) reads the same endpoint with its own Focus.
+    if (q.get("fav") !== "fav") window.__asks.lib.push({ sort: q.get("sort"), count: cnt, offset: off });
     var list = window.__libList;
     return window.__json({ albums: list.slice(off, off + cnt), offset: off, total: list.length });
   }

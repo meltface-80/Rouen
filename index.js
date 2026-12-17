@@ -27,6 +27,7 @@ const { mountLibraryFacets } = require("./lib/routes/library-facets");
 const { createReleaseFacts, naturalCompare, TYPE_NAMES } = require("./lib/release-facts");
 const { mountLabelsSettings } = require("./lib/routes/labels-settings");
 const { mountHomeRows } = require("./lib/routes/home-rows");
+const { mountFilterDecades } = require("./lib/routes/filter-decades");
 const { createAlbumOfTheDay } = require("./lib/routes/album-of-the-day");
 const { createDiscogs, sanitizeDiscogsSearchTerm } = require("./lib/discogs");
 const { createLabelScan, createRoonLabelLayer, createLabelResolver, createRoonWait, startLabelsRescan, createLabelMisses,
@@ -57,7 +58,7 @@ const { createStreamingSearch } = require("./lib/search-streaming");
 const { mountIndexStatus } = require("./lib/routes/index-status");
 const { mountBrowseFilters } = require("./lib/routes/browse-filters");
 const { createLibraryGenres } = require("./lib/library-genres");
-const { libAddedWindows, facetMatch, libSavedFacetIds, tagFacetDef, tagUnavailable } = require("./lib/library-focus");
+const { libAddedWindows, facetMatch, libSavedFacetIds, tagFacetDef, tagUnavailable, favFacetDef, favUnavailable } = require("./lib/library-focus");
 const { genreParentOf } = require("./lib/roon-direct/album-facts");
 const { mountRandomPicks } = require("./lib/routes/random-picks");
 const seededDraw = require("./lib/seeded-draw");
@@ -167,6 +168,9 @@ const { mountOutputStandby } = require("./lib/routes/output-standby");
 const { mountLabelAlbums } = require("./lib/routes/label-albums");
 const { mountLabelsList } = require("./lib/routes/labels-list");
 const { mountRoonLabelFocus } = require("./lib/routes/roon-label-focus");
+const { mountLabelsRescan } = require("./lib/routes/labels-rescan");
+const musicFolder = require("./lib/music-folder");
+const { mountMusicFolder } = require("./lib/routes/music-folder");
 const { identity: rouenIdentity } = require("./lib/lite");
 const { openDatabaseModule } = require("./lib/sqlite-compat");
 // Title-only album matching, for the albums Roon supplies no artist for. Pure —
@@ -2899,7 +2903,9 @@ let pitchforkLastReq = 0;
 // File metadata — read LABEL/ORGANIZATION tags from mounted music directory.
 // Container should be started with -v /path/to/music:/music:ro
 // ---------------------------------------------------------------------------
-const MUSIC_DIR = process.env.MUSIC_DIR || "/music";
+// On the Windows install, the folder chosen in Setup → Music folder (lib/music-folder.js, dev/design/music-folder.md).
+const MUSIC = musicFolder.atStart(process.env, path.join(__dirname, "data"));
+const MUSIC_DIR = MUSIC.dir;
 
 function musicDirMounted() {
   try { return fs.statSync(MUSIC_DIR).isDirectory(); } catch (e) { return false; }
@@ -6395,6 +6401,7 @@ aotd.mount(app);
 //   day       the server's date: the daily builds turn over at midnight
 //             whether or not anything else moved.
 //   aotd      Album of the day's date, which turns over at 00:01.
+//   hearts    a favourite set or cleared, by anyone (the Shelf's count, factsRev).
 //
 // Nothing here costs a Core call, a query or an allocation beyond the reply.
 // ---------------------------------------------------------------------------
@@ -6412,6 +6419,8 @@ function liveRevisions() {
     day:      smartDayKey(),
     // Album of the day turns over at 00:01, a minute after `day` does; "off" while it is switched off.
     aotd:     aotd.revision(),
+    // A heart set or cleared anywhere (the Shelf's count, stage1.js factsRev): Home's Favourites row (favourites.md §3).
+    hearts:   String(roonDirect.factsRev()),
   };
 }
 app.get("/api/live", (req, res) => {
@@ -6442,37 +6451,9 @@ mountZoneReads(app, { connected: () => connection.reachable(), zones: () => zone
 
 // The genre/tag filter in a request: lib/filter-params.js since v1.9.72-t12.
 
-// Decades that actually have albums, from the per-album years collected during
-// scanning / browsing. Purely in-memory (no Roon call); populates gradually.
-//
-// Counted over the LIBRARY, not over the year cache. The cache is keyed by
-// album identity and is never pruned, so it also holds years for albums the
-// user has removed and — via /api/album/extras — for Qobuz releases they merely
-// looked at and don't own. Counting its values advertised totals this filter
-// could not deliver, since the filter itself (like the Focus sheet) resolves
-// years per album through albumYearOf.
-app.get("/api/filters/decades", async (req, res) => {
-  // Counting over the library means the library has to exist. Answer 503 while
-  // it doesn't, exactly as /api/library/facets does — an empty decade list and
-  // "not ready yet" are very different answers, and returning [] for both told
-  // the user their library has no dated albums during every restart window.
-  if (!connection.connected() && !isIndexBuilt()) return res.status(503).json({ error: "Not paired with Roon Core yet" });
-  // ensureAlbumIndex only builds when the snapshot is EMPTY (first pair), so
-  // this can't trigger a Roon scan on an ordinary user action.
-  await ensureAlbumIndex();
-  if (!isIndexBuilt()) return res.status(503).json({ error: "Library index is still building" });
-  const counts = new Map();
-  for (const al of albumIndex.albums) {
-    const y = albumYearOf(al);
-    if (y === null) continue;
-    const d = Math.floor(y / 10) * 10;
-    counts.set(d, (counts.get(d) || 0) + 1);
-  }
-  const decades = [...counts.entries()]
-    .sort((a, b) => b[0] - a[0]) // newest first
-    .map(([d, n]) => ({ title: d + "s", subtitle: n.toLocaleString() + (n === 1 ? " album" : " albums") }));
-  res.json({ decades });
-});
+// The Filter sheet's decades (lib/routes/filter-decades.js, moved out in 2.1.3-t3).
+mountFilterDecades(app, { connected: () => connection.connected(), built: isIndexBuilt, ensureIndex: ensureAlbumIndex,
+  albums: () => albumIndex.albums, yearOf: albumYearOf });
 
 // An artist's albums in the snapshot, own and appearances, and their routes (lib/routes/artist-albums.js, v2.0.3-t3).
 const artistLibraryAlbums = createArtistLibraryAlbums({ albums: () => albumIndex.albums, count: () => albumIndex.count, canonArtist, applyCreditIdentities });
@@ -6600,6 +6581,8 @@ function albumFileFactsOf(al) { return albumFileFacts(al.title, al.subtitle, al)
 // read whole (lib/roon-direct/format-sets.js, shelf-focus.md §4.4); else its one AlbumFormat, else the file scan.
 function libFacetDefs() {
   return [
+    // Roon's hearts, for the profile the asking device acts as (favourites.md §2): lib/library-focus.js.
+    favFacetDef(() => (roonDirect.heartsFor ? roonDirect.heartsFor() : null)),
     { id: "genre",  label: "Genre",   // Roon's own genres where native mode read them (shelf-focus.md §4.4)
       values: (al) => albumGenresBest(al) },
     // Roon's own tags (shelf-focus.md §4.4, #683): lib/library-focus.js.
@@ -6920,6 +6903,8 @@ function libraryView(q) {
   const readsPlays = sort === "plays" || sort === "lastplayed" || played !== "any";
   const sig = [albumIndex.builtAt, libraryMetaVersion, sort === "year" ? "d" + libraryDateVersion : "",
                readsPlays ? "n" + playsVersion + "@" + profiles.viewerKey() : "",
+               // Favourites chosen: whose, and the count of heart changes (favourites.md §2), as the Shelf's state key.
+               picked.some(x => x.def.id === "fav") ? "h" + roonDirect.factsRev() + "@" + roonDirect.actingFor() : "",
                sort, desc, seed, played, "p=" + prefix]
     .concat(picked.map(x => x.def.id + "=" + x.sel.slice().sort().join(","))).join("|");
   // A free-text param is unbounded, so it must not be allowed to fill a
@@ -7267,44 +7252,9 @@ async function rescanChain(rebuildResult, reason, force) {
   if (DEBUG) console.log("[rescan] background chain done (" + (rebuildResult && rebuildResult.status) + ")");
 }
 
-app.post("/api/labels/rescan", (req, res) => {
-  if (!labelsEnabled) return res.status(409).json({ error: "Labels is off in Settings" });
-  if (!connection.connected()) return res.status(503).json({ error: "Not paired with Roon Core yet" });
-  if (labelsIndex.building) return res.json({ ok: false, reason: "scan already running" });
-  labelsIndex.builtAt = 0;
-  appendLabelsLog("[labels] manual rescan requested via web UI");
-  runLabelsIndexScan(true).catch(e => {   // force: explicit user action bypasses the sync gate
-    const msg = "[labels] rescan error: " + e.message;
-    if (DEBUG) console.error(msg);
-    appendLabelsLog(msg);
-  });
-  res.json({ ok: true });
-});
-
-// Force a FULL rescan — wipes label name cache so ALL albums are re-queried
-// from sources. Logo, MBID and merge data are preserved.
-app.post("/api/labels/rescan-force", (req, res) => {
-  if (!labelsEnabled) return res.status(409).json({ error: "Labels is off in Settings" });
-  if (!connection.connected()) return res.status(503).json({ error: "Not paired with Roon Core yet" });
-  if (labelsIndex.building) return res.json({ ok: false, reason: "scan already running" });
-  // Clear label name cache only (logos and MBIDs are expensive to re-fetch).
-  // Also clear the per-session logo dedup Set so Discogs logo fetches are retried.
-  if (labelsDb) labelsDb.prepare("DELETE FROM label_names").run();
-  labelDiskCache.clear();
-  labelFileKeys.clear();
-  labelsIndex.map.clear();
-  labelsIndex.count = 0;
-  labelsIndex.builtAt = 0;
-  discogsLogoTried.clear();
-  releaseLookup.clear();
-  labelMisses.clear();   // every album asked again (labels.md §7)
-  appendLabelsLog("[labels] FORCE rescan requested — cleared name cache, logo dedup, catalogue-number lookups and remembered misses, starting full scan");
-  runLabelsIndexScan(true).catch(e => {   // force: explicit user action bypasses the sync gate
-    const msg = "[labels] force-rescan error: " + e.message;
-    console.error(msg); appendLabelsLog(msg);
-  });
-  res.json({ ok: true });
-});
+// POST /api/labels/rescan, POST /api/labels/rescan-force: lib/routes/labels-rescan.js since 2.1.3-t5.
+mountLabelsRescan(app, { enabled: () => labelsEnabled, connection, labelsIndex, db: () => labelsDb, labelDiskCache, labelFileKeys,
+  discogsLogoTried, releaseLookup, labelMisses, appendLabelsLog, runLabelsIndexScan, DEBUG });
 
 // GET /api/labels/logo-image/:filename, GET /api/labels/logo-candidates: lib/routes/label-logos.js since 2.0.10-t38;
 // POST /api/labels/logo since 2.0.10-t40.
@@ -7401,7 +7351,9 @@ function smartPlaylistUnavailable(sp) {
     return "This playlist is in label order, and Labels is off in Settings. Switch Labels on to use it.";
   }
   // Tags (#683): only once the index is built, as before it no album has any. The routes ask after building it.
-  return isIndexBuilt() ? tagUnavailable(view, albumIndex.albums) : null;
+  // Favourites (favourites.md §2), likewise, through the one table's own def, for whoever asks.
+  return isIndexBuilt() ? tagUnavailable(view, albumIndex.albums) ||
+    favUnavailable(view, albumIndex.albums, () => libFacetDefs().find((d) => d.id === "fav")) : null;
 }
 
 app.get("/api/smart-playlist", async (req, res) => {
@@ -8610,6 +8562,7 @@ mountAlbum(app, { connected: () => connection.connected(), parseFilter, openAlbu
 
 // Library stats and the music mount (lib/routes/library-stats.js; moved out unchanged in v1.9.67-t6).
 mountLibraryStats(app, { paired: () => connection.connected(), index: () => albumIndex, mounted: musicDirMounted, musicDir: MUSIC_DIR });
+mountMusicFolder(app, { music: MUSIC, updating: () => /^(downloading|extracting|restarting)$/.test(updater.getStatus().apply.phase) });
 
 // Discogs personal access token — get status (masked) or save.
 // ---------------------------------------------------------------------------

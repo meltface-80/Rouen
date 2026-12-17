@@ -62,7 +62,7 @@
   // whatever /api/library/facets returns rather than assuming. Keeping the ids
   // in one array is what stops the query builder, the saved-view snapshot, the
   // reset and the active-count from drifting apart as facets are added.
-  const LIB_FACET_IDS = ["genre", "tag", "source", "decade", "label", "type", "format",
+  const LIB_FACET_IDS = ["fav", "genre", "tag", "source", "decade", "label", "type", "format",
                          "rate", "bits", "chan", "letter", "added"];
   const libEmptyFacets = () => {
     const o = {};
@@ -76,14 +76,17 @@
 
   // A one-line human description, so the picker says what a saved view DOES
   // rather than only what it was named.
+  // The Favourites facet's one value, "fav", by its name: on a saved view's line, and on a chosen chip the server didn't
+  // list (no favourite now). Every other facet's values are already display names.
+  const valueLabel = (id, value) => (id === "fav" ? "Favourites" : value);
   function describeLibView(v) {
     const bits = [];
     const sortOpt = LIB_SORT_OPTIONS.find(o => o.id === v.sort);
     if (sortOpt) bits.push(sortOpt.label + (v.dir === "desc" ? " ↓" : " ↑"));
-    // Decades read as "1980s"; everything else is already a display name, and
-    // an excluded value says so rather than reading as if it were included.
+    // Decades read as "1980s"; everything else by its name (valueLabel), and an
+    // excluded value says so rather than reading as if it were included.
     const shown = (id, val) => (val.charAt(0) === "!" ? "not " : "") +
-      (id === "decade" ? val.replace("!", "") + "s" : val.replace(/^!/, ""));
+      (id === "decade" ? val.replace("!", "") + "s" : valueLabel(id, val.replace(/^!/, "")));
     for (const id of LIB_FACET_IDS) {
       const sel = v[id];
       if (Array.isArray(sel) && sel.length) bits.push(sel.map(x => shown(id, x)).join(", "));
@@ -159,7 +162,62 @@
     return sel;
   }
 
+  // Each facet the server sent (/api/library/facets), as its section of chips in the Focus sheet: moved out of app.js's
+  // openLibFocusSheet in 2.1.3-t3 (dev/quality.md), unchanged but for a chosen value's chip named by valueLabel. `ui` is
+  // the sheet's own section, chip and note makers.
+  function facetSections(f, libView, ui) {
+    const { section, chip, note } = ui;
+    for (const facet of (f.facets || [])) {
+      const sel = libView[facet.id];
+      if (!Array.isArray(sel)) continue;   // a facet this client doesn't know
+      if (!facet.values.length && !sel.length) continue;   // sent empty (Tag, #683): shown only while chosen
+      const s = section(facet.id, facet.label, sel.length);
+      if (!s) continue;
+      for (const v of facet.values) {
+        chip(s.chips, v.label + " (" + v.count + ")",
+             facetState(sel, v.value), () => facetCycle(sel, v.value));
+      }
+      // Anything SELECTED that the server didn't send back gets a chip of
+      // its own. Genre and Label are truncated to the commonest values, so a
+      // saved playlist — or a filter set before the library changed — can
+      // easily name one that isn't in the list. Without this the filter is
+      // active, invisible, and clearable only by Clear all, which would
+      // take every other filter with it.
+      const listed = facet.values.map(v => v.value);
+      for (const raw of sel) {
+        const value = raw.charAt(0) === "!" ? raw.slice(1) : raw;
+        if (listed.includes(value)) continue;
+        chip(s.chips, valueLabel(facet.id, value), facetState(sel, value), () => facetCycle(sel, value));
+      }
+      if (facet.total_values > facet.values.length) {
+        note(s.section, "Showing the " + facet.values.length + " most common of " +
+                        facet.total_values.toLocaleString() + ".");
+      }
+      const covId = COVERAGE_OF[facet.id] || facet.id;
+      const have = f.coverage && f.coverage[covId];
+      if (COVERAGE_NOTE[covId] && Number.isFinite(have) && f.total && have < f.total) {
+        note(s.section, have.toLocaleString() + " of " + f.total.toLocaleString() +
+                        " albums. " + COVERAGE_NOTE[covId]);
+      }
+      if (facet.id === "source" && f.sources_derived) {
+        // Say WHERE the number came from. Matching file tags against Roon's
+        // own metadata is lossy — Roon rewrites titles for albums it
+        // identifies — so when nothing else can claim an album, counting by
+        // elimination is both exact and honest, and the user should know
+        // that's the reasoning rather than assume every file was matched.
+        // Which fact the elimination rests on (v1.8.61): Roon's own list of
+        // services when it has been read — "none" there is true even while
+        // this extension is signed in to Qobuz for its own features, and
+        // saying "no service is connected" then contradicts Settings.
+        note(s.section, (f.sources_derived_why === "roon"
+                          ? "Roon isn't signed in to any streaming service"
+                          : "No streaming service is connected") +
+                        ", so every album in your Roon library came from your own files.");
+      }
+    }
+  }
+
   /** @type {any} */ (window).RouenLibView = { LIB_SORT_OPTIONS, LIB_PLAYED_OPTIONS, libSortHasDir, libSortDefaultDir, LIB_FACET_IDS,
     libEmptyFacets, SMART_VIEW_KEYS, describeLibView, SMART_LIMITS, SMART_LIMIT_DEFAULT, SMART_MODES, SMART_MODE_DEFAULT, SMART_ORDERS, SMART_ORDER_DEFAULT,
-    COVERAGE_NOTE, COVERAGE_OF, facetState, facetCycle };
+    COVERAGE_NOTE, COVERAGE_OF, facetState, facetCycle, facetSections };
 })();

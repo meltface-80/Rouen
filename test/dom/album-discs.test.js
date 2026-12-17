@@ -93,10 +93,14 @@ const PHONE = LOOK + `
   T("keptBox", tracks().length);
   await back();
 
-  // Two discs, none named: an album as it was, with no Discs.
+  // Two discs, neither named (the owner, 2.1.3-t1): Discs as a box's, each disc by its number; a tap opens it.
   await open(${JSON.stringify(PLAIN)});
-  T("plain", { tab: dtab(), discs: $("#album-modal").dataset.discs || "", section: seen($("#album-discs")), tracks: tracks().length,
-    files: window.__files.slice(-1).map(q) });
+  tab("discs"); await window.__sleep(150);
+  T("plain", { tab: dtab(), discs: $("#album-modal").dataset.discs || "", tracks: tracks().length,
+    rows: rows().map(function (r) { return [r[0], r[1]]; }), files: window.__files.slice(-1).map(q) });
+  all("#album-discs .disc-row")[1].click(); await window.__sleep(900);
+  T("plainDisc", page());
+  await back();
 `;
 
 const NARROW = LOOK + `
@@ -203,8 +207,11 @@ test("box sets: a phone's DISCS tab; a disc opens its own album page, played as 
     assert.equal(r.keptBox, 7);
   });
 
-  await t.test("two discs, none named: no Discs, and Extra all its files", () => {
-    assert.deepEqual(r.plain, { tab: { seen: false, selected: "false" }, discs: "none", section: false, tracks: 2, files: [""] });
+  await t.test("two discs, neither named: Discs as a box's, each by its number; its page \"Disc 2\"; Extra the set's own", () => {
+    assert.deepEqual(r.plain, { tab: { seen: true, selected: "true" }, discs: "some", tracks: 2,
+      rows: [["Disc 1", "Disc 1 · 1 track"], ["Disc 2", "Disc 2 · 1 track"]], files: ["box=1"] });
+    assert.equal(r.plainDisc.title, "Disc 2");
+    assert.equal(r.plainDisc.line, "Disc 2 of Two Sides");
   });
 });
 

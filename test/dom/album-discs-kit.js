@@ -69,7 +69,7 @@ window.__installFetch(function (url, opts) {
   if (url.indexOf("/api/album") > -1) {
     window.__albums.push(url);
     var plain = url.indexOf("offset=9") > -1;
-    var answer = plain ? Object.assign(${JSON.stringify(PLAIN)}, { actions: ${JSON.stringify(ACTIONS)}, discs: ["Disc 1", "Disc 2"], box: null,
+    var answer = plain ? Object.assign(${JSON.stringify(PLAIN)}, { actions: ${JSON.stringify(ACTIONS)}, discs: ["Disc 1", "Disc 2"], box: [{ n: 1, title: null }, { n: 2, title: null }],
         tracks: [{ title: "Side A", subtitle: "Someone", disc: 1 }, { title: "Side B", subtitle: "Someone", disc: 2 }] })
       : window.__nobox ? Object.assign(${JSON.stringify(BOX)}, { actions: ${JSON.stringify(ACTIONS)}, discs: null,
         tracks: TRACKS.map(function (t) { return { title: t[0], subtitle: "Aerosmith" }; }) })

@@ -6,6 +6,33 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.1.3] — 2026-12-17
+
+Favourites on Home, every album of two or more discs as a box set, and the music folder on Windows.
+
+### What's new
+
+- **Favourites on Home and in the Library's Focus** (native mode): the albums you have hearted in Roon, newest in the
+  library first. The row's title opens the Library showing only your favourites.
+- **Setup → Music folder on the Windows install**: give the folder your music is in (`D:\Music`, or `\\NAS\Music` on
+  your network) and Save. The in-app update brings it; no new install is needed.
+- **‹ › at each side of Extra's pictures and booklet** on a desktop, a laptop or a TV. A touch screen still swipes.
+
+### What's fixed
+
+- **On Windows, no Extra on the album page, and a box set's disc covers that opened nothing**: Rouen had no way to know
+  where your music is. Choose the folder in Setup → Music folder, and an album's Extra, a box set's disc pictures,
+  waveforms of your own files and labels from their tags work as they do in Docker.
+- **Discover missing from Home until a reload**, when the app was opened while Rouen was restarting (as after an
+  update).
+
+### What's changed
+
+- **Every album of two or more discs opens as a box set does**: its discs, each disc's tracks under its own line with
+  a play button, and each disc's own page.
+- **A disc's folder may name the disc anywhere in its name**: `Toys in the Attic (CD3)`, `Pump [Disc 2]`,
+  `Rocks - CD 04`.
+
 ## [2.1.2] — 2026-12-17
 
 Box sets, an album's booklet and artwork, and fixes since v2.1.1.

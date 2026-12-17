@@ -6,7 +6,7 @@
 
 </div>
 
-## Rouen + HQPWeb — v2.1.2 - An unofficial Roon remote, no extension needed
+## Rouen + HQPWeb — v2.1.3 - An unofficial Roon remote, no extension needed
 
 A music-discovery companion, remote and wall display for [Roon](https://roon.app), with
 [hqpweb](https://github.com/statelycurmudgeon/hqpweb) built in for HQPlayer. New in v2.1: Rouen talks to your Roon

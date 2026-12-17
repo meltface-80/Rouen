@@ -100,12 +100,16 @@ test("hidden tracks are shown, as Roon's \"Show hidden\" shows them (§19.6); on
   assert.equal(KEEP, 50);
 });
 
-test("a box set (box-sets.md §2): two discs or more, one named at least; none named is a plain set; discs by Roon's own numbers", async () => {
+test("a box set (box-sets.md §2): two discs or more, named or not; discs by Roon's own numbers", async () => {
   const plain = rig();
   plain.graph.get(902n).fields.$items = [{ [k("Disc", "MediaNumber")]: 2, [k("Disc", "Title")]: "  " }];
   const p = await plain.page.read(plain.albums[0]);
   assert.deepEqual(p.page.discs, ["Disc 1", "Disc 2"]);
-  assert.equal(p.page.box, null, "no disc named: today's page (the owner's answer 1)");
+  assert.deepEqual(p.page.box, [{ n: 1, title: null }, { n: 2, title: null }], "no disc named: a set of discs all the same (the owner, 2.1.3-t1)");
+  assert.deepEqual(p.page.tracks.map((t) => t.disc), [1, 1, 2]);
+  const none = rig();
+  none.graph.get(902n).fields.$items = [];
+  assert.deepEqual((await none.page.read(none.albums[0])).page.box, [{ n: 1, title: null }, { n: 2, title: null }], "the server's Discs naming none");
   const odd = rig();
   odd.graph.get(1003n).fields[k("Track", "MediaNumber")] = 5;
   odd.graph.get(902n).fields.$items = [{ [k("Disc", "MediaNumber")]: 5, [k("Disc", "Title")]: "Get Your Wings" }];

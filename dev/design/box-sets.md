@@ -17,8 +17,10 @@ The owner's folders (screenshots of 2026-12-17): `Music/Aerosmith/Box of Fire 13
 
 The owner's answers (2026-12-17):
 
-1. **Which albums**: an album of two or more discs where Roon names at least one disc. A plain 2-CD album with
-   unnamed discs keeps today's page.
+1. **Which albums**: every album of two or more discs, whether Roon names its discs or not (the owner, 2026-12-17,
+   after 2.1.2: "2 disc sets, I want the same support there as well. So any album with 2 or more are to show like the
+   work completed for 2+ disc box sets"). Until 2.1.3-t1 only an album with at least one disc Roon names was a box set;
+   a 2-CD album with unnamed discs kept one list, numbered through.
 2. **A disc's cover**: a picture in that disc's folder (or a folder inside it) named cover, front or folder; if there is
    none, the box's cover from Roon.
 3. **The box's Extra**: only what is outside the disc folders (`Box Covers`, anything loose in the box's folder). Each
@@ -31,7 +33,8 @@ The owner's answers (2026-12-17):
 
 - **Native mode only.** The album's page as the server reads it (`lib/roon-direct/album-page.js`, `pageOf`): its tracks
   carry their disc (`Track.MediaNumber`), and the `Album`'s `Discs` carry each disc's own title (`Disc.Title`). An
-  album is a box set when its shown tracks lie on two or more discs and at least one disc has a title (answer 1). The
+  album is a box set when its shown tracks lie on two or more discs, named or not (answer 1): each disc unnamed is
+  "Disc 2" wherever its title would show (Discs, its line, its page), and its page shows the set's review (§4.1). The
   official API's browse names no disc, so an album opened the official way has no Discs.
 - **Nothing new is asked of Roon.** The titles come with the `Album` the page already reads (`Library::GetAlbum`, as
   2.0.10-t5 reads it); a disc's plays are the box's track plays (`Transport::PlayTrack`, as an album page's selected
@@ -158,9 +161,13 @@ none is found, **the box's**.
 
 - **The box's folder** is found as Extra finds a set of discs (`album-extra.md` §2): the walk records the folder
   holding the audio, which for a box is one of its disc folders; that folder's name is a disc's (`CD1`, `Disc 2`,
-  `Disk 3`, `Disque 4`, `Disco 5`, any case, any separator), so the box's folder is its parent.
+  `Disk 3`, `Disque 4`, `Disco 5`, any case, any separator), so the box's folder is its parent. Since 2.1.3-t2 a disc
+  may be named anywhere in its folder's name (`Toys in the Attic (CD3)`, the owner's "catch all"); the parent is then
+  the box's folder only when it is a set's (`album-extra.md` §2: no music of its own, every folder with music in it
+  named as a disc, two or more, no two of one number), so an artist's folder of albums is never taken for a box.
 - **A disc's folder** is a folder directly inside the box's folder whose name is a disc's, numbered by that name
-  (`CD1` is disc 1, `CD13` disc 13); disc N's folder is the one numbered N. Two folders numbered alike (`CD1` and
+  (`CD1` is disc 1, `CD13` disc 13, `Toys in the Attic (CD3)` disc 3; in a box's folder with music of its own, only a
+  name that starts as a disc's); disc N's folder is the one numbered N. Two folders numbered alike (`CD1` and
   `Disc 1`) are both disc 1's. A disc with no folder of its number has none: its page has no Extra (§5.2) and the box's
   cover (§5.3).
 - Everything inside a disc's folder is that disc's, at any depth ("it will not matter if in another folder").

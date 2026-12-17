@@ -16,14 +16,16 @@
  *
  * The viewer: black, every item a slide as big as it fits, booklets first (the server's order): a booklet's slide is
  * its symbol, its name and Open booklet, the way to it on a screen on its side, where no grid shows (the owner,
- * 2026-12-16). A swipe, or the arrow keys, to the next; "3 of 12" at the foot; ‹ at the top left, Escape and Android's
- * back (app-back.js) close it. The thumbnail stands in until the full picture has come, for the one shown and the ones
- * either side: the file, then the server's JPEG when the browser can't show the file; or, for a format few browsers
- * show (show "jpeg", §3.1), the other way round. Neither showing, nor the thumbnail, the slide says so.
+ * 2026-12-16). A swipe, the arrow keys, or ‹ › at the sides on anything but a touch screen (2.1.3-t4), to the next;
+ * "3 of 12" at the foot; ‹ at the top left, Escape and Android's back (app-back.js) close it. The thumbnail stands in
+ * until the full picture has come, for the one shown and the ones either side: the file, then the server's JPEG when
+ * the browser can't show the file; or, for a format few browsers show (show "jpeg", §3.1), the other way round.
+ * Neither showing, nor the thumbnail, the slide says so.
  *
  *   RouenAlbumExtra.load()             read the open album's Extra again (tests)
  *   RouenAlbumExtra.view(i)            the viewer, at item i (tests)
  *   RouenAlbumExtra.pager(wrap, ctl)   a finger's drag through a strip of slides (the booklet's viewer's too)
+ *   RouenAlbumExtra.steps(wrap, ctl)   ‹ › at its sides, and what shows them for where it is (the booklet's too)
  */
 (function albumExtra() {
   "use strict";
@@ -171,7 +173,7 @@
   }
 
   // ── The viewer ──────────────────────────────────────────────────────────────────────────────────────────────────
-  /** @type {{ wrap: HTMLElement, strip: HTMLElement, imgs: Array<HTMLImageElement | null>, count: HTMLElement, x: HTMLButtonElement, at: number } | null} */
+  /** @type {{ wrap: HTMLElement, strip: HTMLElement, imgs: Array<HTMLImageElement | null>, count: HTMLElement, x: HTMLButtonElement, at: number, steps: () => void } | null} */
   let v = null;
   /** @type {HTMLElement | null} */
   let from = null;
@@ -221,8 +223,10 @@
     count.setAttribute("aria-live", "polite");
     wrap.append(strip, x, count);
     document.body.appendChild(wrap);
-    const mine = v = { wrap, strip, imgs, count, x, at: 0 };
-    pager(wrap, { strip, at: () => mine.at, n: () => items.length, go, live: () => v === mine });
+    const mine = v = { wrap, strip, imgs, count, x, at: 0, steps: () => {} };
+    const ctl = { strip, at: () => mine.at, n: () => items.length, go, live: () => v === mine };
+    pager(wrap, ctl);
+    mine.steps = steps(wrap, ctl);
     go(i, false);
     x.focus({ preventScroll: true });
   }
@@ -274,6 +278,7 @@
     v.strip.style.transition = slide ? "transform .25s ease" : "none";
     v.strip.style.transform = `translateX(${-v.at * 100}%)`;
     v.count.textContent = `${v.at + 1} of ${items.length}`;
+    v.steps();
     for (const k of [v.at, v.at + 1, v.at - 1]) fill(k);
   }
 
@@ -351,6 +356,37 @@
     gone.observe(document.body, { childList: true });
   }
 
+  /**
+   * ‹ › at a viewer's sides (album-extra.css shows them on anything but a touch screen, §5): the previous and the next,
+   * none past either end, none with one item. Out of the Tab order, and a press leaves the focus where it was: the arrow
+   * keys do the same. Returns what shows them for where the viewer is, called on every turn.
+   * @param {HTMLElement} wrap
+   * @param {{ at: () => number, n: () => number, go: (i: number, slide: boolean) => void, live: () => boolean }} c
+   */
+  function steps(wrap, c) {
+    /** @param {number} by @param {string} label @param {string} points */
+    const one = (by, label, points) => {
+      const b = /** @type {HTMLButtonElement} */ (el("button", "xv-step " + (by < 0 ? "xv-prev" : "xv-next")));
+      b.type = "button";
+      b.tabIndex = -1;
+      b.setAttribute("aria-label", label);
+      b.title = label;
+      b.appendChild(icon(28, [["polyline", { points }]]));
+      b.addEventListener("mousedown", (e) => { e.preventDefault(); });   // the focus stays on ‹
+      b.addEventListener("click", () => { c.go(c.at() + by, true); });
+      wrap.appendChild(b);
+      return b;
+    };
+    const prev = one(-1, "Previous", "15 18 9 12 15 6"), next = one(1, "Next", "9 18 15 12 9 6");
+    const show = () => {
+      const n = c.live() ? c.n() : 0, at = c.at();
+      prev.hidden = !n || at <= 0;   // none over a viewer that isn't showing (a booklet that broke part way)
+      next.hidden = at >= n - 1;
+    };
+    show();
+    return show;
+  }
+
   // The viewer's keys, before the album page hears them: Escape closes it (not the page), the arrows turn, and Tab
   // goes between its buttons.
   document.addEventListener("keydown", (e) => {
@@ -373,5 +409,5 @@
   };
   new MutationObserver(changed).observe(title, { childList: true, characterData: true, subtree: true });
   new MutationObserver(changed).observe(modal, { attributes: true, attributeFilter: ["class"] });
-  W.RouenAlbumExtra = { load: () => { shownFor = ""; return load(); }, view, pager };
+  W.RouenAlbumExtra = { load: () => { shownFor = ""; return load(); }, view, pager, steps };
 })();
