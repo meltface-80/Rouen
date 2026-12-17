@@ -6,84 +6,32 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
-## [2.1.3-t5] — 2026-12-17
+## [2.1.3] — 2026-12-17
 
-### Fixed
-- **On the Windows install, no Extra, and a box set's small disc covers that opened nothing** (a user's Windows 11
-  screenshots; dev/design/music-folder.md). Every feature that reads music files (an album's Extra and its booklet, a
-  box set's disc pictures, waveforms of your own files, record labels from the files' tags, the local-files badge)
-  reads them under `MUSIC_DIR`, which the docker command mounts at `/music`. Nothing in the Windows install set it, so
-  Rouen looked for `\music` on the current drive, found nothing, and all of them were off: Extra hid itself as its
-  design says it should with no folder, and a disc cover opens its pictures in Extra. The class of error: an install
-  kind with no way to give a path its features need. New: **Setup → Music folder**, on the Windows install only. Give
-  the folder's whole path (`D:\Music`, or `\\NAS\Music` on the network), Save, and Rouen restarts to read it; a path
-  that isn't a folder is refused and said. It comes with the in-app update, no new install: index.js reads the folder
-  as it starts (`lib/music-folder.js`), not the launcher, which an update does not replace. `MUSIC_DIR` set in
-  Windows' own environment variables still wins. The gate: unit tests of the folder read at start, the check, the
-  save and the routes, a test that index.js reads `MUSIC_DIR` from it, and a page test of Setup → Music folder.
+Favourites on Home, every album of two or more discs as a box set, and the music folder on Windows.
 
-### Changed
-- The Labels page's Rescan and Force rescan moved out of index.js unchanged, into `lib/routes/labels-rescan.js`.
+### What's new
 
-## [2.1.3-t4] — 2026-12-17
+- **Favourites on Home and in the Library's Focus** (native mode): the albums you have hearted in Roon, newest in the
+  library first. The row's title opens the Library showing only your favourites.
+- **Setup → Music folder on the Windows install**: give the folder your music is in (`D:\Music`, or `\\NAS\Music` on
+  your network) and Save. The in-app update brings it; no new install is needed.
+- **‹ › at each side of Extra's pictures and booklet** on a desktop, a laptop or a TV. A touch screen still swipes.
 
-### Added
-- **‹ › in Extra's viewers on a desktop, a laptop or a TV** (dev/design/album-extra.md §5, §6). The owner, from the
-  TV: "I cannot swipe between images, pages of a pdf etc. desktops need < and > on either side of the screen. Enough to
-  be visible but not to get in the way of what's showing, like a full screen pdf." A faint round button at the middle
-  of each side of the artwork's viewer and the booklet's, brighter with the pointer on it: none past either end, none
-  with one picture, none while a booklet opens or when it can't be opened, and none on a touch screen (a phone or a
-  tablet swipes). The arrow keys turn as before, and so does a drag with the mouse in a desktop browser.
+### What's fixed
 
-## [2.1.3-t3] — 2026-12-17
+- **On Windows, no Extra on the album page, and a box set's disc covers that opened nothing**: Rouen had no way to know
+  where your music is. Choose the folder in Setup → Music folder, and an album's Extra, a box set's disc pictures,
+  waveforms of your own files and labels from their tags work as they do in Docker.
+- **Discover missing from Home until a reload**, when the app was opened while Rouen was restarting (as after an
+  update).
 
-### Added
-- **Favourites on Home and in the Library's Focus** (dev/design/favourites.md). The owner: "I've also noticed my
-  favourites carousel no long seems to be showing. Nor is it a focus item." Rouen had neither until now: the Shelf's
-  Favourites tab was the one place to choose them. A favourite is an album you have hearted in Roon, for this device's
-  Roon profile, as on the Shelf (native mode on).
-  - **A Favourites row on Home**, after Listen later, newest in the library first (Roon's date added). Its title opens
-    the Library showing only your favourites. With none yet it says so rather than hide, and a heart set anywhere shows
-    in it within seconds. It can be moved or switched off in Settings → Home Screen like any row.
-  - **Favourites in the Library's Focus**, first after Listening: tap once for only favourites, again for none of them,
-    once more to clear. A Dynamic Playlist can keep it; one with no favourite to play says why, and moving one to Roon
-    stops, named, as a Tag filter does.
+### What's changed
 
-### Changed
-- Moved out unchanged: the Random albums Filter sheet's decades route from index.js into lib/routes/filter-decades.js,
-  and the Library Focus sheet's facet sections from public/app.js into public/lib-view.js. Length baselines ratcheted down.
-
-### Fixed
-- **Discover (and now Favourites) missing from Home until a reload, when the app was opened while Rouen was
-  restarting**, as after an in-app update. The class of error: a layout read once at the start, its failure never read
-  again. Home's layout is now read again once the server answers; a test opens the app with the server down and
-  checks the row appears when it comes up.
-
-## [2.1.3-t2] — 2026-12-17
-
-### Changed
-- **A disc's folder may name the disc anywhere in its name** (dev/design/album-extra.md §2, box-sets.md §5.1). The owner:
-  "Toys in the Attic (CD3)… Need this to be a catch all feature". Until now only a name that starts as a disc's
-  (`CD1`, `Disc 2`) was one.
-  - `CD`, `Disc`, `Disk` or `Disque` and the disc's number, in any case, with a space, `-`, `_`, `.` or nothing between:
-    `CD1`, `cd 1`, `Disc1`, `disc 1`, `Toys in the Attic (CD3)`, `Pump [Disc 2]`, `Rocks - CD 04`.
-  - Such a folder's parent is read as the album's (its booklet, its Box Covers, every disc's Extra and each disc's
-    cover) only when it is a set's: no music of its own, and every folder with music in it named as a disc, two or
-    more, no two of one number. So an artist's folder holding `Pump (CD1)`, `Pump (CD2)` and `Get a Grip`, or two
-    sets side by side, is never taken for one album: the disc's own folder is read, as before.
-  - Not a disc: `13CD Box Set`, `Abcd 2`, `Disco Inferno`, `Disc 2000`.
-
-## [2.1.3-t1] — 2026-12-17
-
-### Changed
-- **Every album of two or more discs opens as a box set does** (native mode; dev/design/box-sets.md §1, §2). The owner:
-  "2 disc sets, I want the same support there as well. So any album with 2 or more are to show like the work completed
-  for 2+ disc box sets". Until now only an album with at least one disc Roon names was a box set.
-  - A 2-CD album now has the Discs tab (from 720px up, the Discs section). Its tracks are split by disc, each with its
-    line, cover and play button, and each disc's tracks number from 1. A tap on a disc opens its own page, which plays
-    that disc and shows the Extra in its `CD1`/`Disc 2` folder.
-  - A disc Roon names nothing is "Disc 2" wherever its title shows, and its page shows the album's own review.
-  - An album of one disc, an album opened without native mode, and a streaming service's album are unchanged.
+- **Every album of two or more discs opens as a box set does**: its discs, each disc's tracks under its own line with
+  a play button, and each disc's own page.
+- **A disc's folder may name the disc anywhere in its name**: `Toys in the Attic (CD3)`, `Pump [Disc 2]`,
+  `Rocks - CD 04`.
 
 ## [2.1.2] — 2026-12-17
 
