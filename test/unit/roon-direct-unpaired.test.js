@@ -121,7 +121,7 @@ test("index.js: the routes that work natively ask connected; the ones that still
   assert.ok(use > 0 && use < SRC.indexOf("\nmountStatus(app,") && use < SRC.indexOf("\nmountAlbum(app,") && use < SRC.indexOf("login.mount(app);"),
     "the routes' 'not paired' said as reading, before any route is mounted");
   for (const r of ['"/api/smart-picks"', '"/api/discover"', '"/api/display/content"',
-    '"/api/queue/play-history-next"', '"/api/play-unheard"', '"/api/labels/rescan"', '"/api/smart-playlist"', '"/api/user-playlists/add-albums"']) {
+    '"/api/play-unheard"', '"/api/labels/rescan"', '"/api/smart-playlist"', '"/api/user-playlists/add-albums"']) {
     const at = SRC.indexOf("app.get(" + r) >= 0 ? SRC.indexOf("app.get(" + r) : SRC.indexOf("app.post(" + r);
     assert.ok(at > 0, r);
     assert.match(SRC.slice(at, at + 300), /if \(!connection\.connected\(\)\) return res\.status\(503\)/, r);
@@ -155,6 +155,33 @@ test("the play routes answer 503 unless connected, and play alone once connected
   const ok = await call(true, "/api/play", album);
   assert.equal(ok.status, 200);
   assert.deepEqual(ok.played, [1000000], "an album of the server's own list plays alone");
+});
+
+test("a played track again (lib/routes/queue-history-multi.js, moved out in 2.1.2-t17) still asks the pairing", async () => {
+  const { mountHistoryMulti } = require("../../lib/routes/queue-history-multi");
+  const call = async (connected, body, hit = { offset: 7, title: "Album", subtitle: "Artist" }) => {
+    const routes = {}; const sent = [];
+    mountHistoryMulti({ post: (p, h) => { routes[p] = h; } }, { connected: () => connected, resolvePlayedTrack: () => hit,
+      invokeTrackAction: async (...a) => { sent.push(a); return { invoked: "Play Next", track: a[2] }; } });
+    let status = 200; let out = null;
+    const res = { status(st) { status = st; return res; }, json(b) { out = b; return res; } };
+    await routes["/api/queue/play-history-next"]({ body }, res);
+    return { status, out, sent };
+  };
+  const body = { zone_or_output_id: "z", track: "So What", artist: "Miles Davis", album: "Kind of Blue" };
+  const off = await call(false, body);
+  assert.equal(off.status, 503);
+  assert.deepEqual(off.sent, [], "nothing sent unpaired");
+  assert.equal((await call(true, { track: "So What" })).status, 400, "a zone is needed");
+  assert.equal((await call(true, { zone_or_output_id: "z", track: " " })).status, 400, "a track is needed");
+  const none = await call(true, body, null);
+  assert.equal(none.status, 404);
+  assert.equal(none.out.unresolved, true);
+  const ok = await call(true, body);
+  assert.equal(ok.status, 200);
+  assert.deepEqual(ok.sent, [[7, 0, "So What", "z", "play_next", null, { title: "Album", subtitle: "Artist" }]]);
+  assert.deepEqual(ok.out, { ok: true, action: "Play Next", track: "So What", album: "Album" });
+  assert.doesNotMatch(SRC, /app\.post\("\/api\/queue\/play-history-next"/, "not in index.js any more");
 });
 
 test("ensureAlbumIndex alone publishes the server's list once, never walks; a pairing after alone walks at once", async () => {

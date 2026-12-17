@@ -10962,7 +10962,9 @@ mountAlbumExtras(app, { normalize, lookUpAlbumDay, fetchAlbumYear, fetchAlbumBio
   // the copies of one record (2.1.1-t18, #680)
   cardGenresOf: (t, a) => sharedAlbum.cardGenres(t, a),
   // Roon's own review (native-remote.md §16.8, lib/roon-direct/review.js): none while native mode is off.
-  roonReview: (t, a) => (roonDirect.active() ? roonDirect.review.read(t, a) : null) });
+  roonReview: (t, a) => (roonDirect.active() ? roonDirect.review.read(t, a) : null),
+  // a box set's disc's own (box-sets.md §4.1, lib/roon-direct/disc-review.js): the box's while native mode is off.
+  roonDiscReview: (t, a) => (roonDirect.active() ? roonDirect.discReview.read(t, a) : null) });
 
 // ---------------------------------------------------------------------------
 // Wall display (/display) — a Roon-style always-on screen that rotates
@@ -11427,56 +11429,7 @@ mountAllZones(app, { connected: () => connection.reachable(), outputs: () => out
 // Transfer zone (lib/routes/transfer-zone.js, moved out in v1.9.72-t71, unchanged).
 mountTransferZone(app, { connected: () => connection.reachable(), zones: () => zones, transport: devicesFirst });
 
-// Play a track from the zone's played-earlier list, NEXT.
-// body: { zone_or_output_id, track, artist, album }
-//
-// Not "play from here", and the difference is the whole design. A played track
-// is gone from Roon's queue, so its queue_item_id is spent and play_from_here
-// cannot reach it. Rebuilding the queue around it is the only way to reproduce
-// Roon's own behaviour, and the extension API has no queue-write verb to do it
-// with — every track would have to go back through the browse hierarchy at
-// roughly eight Core round trips each, after a play_now that destroys the live
-// queue first. A forty-track queue is well over three hundred calls, and an
-// interruption anywhere in the middle leaves the zone worse off than before.
-//
-// So: insert the one track after the current one. It is a single browse
-// navigation, it leaves the queue standing, and it is honest about being a
-// different thing from what Roon's own UI does.
-//
-// Resolution is by NAME because that is all a departed track leaves behind,
-// and it costs no Roon calls at all: album_tracks maps the title to the album,
-// the in-memory index maps that to an offset, and invokeTrackAction re-matches
-// the title inside the album anyway. resolveSharedByTrackIndex declines when
-// two albums hold the same title, so an ambiguous track reports that rather
-// than playing a coin flip.
-app.post("/api/queue/play-history-next", async (req, res) => {
-  if (!connection.connected()) return res.status(503).json({ error: "Not paired with Roon Core" });
-  const { zone_or_output_id, track, artist, album } = req.body || {};
-  if (!zone_or_output_id) return res.status(400).json({ error: "zone_or_output_id required" });
-  const title = String(track || "").trim();
-  if (!title) return res.status(400).json({ error: "track required" });
-
-  const hit = resolvePlayedTrack(title, artist, album);
-  if (!hit) {
-    // A real outcome, not a failure: streamed radio, a track whose album has
-    // left the library, or a title two albums share. Saying which is why the
-    // client can explain it instead of showing "something went wrong".
-    return res.status(404).json({
-      error: "Couldn't find that track in your library to play it again",
-      unresolved: true,
-    });
-  }
-  try {
-    const r = await invokeTrackAction(
-      hit.offset, 0, title, zone_or_output_id, "play_next", null,
-      { title: hit.title, subtitle: hit.subtitle });
-    res.json({ ok: true, action: r.invoked, track: r.track, album: hit.title });
-  } catch (e) {
-    res.status(e.stale ? 409 : 500).json({ error: e.message });
-  }
-});
-
-// Several played tracks at once (lib/routes/queue-history-multi.js, moved out unchanged in 2.0.9-t1).
+// A played track again, and several at once (lib/routes/queue-history-multi.js, moved out unchanged in 2.0.9-t1 and 2.1.2-t17).
 mountHistoryMulti(app, { connected: () => connection.connected(), resolvePlayedTrack, invokeTrackAction });
 
 // Play from a queue item onwards (lib/routes/play-from-here.js, moved out in 2.0.9-t2): through your server first (§19.7).

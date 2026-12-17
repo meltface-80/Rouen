@@ -6,6 +6,32 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.1.2-t17] — 2026-12-17
+
+### Added
+- **A box set's disc's page shows the review of the album the disc is, not the box's** (dev/design/box-sets.md §4.1;
+  Roon itself does not do this). Disc 2 of "Box of Fire", titled "Get Your Wings", shows Roon's review of the album
+  "Get Your Wings" by Aerosmith, with its own credit.
+  - Found in your library first. If the library has no album of that title and artist, Rouen asks Roon's search for it
+    and takes the first album whose title and artist match exactly ("Get Your Wings (Remastered)" is another album, and
+    no nearest match is taken). The search finds an album on TIDAL or Qobuz too, and a classical box's disc whose search
+    tops with a composer or a work still has its albums looked through.
+  - The box's own review is shown when the disc has no title of its own ("Disc 3"), shares the box's title, has no
+    album found, or that album has no review; and when native mode is off or not connected.
+  - Both reviews are asked at once; the page waits for them no longer than for any review (6 seconds). A disc's review
+    that comes later is kept, and shows the next time the page is opened. What was found, a review or none, is kept for
+    the connection, so the page opened again asks Roon nothing.
+  - The search is the disc's own: held while its album's review is read, then let go. It never takes the place of a
+    search the streaming screen keeps. A streaming album is asked for as a search's album page asks for it, so a slow
+    service holds up no other read.
+  - Read only: nothing is written to Roon. No new call to Roon: the search, the album read and the review read are
+    those Rouen already makes.
+
+### Changed
+- Code moved out of `index.js` (the "play a played track again" route, unchanged, into
+  `lib/routes/queue-history-multi.js`) and out of `public/app.js` (an album's release date and its re-read, into
+  `public/album-phone.js`). Their length baselines are lowered to match.
+
 ## [2.1.2-t16] — 2026-12-17
 
 ### Changed

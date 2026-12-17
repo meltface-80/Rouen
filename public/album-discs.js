@@ -29,6 +29,7 @@
  *   RouenAlbumDiscs.files(album)       the part of the album's files Extra shows (box=1, disc=N), or {} for all of them
  *   RouenAlbumDiscs.times(album, t)    a disc's page's lengths, matched in the box's whole list (album-view.js), or null
  *   RouenAlbumDiscs.count(album, n)    the box's track count on a disc's page (Credits, app.js), else n
+ *   RouenAlbumDiscs.review(album)      a disc's page's own title, for its own review (§4.1, app.js's extras), else ""
  *   RouenAlbumDiscs.kept(album, rows, box)  a box's kept rows and discs (album-tracks.js), its lines drawn before its answer
  */
 (function albumDiscs() {
@@ -252,6 +253,8 @@
     const secs = W.RouenTrackTimes.match(all, tracks);
     return album.disc.at.map((/** @type {number} */ i) => secs[i] || 0);
   }
+  /** The title a disc's page asks the review of (§4.1, /api/album/extras's disc): its own, or "" (unnamed, or a box). @param {any} album */
+  const review = (album) => (album && album.disc && album.disc.title ? String(album.disc.title) : "");
   /** The box's track count on a disc's page (Credits are the box's), else n. @param {any} album @param {number} n */
   const count = (album, n) => (album && album.disc && titlesOf.get(boxOf(album)) ? /** @type {string[]} */ (titlesOf.get(boxOf(album))).length : n);
 
@@ -453,5 +456,5 @@
   // The credits' section made later: the Discs kept after it.
   new MutationObserver(() => { if (document.getElementById("album-credits") && !sec.classList.contains("hidden")) place(); }).observe(aside, { childList: true });
 
-  W.RouenAlbumDiscs = { answer, open: openDisc, index, rows, files, times, count, kept };
+  W.RouenAlbumDiscs = { answer, open: openDisc, index, rows, files, times, count, kept, review };
 })();
