@@ -276,7 +276,14 @@ places in each `i18n/<lang>.json`. `grep -rn "<old version>" docs` finds every o
   it doesn't do short hooked concise"): a short **What it does / What it doesn't**, the same bullets as the site's
   contents page (`about.*` in `docs/index.html` and each `i18n/<lang>.json`). A change to what Rouen does or doesn't
   moves all three.
-- Current version in the README: **v2.1.1**, at the owner's word (2026-12-16: "Go for a 2.1.1 release … Just refer to
+- Current version in the README: **v2.1.2**, at the owner's word (2026-12-17: "As soon as that's done I want to put an
+  update out. Normal style with What's new / What's fixed / What's changed. I'll mark it latest when I want to"). Box
+  sets, an album's booklet and artwork, and fixes; one short entry (What's new, What's fixed, What's changed) for
+  everything since v2.1.1, 2.1.2-t1 to t18 folded in. Its release branch into `dev` bumped 2.1.2-t18 to 2.1.2 and
+  carried the promotion (the README's title, the docs site's badge, fallback, version lines, "What's new" line and
+  Windows file names in all nine languages, this note, `dev/history.md`). Claude merges it into `dev`, then `dev` into
+  `main`, at that word; the owner marks it Latest.
+- Before that the README pointed at **v2.1.1**, at the owner's word (2026-12-16: "Go for a 2.1.1 release … Just refer to
   making things more robust and compliant and [list] the bugs and tweaks done … short n sweet but correct and factual.
   I'll mark as latest"). One short entry (New, Changed, Fixed) for everything since v2.1.0, 2.1.1-t1 to t22 folded in;
   the robustness work is named in general terms only, at the owner's word. Its release branch into `dev` bumped
@@ -455,8 +462,9 @@ Add a new section at the top, above the previous version:
 `X.Y.Z-tN` for a test build into `dev`; `X.Y.Z` only for the stable release (see Branches).
 
 **A release's entry (the owner, 2026-11-10, v2.0.3): "Not war and peace. Short and accurate."** It is the GitHub
-release notes (`release.yml` takes it whole), so it has a sentence or two, then **New**, **Fixed** and **Changed**,
-each a few one-line bullets a user can read. The why, the class of error and the tests stay in the test builds'
+release notes (`release.yml` takes it whole), so it has a sentence or two, then **What's new**, **What's fixed** and
+**What's changed** (the owner's headings from v2.1.2, 2026-12-17: "Normal style with What's new / What's fixed / What's
+changed"), each a few one-line bullets a user can read. The why, the class of error and the tests stay in the test builds'
 entries in git history, not in the release's.
 
 ---
