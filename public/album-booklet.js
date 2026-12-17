@@ -5,7 +5,11 @@
  * a time: each page as big as it fits, swiped like the artwork (album-extra.js's pager), the arrow keys too, "Page 3 of
  * 24" at the foot, ‹ to close (Escape and Android's back as well, app-back.js), focus back where it was opened from.
  *
- * Drawn by pdf.js (public/vendor/pdfjs/, pdfjs-dist's legacy build), loaded only when a booklet is opened. Read in
+ * Drawn by pdf.js (pdfjs-dist's legacy builds), loaded only when a booklet is opened: 6.5 (public/vendor/pdfjs/, Safari
+ * 18 and Chrome 125 on) where the browser is one it is made for (BUILDS), else 5.7
+ * (public/vendor/pdfjs-5/, Safari 16.4 and Chrome 118 on, which brings its own of those: iPadOS 16.5, 2.1.2-t18). One
+ * that can't load or can't open the booklet gives way to the next; where none can, the server's pictures of its pages
+ * (pictures(), /api/album/file/pages and /page) are shown in the same viewer, never the device's own. Read in
  * parts through the page's own fetch (HTTP Range, pdf.js's PDFDataRangeTransport): the first megabyte, then only what
  * the pages shown need. A server that sends the whole file answers the first ask whole, and that is used. The page
  * shown and the ones either side are drawn, at the screen's own density (at most SIDE pixels on a side); pages further
@@ -19,12 +23,25 @@
   "use strict";
   const W = /** @type {any} */ (window);
   const here = document.currentScript && /** @type {HTMLScriptElement} */ (document.currentScript).src;
-  /** A file of pdf.js's, beside this script wherever it was served from. @param {string} f */
-  const vendor = (f) => (here ? new URL(`vendor/pdfjs/${f}`, here).href : `/vendor/pdfjs/${f}`);
+  /** A file of a pdf.js build's, beside this script wherever it was served from. @param {string} dir @param {string} f */
+  const vendor = (dir, f) => (here ? new URL(`vendor/${dir}/${f}`, here).href : `/vendor/${dir}/${f}`);
+  /**
+   * The builds to try, in order: 6.5 only on a browser it is made for, known by URL.parse of its own (Safari 18, Chrome
+   * 126 on), and with Promise.withResolvers, AbortSignal.any and ArrayBuffer's transfer, which it calls without bringing
+   * its own; then 5.7, which brings them. Read once, before either loads: each adds what it brings where it was missing.
+   */
+  const G = /** @type {any} */ (globalThis);
+  const BUILDS = [...(typeof G.URL.parse === "function" && typeof G.Promise.withResolvers === "function"
+    && typeof G.AbortSignal.any === "function" && typeof G.ArrayBuffer.prototype.transfer === "function" ? ["pdfjs"] : []), "pdfjs-5"];
   const FIRST = 1 << 20, CHUNK = 1 << 18, SIDE = 4096;
   const OPENING = "Opening the booklet…", FAILED = "This booklet couldn't be opened", UNDRAWN = "This page couldn't be drawn";
   /** How long before a part that didn't come is asked again, each time (ms). */
   const AGAIN = [500, 2000];
+  /**
+   * The sides the server draws a page's picture at (lib/album-booklet-pages.js): the room a page has rounds up to one,
+   * so a picture made once serves every screen near that size.
+   */
+  const SIDES = [1024, 1600, 2400, 3200, SIDE];
 
   /** @param {string} tag @param {string} [cls] @param {string} [text] */
   function el(tag, cls, text) {
@@ -34,26 +51,29 @@
     return e;
   }
 
-  /** @type {Promise<any> | null} */
-  let lib = null;
-  /** pdf.js, once; a load that failed is tried again by the next booklet. */
-  function pdfjs() {
-    if (!lib) {
-      const p = import(vendor("pdf.min.mjs")).then((m) => {
-        m.GlobalWorkerOptions.workerSrc = vendor("pdf.worker.min.mjs");
+  /** Each build, loaded once. @type {Map<string, Promise<any>>} */
+  const libs = new Map();
+  /** A pdf.js build, once; a load that failed is tried again by the next booklet. @param {string} dir */
+  function pdfjs(dir) {
+    let p = libs.get(dir);
+    if (!p) {
+      const q = import(vendor(dir, "pdf.min.mjs")).then((m) => {
+        m.GlobalWorkerOptions.workerSrc = vendor(dir, "pdf.worker.min.mjs");
         return m;
       });
-      p.catch(() => { if (lib === p) lib = null; });   // the booklet that asked says it couldn't open (read, below)
-      lib = p;
+      q.catch(() => { if (libs.get(dir) === q) libs.delete(dir); });   // the booklet that asked tries the next (read, below)
+      libs.set(dir, q);
+      p = q;
     }
-    return lib;
+    return p;
   }
 
   /**
-   * @typedef {{ slide: HTMLElement, canvas: HTMLCanvasElement | null, drawn: string, job: any, proxy: any,
-   *   note: HTMLElement | null }} Page
+   * @typedef {{ slide: HTMLElement, view: HTMLCanvasElement | HTMLImageElement | null, drawn: string, job: any,
+   *   ask: AbortController | null, proxy: any, note: HTMLElement | null }} Page
    * @typedef {{ wrap: HTMLElement, strip: HTMLElement, x: HTMLButtonElement, count: HTMLElement, msg: HTMLElement,
-   *   at: number, n: number, pdf: any, task: any, abort: AbortController, from: HTMLElement | null, pages: Page[] }} Shown
+   *   at: number, n: number, pdf: any, task: any, pics: string, abort: AbortController, from: HTMLElement | null,
+   *   pages: Page[] }} Shown
    */
   /** @type {Shown | null} */
   let b = null;
@@ -80,7 +100,7 @@
     wrap.append(strip, x, count, msg);
     document.body.appendChild(wrap);
     /** @type {Shown} */
-    const s = { wrap, strip, x, count, msg, at: 0, n: 0, pdf: null, task: null, abort: new AbortController(), from: o.opener || null, pages: [] };
+    const s = { wrap, strip, x, count, msg, at: 0, n: 0, pdf: null, task: null, pics: "", abort: new AbortController(), from: o.opener || null, pages: [] };
     b = s;
     const pager = W.RouenAlbumExtra && W.RouenAlbumExtra.pager;
     if (pager) pager(wrap, { strip, at: () => s.at, n: () => s.n, go, live: () => b === s && s.n > 0 });
@@ -88,60 +108,122 @@
     void read(s, o.url);
   }
 
-  /** The booklet read and its first pages drawn; a failure on the way says so. @param {Shown} s @param {string} url */
+  /**
+   * The booklet read and its first pages drawn: by the first build that opens it, else as the server's pictures; a
+   * failure on the way says so. Its first part is asked once, whichever build reads it.
+   * @param {Shown} s @param {string} url
+   */
   async function read(s, url) {
+    /** @type {{ first: Uint8Array, total: number }} */
+    let head;
     try {
-      const m = await pdfjs();
+      head = await firstPart(url, s);
+    } catch (e) {
+      fail(s);   // the file itself didn't come: nothing here or on the server could show it
+      return;
+    }
+    for (const dir of BUILDS) {
       if (b !== s) return;
-      const src = await source(m, url, s);
-      if (b !== s) return;
-      s.task = m.getDocument(Object.assign(src, { wasmUrl: vendor("wasm/"), disableAutoFetch: true, disableStream: true,
-        rangeChunkSize: CHUNK, isEvalSupported: false, enableXfa: false, verbosity: 0 }));
-      const pdf = await s.task.promise;
-      if (b !== s) return;
-      s.pdf = pdf;
-      s.n = pdf.numPages;
-      for (let k = 0; k < s.n; k++) {
-        const slide = el("div", "bv-slide");
-        s.strip.appendChild(slide);
-        s.pages.push({ slide, canvas: null, drawn: "", job: null, proxy: null, note: null });
+      /** @type {{ from: any, stop: () => void } | null} */
+      let src = null;
+      try {
+        const m = await pdfjs(dir);
+        if (b !== s) return;
+        src = source(m, url, s, head);
+        s.task = m.getDocument(Object.assign(src.from, { wasmUrl: vendor(dir, "wasm/"), disableAutoFetch: true,
+          disableStream: true, rangeChunkSize: CHUNK, isEvalSupported: false, enableXfa: false, verbosity: 0 }));
+        const pdf = await s.task.promise;
+        if (b !== s) return;
+        s.pdf = pdf;
+        slides(s, pdf.numPages);
+        return;
+      } catch (e) {
+        // This build couldn't load here, or couldn't open this booklet: what it asked for is dropped, and the next one
+        // tries, its own copy of the first part.
+        if (src) src.stop();
+        if (s.task) { s.task.destroy().catch(() => {}); s.task = null; }   // already ending: what it held is let go either way
       }
-      s.msg.hidden = true;
-      go(0, false);
+    }
+    if (b !== s) return;
+    try {
+      await pictures(s, url);
     } catch (e) {
       fail(s);
     }
   }
 
+  /** The booklet's n pages, a slide each, and the first shown. @param {Shown} s @param {number} n */
+  function slides(s, n) {
+    s.n = n;
+    for (let k = 0; k < s.n; k++) {
+      const slide = el("div", "bv-slide");
+      s.strip.appendChild(slide);
+      s.pages.push({ slide, view: null, drawn: "", job: null, ask: null, proxy: null, note: null });
+    }
+    s.msg.hidden = true;
+    go(0, false);
+  }
+
   /**
-   * Where pdf.js reads the booklet from: its first megabyte asked, and the rest in parts as pages need them when the
-   * server sends parts (Rouen does: lib/routes/album-files.js), or the whole file when it sent that instead.
-   * @param {any} m @param {string} url @param {Shown} s
+   * The booklet's first megabyte, and its whole length when the server sends parts (Rouen does:
+   * lib/routes/album-files.js); total 0 when it sent the whole file instead.
+   * @param {string} url @param {Shown} s @returns {Promise<{ first: Uint8Array, total: number }>}
    */
-  async function source(m, url, s) {
-    const signal = s.abort.signal;
-    const r = await fetch(url, { headers: { Range: `bytes=0-${FIRST - 1}` }, signal });
+  async function firstPart(url, s) {
+    const r = await fetch(url, { headers: { Range: `bytes=0-${FIRST - 1}` }, signal: s.abort.signal });
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const first = new Uint8Array(await r.arrayBuffer());
     const of = /\/(\d+)\s*$/.exec(r.headers.get("Content-Range") || "");
-    const total = r.status === 206 && of ? Number(of[1]) : 0;
-    if (total <= first.length) return { data: first };
+    return { first, total: r.status === 206 && of ? Number(of[1]) : 0 };
+  }
+
+  /**
+   * Where a build reads the booklet from: the first part (a copy: a build hands what it is given to its worker), and
+   * the rest in parts as pages need them, or the whole file when the server sent that. stop() drops what a build given
+   * up still has asked for, so a part that doesn't come for it never says the booklet couldn't be opened.
+   * @param {any} m @param {string} url @param {Shown} s @param {{ first: Uint8Array, total: number }} head
+   */
+  function source(m, url, s, head) {
+    const signal = s.abort.signal, first = head.first.slice(), total = head.total;
+    let live = true;
+    const stop = () => { live = false; };
+    if (total <= first.length) return { from: { data: first }, stop };
     const t = new m.PDFDataRangeTransport(total, first);
+    const on = () => live && b === s;
     /** A part asked, and again after each of AGAIN's waits. @param {number} begin @param {number} end @param {number} tries */
     const ask = (begin, end, tries) => {
       fetch(url, { headers: { Range: `bytes=${begin}-${end - 1}` }, signal })
         .then((res) => { if (res.status !== 206) throw new Error(`HTTP ${res.status}`); return res.arrayBuffer(); })
-        .then((buf) => { if (b === s) t.onDataRange(begin, new Uint8Array(buf)); })
+        .then((buf) => { if (on()) t.onDataRange(begin, new Uint8Array(buf)); })
         .catch(() => {
-          // A part that didn't come (closed: nothing to do): pdf.js would wait for it for ever, so it is asked again,
-          // and when it still doesn't come the viewer says so.
-          if (b !== s) return;
-          if (tries < AGAIN.length) setTimeout(() => { if (b === s) ask(begin, end, tries + 1); }, AGAIN[tries]);
+          // A part that didn't come (closed, or its build given up: nothing to do): pdf.js would wait for it for ever,
+          // so it is asked again, and when it still doesn't come the viewer says so.
+          if (!on()) return;
+          if (tries < AGAIN.length) setTimeout(() => { if (on()) ask(begin, end, tries + 1); }, AGAIN[tries]);
           else fail(s);
         });
     };
     t.requestDataRange = (/** @type {number} */ begin, /** @type {number} */ end) => { ask(begin, end, 0); };
-    return { range: t };
+    return { from: { range: t }, stop };
+  }
+
+  /**
+   * Where no build of pdf.js runs here, or none could open this booklet: the server's pictures of its pages (poppler,
+   * lib/album-booklet-pages.js), in this same viewer. How many there are first, then each page as it is shown
+   * (picture, below). Where the server has none to give (Rouen Lite has no poppler) this fails, and the viewer says so.
+   * @param {Shown} s @param {string} url
+   */
+  async function pictures(s, url) {
+    const at = new URL(url, location.href);   // /api/album/file, the booklet's own
+    at.pathname += "/pages";
+    const r = await fetch(at.href, { signal: s.abort.signal });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const n = Number((await r.json()).pages);
+    if (b !== s) return;
+    if (!(n >= 1)) throw new Error("no pages");
+    at.pathname = at.pathname.replace(/s$/, "");
+    s.pics = at.href;
+    slides(s, Math.floor(n));
   }
 
   /** The booklet couldn't be read (or a part of it didn't come at all): said in the viewer, which stays closable. @param {Shown} s */
@@ -179,12 +261,13 @@
    */
   async function draw(s, k) {
     const p = s.pages[k];
-    if (!p || !s.pdf) return;
+    if (!p || !(s.pdf || s.pics)) return;
     const { w, h } = room(p.slide);
     const key = `${w}x${h}`;
     if (w < 1 || h < 1 || p.drawn === key) return;
     p.drawn = key;
     if (p.job) { p.job.cancel(); p.job = null; }
+    if (s.pics) { await picture(s, p, k, w, h, key); return; }
     const canvas = /** @type {HTMLCanvasElement} */ (el("canvas", "bv-page"));
     try {
       const page = await s.pdf.getPage(k + 1);
@@ -204,16 +287,67 @@
       await job.promise;
       if (p.job === job) p.job = null;
       if (b !== s || p.drawn !== key) { canvas.width = canvas.height = 0; return; }
-      if (p.canvas) { p.canvas.width = p.canvas.height = 0; p.canvas.remove(); }
-      p.canvas = canvas;
-      p.slide.appendChild(canvas);
-      if (p.note) { p.note.remove(); p.note = null; }
+      show(p, canvas);
     } catch (e) {
       canvas.width = canvas.height = 0;
       // Cancelled (let go, or drawn again for a new size): nothing to say. Anything else: this page couldn't be drawn.
       if (p.drawn === key) p.drawn = "";
       if (!(e && /** @type {any} */ (e).name === "RenderingCancelledException")) sorry(s, p);
     }
+  }
+
+  /**
+   * Page k as the server's picture of it, at the side its room needs on this screen (rounded up to one of SIDES), sized
+   * as a drawn page is. The picture shown before stays until the new one is whole.
+   * @param {Shown} s @param {Page} p @param {number} k @param {number} w @param {number} h @param {string} key
+   */
+  async function picture(s, p, k, w, h, key) {
+    const want = Math.max(w, h) * (W.devicePixelRatio || 1);
+    const at = new URL(s.pics);
+    at.searchParams.set("n", String(k + 1));
+    at.searchParams.set("side", String(SIDES.find((x) => x >= want) || SIDE));
+    if (p.ask) p.ask.abort();
+    const ask = new AbortController();
+    p.ask = ask;
+    const img = /** @type {HTMLImageElement} */ (el("img", "bv-page"));
+    try {
+      const r = await fetch(at.href, { signal: ask.signal });
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      const blob = await r.blob();
+      if (b !== s || p.drawn !== key) return;
+      img.src = URL.createObjectURL(blob);
+      await img.decode();
+      if (p.ask === ask) p.ask = null;
+      if (b !== s || p.drawn !== key) { URL.revokeObjectURL(img.src); return; }
+      const nw = img.naturalWidth, nh = img.naturalHeight, wide = w / nw <= h / nh;   // as wide as the room, or as tall
+      img.style.width = `${wide ? w : Math.floor((h * nw) / nh)}px`;
+      img.style.height = `${wide ? Math.floor((w * nh) / nw) : h}px`;
+      img.alt = `Page ${k + 1}`;
+      img.draggable = false;
+      show(p, img);
+    } catch (e) {
+      if (img.src) URL.revokeObjectURL(img.src);
+      if (p.ask === ask) p.ask = null;
+      // Stopped (let go, or asked again for a new size): nothing to say. Anything else: this page couldn't be drawn.
+      if (p.drawn === key) p.drawn = "";
+      if (!ask.signal.aborted) sorry(s, p);
+    }
+  }
+
+  /** A page's new drawing in place of the one before. @param {Page} p @param {HTMLCanvasElement | HTMLImageElement} view */
+  function show(p, view) {
+    drop(p.view);
+    p.view = view;
+    p.slide.appendChild(view);
+    if (p.note) { p.note.remove(); p.note = null; }
+  }
+
+  /** A page's drawing given back: a canvas's pixels, a picture's blob. @param {HTMLCanvasElement | HTMLImageElement | null} view */
+  function drop(view) {
+    if (!view) return;
+    if (view instanceof HTMLCanvasElement) view.width = view.height = 0;
+    else URL.revokeObjectURL(view.src);
+    view.remove();
   }
 
   /**
@@ -228,14 +362,17 @@
   }
 
   /**
-   * A page out of reach let go: its drawing stopped, its pixels given back, and what pdf.js keeps for it (its pictures
-   * read, its drawing's steps) let go once nothing draws it (cleanup() waits for a drawing still stopping).
+   * A page out of reach let go: its drawing stopped (or its picture's ask), its pixels given back, and what pdf.js keeps
+   * for it (its pictures read, its drawing's steps) let go once nothing draws it (cleanup() waits for a drawing still
+   * stopping).
    * @param {Page} p
    */
   function letGo(p) {
     p.drawn = "";
     if (p.job) { p.job.cancel(); p.job = null; }
-    if (p.canvas) { p.canvas.width = p.canvas.height = 0; p.canvas.remove(); p.canvas = null; }
+    if (p.ask) { p.ask.abort(); p.ask = null; }
+    drop(p.view);
+    p.view = null;
     if (p.proxy) { p.proxy.cleanup(); p.proxy = null; }
     if (p.note) { p.note.remove(); p.note = null; }
   }

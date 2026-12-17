@@ -86,6 +86,7 @@ year, the review and the links, and a route one letter from it would be read for
   used going first. Whatever the picture's size: the page asks for it only for a picture it can't show as it is. A
   404 when ffmpeg can't make one (not tried again while the server runs), for one ffmpeg is never given (§3.1), and
   for a booklet.
+- `GET /api/album/file/pages` and `/api/album/file/page` (2.1.2-t18): a booklet's pages as pictures, §6.2.
 - **Safe by construction**: `id` is looked up among the files the listing lists, never joined onto a path, so
   anything else (`../`, the front cover, an audio file, another album's) is a 404. The listing skips links and names
   starting with a dot, and a listed file is served only while it lies inside the album's folder once every link is
@@ -164,13 +165,16 @@ keys), with "Page 3 of 24" at the foot and ‹ to close. It lies over the page, 
 from it; ‹, Escape and Android's back (`app-back.js`, before the artwork viewer) close it alone, and focus goes back
 to the tile or the button it was opened from. Closing the album page, or Now playing opening over it, closes it too.
 
-- Drawn by **pdf.js** (`pdfjs-dist` 6.5.438, Mozilla's, Apache-2.0), its legacy build (the one for older browsers and
-  WebViews), kept in `public/vendor/pdfjs/` as published: `pdf.min.mjs`, `pdf.worker.min.mjs`, and the decoders of
-  `wasm/` for JPEG 2000, JBIG2 and colour profiles (`openjpeg.wasm`, `jbig2.wasm`, `qcms_bg.wasm`), each with its
-  licence. Not the fonts or the character maps: a booklet is pictures, or carries its fonts, and a font it lacks is the
-  device's own. Loaded only when a booklet is opened (`import()`), never with the page. Browsers' own PDF viewers can't
-  be used: Android's WebView, which the Rouen apps are, has none. To move to a newer pdf.js: `npm pack pdfjs-dist@<v>`
-  and the same files from `legacy/build/` and `wasm/`, the version named here.
+- Drawn by **pdf.js** (`pdfjs-dist`, Mozilla's, Apache-2.0), its legacy builds (the ones for older browsers and
+  WebViews), two of them (§6.1): 6.5.438 in `public/vendor/pdfjs/` and 5.7.284 in `public/vendor/pdfjs-5/`, each kept
+  as published: `pdf.min.mjs`, `pdf.worker.min.mjs`, and the decoders of `wasm/` for JPEG 2000, JBIG2 and colour
+  profiles (`openjpeg.wasm`, `jbig2.wasm`, `qcms_bg.wasm`), each with its licence. Not the fonts or the character
+  maps: a booklet is pictures, or carries its fonts, and a font it lacks is the device's own. Loaded only when a
+  booklet is opened (`import()`), never with the page. Browsers' own PDF viewers can't be used: Android's WebView,
+  which the Rouen apps are, has none, and a booklet always opens in Rouen, never in another app (the owner,
+  2026-12-17). To move to a newer pdf.js: `npm pack pdfjs-dist@<v>` and the same files from `legacy/build/` and
+  `wasm/`, the version named here; `pdfjs-5/` only to a newer release whose legacy build is still made for Safari 16.4
+  (its `package.json`'s browserslist).
 - **Not in the phone's copy of the page** (`phone-page.md` §3.1): `vendor/` is left out of `/api/page/files`, so
   Rouen for Android fetches pdf.js from Rouen the first time a booklet is opened rather than with every new version,
   and Rouen sends `.mjs` as JavaScript, which the app's copy can't (it answers a type it doesn't know as bytes, and a
@@ -188,6 +192,50 @@ to the tile or the button it was opened from. Closing the album page, or Now pla
   ("This page couldn't be drawn"), the rest of the booklet carrying on, and is tried again when turned to. Each is
   said over a dark veil, readable over a white page. While the first page is coming, "Opening the booklet…".
 
+### 6.1 Older browsers (2.1.2-t18)
+
+The owner, 2026-12-17: a booklet didn't open on an iPad on iPadOS 16, in Safari or in Chrome (WebKit too): "This
+booklet couldn't be opened". pdf.js 6.5's legacy build is made for Safari 18 and Chrome 125, and calls
+`Promise.withResolvers`, `AbortSignal.any` and `ArrayBuffer.prototype.transfer` as the browser has them, without
+bringing its own; Safari before 17.4 has none of them. The owner's answer: an older pdf.js for iPadOS 16.5 on, then
+the server's pictures of the pages (§6.2), and always in Rouen.
+
+- **Two builds, in order**: 6.5 only where the browser has all three of its own and `URL.parse` too (Safari 18,
+  Chrome 126 on: what 6.5 is made for, where it was tried; Safari 17.4 to 17.7 and Chrome 119 to 125 have the three
+  but are older than that, and are given 5.7), read once when the viewer's script loads, before either build has run
+  (5.7 adds them where they were missing); then 5.7.
+  5.7.284 is the newest pdf.js whose legacy build is made for Safari 16.4 and Chrome 118, and it brings its own of
+  those three and of everything newer it calls.
+- A build that can't load here, or can't open the booklet, gives way to the next; where none can, the server's
+  pictures. The first megabyte is asked once, whichever build reads it: each is given its own copy, as a build hands
+  what it is given to its worker. A build given up is stopped, its worker ended, and any part it asked for that comes
+  later is dropped, so it can't touch the next build's booklet. A build is tried again for each booklet: one that couldn't open one booklet may open
+  the next.
+- Safari before 16.4 (iPadOS 16.0 to 16.3) runs neither build, and is shown the server's pictures.
+
+### 6.2 The server's pictures (`lib/album-booklet-pages.js`, 2.1.2-t18)
+
+- `GET /api/album/file/pages?title=&artist=&id=` → `{ pages: n }`, for a booklet the listing lists (any other id, a
+  picture, or a path is a 404, as for the file). Counted by poppler's `pdfinfo` (20 seconds), kept by the file's path,
+  size and time; a 404 when poppler can't say, which is asked again next time.
+- `GET /api/album/file/page?title=&artist=&id=&n=&side=` → page n as a JPEG, its long side `side` rounded up to one of
+  1024, 1600, 2400, 3200 and 4096 (at most 4096), so a picture made once serves every screen near that size. Made by
+  poppler's `pdftoppm` (`-scale-to`, quality 85; 60 seconds), sent as the files are (§3), and kept as the views are
+  (`lib/album-thumbs.js`, under `album-pages/` beside `album-thumbs/`, named by the file's path, size and time, the
+  page and the side; at most 200 MB of its own, the least recently used going first; two made at once). One poppler
+  couldn't make is a 404 and not tried again while the server runs; one that ran out of time is tried again. A page
+  past the booklet's last, or an `n` or `side` that isn't a plain number, is a 404 that never reaches poppler.
+- `poppler-utils` is in the image (`Dockerfile`), so it comes with a new image, not with the in-app update (which
+  copies Rouen into the running container): a container last pulled before 2.1.2-t18 has no poppler until the image is
+  pulled again. Rouen Lite and Windows have none. Where there is none, both routes answer 404 and the viewer says the
+  booklet couldn't be opened; Lite's WebView is Android's Chrome, which runs pdf.js, and only an iPad before iPadOS
+  16.4 needs the pictures at all.
+- **In the viewer**: the page count, then each page asked as it would be drawn, the room it has times the screen's
+  density giving the side, and shown as an `<img>` in the slide, sized as a drawn page is. The same pages are near (the
+  one shown and either side), the same are let go (the ask stopped, the picture's blob given back), and a page whose
+  picture doesn't come says so on its own slide and is asked again when turned to. Read through the page's own
+  `fetch`, so the phone's copy of the page (phone-page.md) asks Rouen as it does for the file.
+
 ## 7. Builds
 
 - **2.1.2-t4**: §2–§5, the server and the page: the tab, the grid, the button and the artwork viewer. The listing
@@ -196,6 +244,7 @@ to the tile or the button it was opened from. Closing the album page, or Now pla
 - **2.1.2-t5**: §6, the booklet tiles, the booklet's slide in the viewer and the booklet viewer.
 - **2.1.2-t7**: every folder inside the album's, every picture whatever its name, every format (§2, §3.1), the
   server's JPEG of a picture (§3), and what the page shows of one it can't (§4, §5).
+- **2.1.2-t18**: older browsers (§6.1): pdf.js 5.7 beside 6.5, and the server's pictures of a booklet's pages (§6.2).
 
 ## 8. Not in these builds
 
