@@ -12,11 +12,19 @@
  * Next and Shuffle send the disc's tracks as tracks picked are sent (Shuffle in a random order), its Radio the box's,
  * and a row's track is the box's track at its place there.
  *
+ * A box set's own page has a line over each disc's tracks (box-sets.md §3, album-discs.js): its play button sends that
+ * disc's tracks as a disc's page's Play Now does.
+ *
  *   RouenAlbumPlay.album(ctx, kind, btn)                       the whole album
  *   RouenAlbumPlay.track(ctx, kind, btn, track, index, done)   one track; done() once it was sent
  *   RouenAlbumPlay.tracks(ctx, kind, picks, done)              the tracks picked, in the album's order; done() once any went
+ *   RouenAlbumPlay.row(li, track, index)                       a track's row tapped: its Play now / Play next / Queue
+ *                                                              opened, or closed if open; one row open at a time
+ *   RouenAlbumPlay.closeRow(li)                                a track's row closed
+ *   RouenAlbumPlay.disc(picks, btn)                            a box set's disc from its line: its tracks, from the first
  *
- * ctx is app.js's: { zone(), album(), filter(), toast(msg, kind?, ms?), zoneName(id), reportMs }.
+ * ctx is app.js's: { zone(), album(), filter(), toast(msg, kind?, ms?), zoneName(id), reportMs }, also window.__albumPlay
+ * for a row's and a disc line's buttons.
  */
 (function albumPlay() {
   "use strict";
@@ -50,7 +58,7 @@
     const a = ctx.album(), zone = ctx.zone();
     if (!a) return;
     if (!zone) { ctx.toast("Pick a zone first", "error"); return; }
-    if (a.disc && kind !== "radio") { await disc(ctx, a, kind, btn); return; }
+    if (a.disc && kind !== "radio") { await discPage(ctx, a, kind, btn); return; }
     const orig = btn.textContent;
     btn.disabled = true; btn.textContent = "…";
     try {
@@ -101,7 +109,7 @@
    * A disc's page's whole-album plays (box-sets.md §4): the disc's tracks, in order, or for Shuffle in a random one.
    * @param {Ctx} ctx @param {any} a @param {string} kind @param {HTMLButtonElement} btn
    */
-  async function disc(ctx, a, kind, btn) {
+  async function discPage(ctx, a, kind, btn) {
     const rows = W.RouenAlbumDiscs ? W.RouenAlbumDiscs.rows(a) : null;
     if (!rows) { ctx.toast("This disc's tracks are still loading", "error"); return; }
     if (kind === "shuffle") {
@@ -122,9 +130,11 @@
     await send(ctx, kind, picked.slice().sort((x, y) => x.index - y.index), done);
   }
 
+  /** The latest Play now of several tracks: one still sending when another starts stops, so two never go in turn. */
+  let nowRun = 0;
   /**
    * Tracks sent one at a time in the order given: the first as asked, the rest queued after it (Play next: each in
-   * turn, so in that order).
+   * turn, so in that order). A Play now started while an earlier one is still sending ends that one, unannounced.
    * @param {Ctx} ctx @param {string} kind @param {Array<{ index: number, title: string }>} picks @param {() => void} done
    */
   async function send(ctx, kind, picks, done) {
@@ -135,8 +145,10 @@
     // Play next, several at once (Mandarin v0.6.22): each goes in straight after the track playing, so in front of the
     // one sent before it. Sent last to first, they end up in album order (lib/queue-history.js playNextSendOrder).
     if (kind === "play_next") picks.reverse();
+    const run = kind === "play_now" ? ++nowRun : 0;
     let queued = 0, failed = 0, firstError = "";
     for (let i = 0; i < picks.length; i++) {
+      if (run && run !== nowRun) return;
       const p = picks[i];
       if (picks.length > 3) ctx.toast(`Adding track ${i + 1} of ${picks.length}…`);
       try {
@@ -158,5 +170,49 @@
     done();
   }
 
-  W.RouenAlbumPlay = { album, track, tracks };
+  // ── A track's row (moved out of app.js in 2.1.2): Play now, Play next, Queue ─────────────────────────────────────
+  /** @param {HTMLElement} li */
+  function closeRow(li) {
+    li.classList.remove("is-open");
+    const row = li.querySelector(".t-actions");
+    if (row) row.remove();
+  }
+  /** Expand or collapse a track's row; only one is open at a time. @param {HTMLElement} li @param {any} t @param {number} index */
+  function row(li, t, index) {
+    const wasOpen = li.classList.contains("is-open");
+    const list = li.parentElement, open = list ? list.querySelector("li.is-open") : null;
+    if (open) closeRow(/** @type {HTMLElement} */ (open));
+    if (wasOpen) return;
+    li.classList.add("is-open");
+    const acts = document.createElement("div");
+    acts.className = "t-actions";
+    /** @param {string} label @param {string} kind @param {boolean} primary */
+    const mk = (label, kind, primary) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "action-btn t-act" + (primary ? " primary" : "");
+      b.textContent = label;
+      b.addEventListener("click", () => track(W.__albumPlay, kind, b, t, index, () => closeRow(li)));
+      return b;
+    };
+    acts.appendChild(mk("Play now", "play_now", true));
+    // Play next (Mandarin v0.6.22): straight after the track playing, the rest of the queue moved down behind it.
+    acts.appendChild(mk("Play next", "play_next", false));
+    acts.appendChild(mk("Queue", "queue", false));
+    li.appendChild(acts);
+  }
+
+  /**
+   * A box set's disc from its line on the box's page (box-sets.md §3): its tracks, in order, the first played now.
+   * @param {Array<{ index: number, title: string }>} picks  places in the box's list @param {HTMLButtonElement} btn
+   */
+  async function disc(picks, btn) {
+    const ctx = W.__albumPlay;
+    if (!ctx || btn.disabled) return;
+    btn.disabled = true;
+    try { await send(ctx, "play_now", picks.slice(), () => {}); }
+    finally { btn.disabled = false; }
+  }
+
+  W.RouenAlbumPlay = { album, track, tracks, row, closeRow, disc };
 })();

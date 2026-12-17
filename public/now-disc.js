@@ -54,6 +54,17 @@
       return { gap, x: (numberWidth(li, n) - box + gap) / 2 };
     }
 
+    /**
+     * The number a row shows: its place in the list, or on a box set's list its place on its disc, whose line starts the
+     * count again (box-sets.md §3, album-discs.css).
+     * @param {HTMLElement} li
+     */
+    function numberOf(li) {
+      let n = 1;
+      for (let e = li.previousElementSibling; e && !e.classList.contains("t-disc"); e = e.previousElementSibling) if (e.classList.contains("t-row")) n++;
+      return n;
+    }
+
     /** The playing track's folded title when the selected zone plays from the album on the page, else "". */
     function playingHere() {
       const album = W.__currentAlbum;
@@ -70,7 +81,7 @@
       const paused = !pp || pp.getAttribute("aria-label") !== "Pause";
       const list = /** @type {HTMLElement[]} */ ([...rows.querySelectorAll("li.t-row")]);
       let found = false;
-      list.forEach((li, i) => {
+      list.forEach((li) => {
         const t = li.querySelector(".t-title");
         const on = !found && want !== "" && !!t && fold(t.textContent || "") === want;
         let disc = /** @type {HTMLElement | null} */ (li.querySelector(":scope > .now-disc"));
@@ -84,7 +95,7 @@
         }
         li.classList.add("is-now-track");
         disc.classList.toggle("is-paused", paused);
-        const at = placeFor(li, i + 1);
+        const at = placeFor(li, numberOf(li));
         disc.style.marginLeft = -at.gap + "px";
         disc.style.setProperty("--nd-x", at.x.toFixed(1) + "px");
       });

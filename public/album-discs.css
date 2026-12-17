@@ -1,6 +1,7 @@
 /* album-discs.css — a box set's Discs on its page (dev/design/box-sets.md §3; public/album-discs.js). A row a disc,
    its cover beside its title over its line and, on a disc's own page, a mark on that disc; a tap opens the disc's own
-   album page. The section is one of the album page's More sections, so it takes their heading. */
+   album page. The section is one of the album page's More sections, so it takes their heading. And, at the end, the
+   lines splitting the box's own track list by disc. */
 .discs-section { margin-top: 14px; }
 @media (min-width: 720px) { .modal:not(.np-mode) .modal-aside .discs-section { margin-top: 22px; } }
 .discs-list { display: flex; flex-direction: column; }
@@ -43,3 +44,32 @@ button.disc-row:focus-visible { outline: 2px solid var(--accent); outline-offset
   content: attr(data-disc); display: block; margin-top: 4px;
   color: var(--text-dim); font-size: calc(13px * var(--ui-text, 1)); overflow-wrap: anywhere;
 }
+
+/* The box's own list split by disc, as Roon's (box-sets.md §3): a line before each disc's tracks, which number from 1
+   again (the line starts the count afresh and takes no number itself). Its cover (a tap: the disc's page, on Extra), its
+   name over "Disc 1 · 8 tracks · 35 min", and a round play button for the disc. The count starts again by counter-set:
+   in Chromium a counter-reset here starts a counter for the line's own insides only, and the rows after it go on.
+   Safari before 17.2 has no counter-set; WebKit's counter-reset also covers the rows after the line, so there it is
+   that (both seen in WebKitGTK 2.52; with both set, Chromium goes on counting). */
+#modal-tracks li.t-disc {
+  counter-set: trk 0; counter-increment: none;
+  align-items: center; gap: 14px; padding: 18px 4px 12px;
+}
+@supports not (counter-set: trk 0) { #modal-tracks li.t-disc { counter-reset: trk 0; } }
+#modal-tracks li.t-disc::before { content: none; }
+.t-disc-cover {
+  flex: 0 0 auto; width: 72px; height: 72px; padding: 0; margin: 0; overflow: hidden;
+  background: var(--bg-elev); border: 0; border-radius: 6px; cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.t-disc-cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.t-disc-words { display: flex; flex-direction: column; gap: 3px; min-width: 0; flex: 1 1 auto; }
+.t-disc-name { font-size: calc(16px * var(--ui-text, 1)); font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+.t-disc-line { color: var(--text-dim); font-size: calc(13px * var(--ui-text, 1)); font-variant-numeric: tabular-nums; }
+.t-disc-play {
+  flex: 0 0 auto; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; margin: 0;
+  background: var(--accent); color: var(--on-accent); border: 0; border-radius: 50%; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.t-disc-play svg { width: 20px; height: 20px; margin-left: 2px; }
+.t-disc-play:disabled { opacity: .6; cursor: default; }
+.t-disc-cover:focus-visible, .t-disc-play:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

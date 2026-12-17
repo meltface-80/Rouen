@@ -41,8 +41,35 @@ The owner's answers (2026-12-17):
 
 ## 3. The box's page
 
-As today: its tracks in one list (the album page draws no disc headings; the Shelf's does), and its plays, heart and
-Listen later. Added:
+Its plays, heart and Listen later as any album's. Its tracks are split by disc, as Roon's own box page is (the owner,
+2026-12-17, after 2.1.2-t14 opened the box to one long list: "The box set opens to a track listing but is separated
+into discs using a similar method to Roon's … the disc cover and name as break points between tracks, and a play button
+on that line. Each track list would use its own numbering. Tapping on the album cover on the break lines would open to
+the extras screen of art and booklet, the back button takes you back to the last screen. This keeps the disc menu to
+show each as a separate album"):
+
+- **A line before each disc's tracks**: the disc's cover (§5.3: its folder's, else the box's from Roon; a blank square
+  until the box's covers are known), its title ("Disc 3" for one Roon names none) over "Disc 1 · 8 tracks · 35 min"
+  (the length once the box's track lengths have come), and a round play button. Roon's line also shows the disc's
+  release month; the server sends no date for a disc, so Rouen's has none.
+- **Numbering**: each disc's tracks number from 1; the line takes no number.
+- **The play button**: Play Now of that disc's tracks, from its first, as a disc's page's Play Now sends them (§4).
+  Another disc's play while the first's tracks are still being sent ends the first: the later disc's tracks go alone.
+- **The cover**: the disc's page (§4), on its **Extra** once Extra has something; with nothing in the disc's folder, on
+  Tracks. Where Extra is depends on the screen (`album-extra.css`): on a phone, its EXTRA tab is selected; from 720px up
+  and upright, its section under the tracks is scrolled to, once the disc's tracks are drawn above it (scrolled to before
+  them, the tracks would push it off the screen); from 720px up on its side, where Extra is a button beside Share, its
+  viewer opens over the disc's page, at its first picture. The disc's name is not a link.
+- **Back** from a disc opened from its line: the box's list where it was, at the top if it was there. The viewer over a
+  disc's page closes as it always does (its ‹, Escape, Android's back), leaving the disc's page; Back from there goes to
+  the box. From a disc opened from Discs: the box on Tracks, as before.
+- **Minutes** are whole minutes rounded down, as Roon gives them (35:48 is "35 min"), here and in Discs.
+- **Kept**: the box's kept list (`device-cache.md` §3.1) keeps each row's disc and the box's discs, so the lines show
+  over the kept rows at once, before the answer.
+- **Only when the discs lie in order**: when the box's tracks are not grouped by disc in disc order, the list stays one,
+  numbered through, rather than drawing a disc's line twice.
+
+Added beside it:
 
 - **Discs**: one row a disc, in disc order. A row is the disc's cover (§5.3), its title ("Aerosmith"; "Disc 3" for a
   disc Roon gives none), and under it "Disc 1 · 10 tracks · 41 min" (the length once the box's track lengths have

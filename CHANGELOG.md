@@ -6,6 +6,41 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.1.2-t16] — 2026-12-17
+
+### Changed
+- **A box set's Tracks list is split by disc, as Roon's box page is** (dev/design/box-sets.md §3). Before each disc's
+  tracks there is a line with the disc's cover, its title over "Disc 2 · 8 tracks · 35 min", and a round play button.
+  Each disc's tracks number from 1. The play button plays that disc from its first track. A box whose tracks do not lie
+  in disc order keeps one list, numbered through. Discs stays beside it.
+  - The cover opens the disc's page on its Extra (art and booklet) when its folder has any, else on Tracks: on a phone
+    its EXTRA tab; on a tablet upright its Extra section, scrolled to once the disc's tracks are drawn above it; on a
+    screen on its side, where Extra is a button beside Share, its picture viewer over the disc's page. Back returns to
+    the box's list where it was.
+  - Each disc counts from 1 in Safari before 17.2 too, which has no `counter-set`: there the line restarts the count
+    with `counter-reset`, which WebKit carries on to the rows after it (Chromium does not, so it keeps `counter-set`).
+  - A disc's play tapped while another disc's tracks are still being sent stops that one: the later disc's tracks go
+    alone, never the two discs' in turn. The same holds for any Play now of several tracks.
+  - Minutes are whole minutes rounded down, as Roon gives them (35:48 is "35 min"), here and in Discs.
+  - A box's kept list keeps each track's disc and the box's discs, so the disc lines show at once when the box is
+    opened again, before Roon answers. Kept discs are read back only when whole, an answer that says the album is no
+    box takes its kept lines away, and a disc Roon has named since takes its new name on its line once the answer comes.
+  - The discs' covers asked again when the box's folders could not be read (an error answer is not kept as "none").
+  - The way a disc's page was opened (on its Extra) is not kept for a reload: reloaded, it opens as any disc's page.
+  - The spinning disc on the playing track is placed by the number its row shows, its place on its disc.
+  - Design change named: §3 no longer says the box's page "draws no disc headings"; it says where the cover's Extra is
+    on each screen.
+  - Code moved out of `public/app.js`: a track row's actions (open, close, play) now live in `public/album-play.js`.
+
+### Fixed
+- **An album opened by Back could open scrolled where the page before it was.** Opening an album put its scroll back
+  to the top while the album view was still hidden, between closing one page and showing the next, and a browser
+  ignores a scroll set on a hidden element: the old scroll came back when the view was shown. It only showed when the
+  new page's rows were drawn at once from the device's copy, so the page was long enough to keep it: Back from a box
+  set's disc to a box whose list was at the top opened the box down at its end. The scroll is now put back once the
+  view is shown. Class: a position set on an element that is not displayed. Gate: the tablet box-set test
+  (`test/dom/album-disc-lines.test.js`), which leaves a disc for its box before the disc's tracks come.
+
 ## [2.1.2-t15] — 2026-12-17
 
 ### Fixed

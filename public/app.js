@@ -5945,7 +5945,7 @@
   const trackRowHooks = {
     selecting: () => trackSelectMode,
     select: (li, t, idx) => toggleTrackSelected(li, t, idx),
-    toggle: (li, t, idx) => toggleTrackActions(li, t, idx),
+    toggle: (li, t, idx) => window.RouenAlbumPlay.row(li, t, idx),   // its Play now / Play next / Queue (album-play.js)
     // A long press starts selecting with this track picked — same rule as the album grid (Mandarin v0.7.0).
     longPress: (li, t, idx) => addLongPress(li, () => {
       if (trackSelectMode) return;
@@ -6011,7 +6011,6 @@
     } catch (e) { /* ignore */ }
 
     const isNP = currentSource === "now-playing";
-    resetModalScroll();   // a reopened modal must never start mid-scroll
 
     // Tabs visible only in now-playing mode
     const tabsEl = document.getElementById("modal-tabs");
@@ -6038,6 +6037,7 @@
     setModalAmbient(cover);
     modal.classList.remove("hidden");
     document.body.style.overflow = "hidden";
+    resetModalScroll();   // never mid-scroll: once shown, as a scrollTop set while hidden is ignored, the old one kept
 
     if (isNP) {
       // The now-playing screen is driven live by the transport poll loop;
@@ -6851,7 +6851,7 @@
     modalTracks.classList.add("is-selecting");
     // An open action row and a selection are two different intents; leaving
     // the row expanded under a set of circles reads as both at once.
-    modalTracks.querySelectorAll(".t-row.is-open").forEach(closeTrackRow);
+    modalTracks.querySelectorAll(".t-row.is-open").forEach((li) => window.RouenAlbumPlay.closeRow(li));
     updateTrackSelection();
   }
 
@@ -6885,43 +6885,12 @@
     refreshSelectMenu("tracks", trackSelected.length);
   }
 
-  // What the album view's plays send: public/album-play.js (2.1.2-t11), a version's page's included.
+  // What the album view's plays send: public/album-play.js (2.1.2-t11), a version's page's included; a track's row and a
+  // box set's disc's line there too (2.1.2), through window.__albumPlay.
   const albumPlay = { zone: () => selectedZoneId, album: () => currentAlbum, filter: () => currentDetailFilter,
     toast: showToast, zoneName: (id) => zoneName(id), reportMs: TOAST_REPORT_MS };
+  window.__albumPlay = albumPlay;
   const invokeTrackMulti = (kind) => window.RouenAlbumPlay.tracks(albumPlay, kind, trackSelected, exitTrackSelectMode);
-
-  // Expand/collapse the per-track action row. Only one row is open at a time.
-  function closeTrackRow(li) {
-    li.classList.remove("is-open");
-    const row = li.querySelector(".t-actions");
-    if (row) row.remove();
-  }
-  function toggleTrackActions(li, track, index) {
-    const wasOpen = li.classList.contains("is-open");
-    const open = modalTracks.querySelector("li.is-open");
-    if (open) closeTrackRow(open);
-    if (wasOpen) return;
-
-    li.classList.add("is-open");
-    const row = document.createElement("div");
-    row.className = "t-actions";
-    const mk = (label, kind, primary) => {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = "action-btn t-act" + (primary ? " primary" : "");
-      b.textContent = label;
-      b.addEventListener("click", () => invokeTrack(kind, b, track, index, li));
-      return b;
-    };
-    row.appendChild(mk("Play now", "play_now", true));
-    // Play next (Mandarin v0.6.22): straight after the track playing, the rest
-    // of the queue moved down behind it.
-    row.appendChild(mk("Play next", "play_next", false));
-    row.appendChild(mk("Queue", "queue", false));
-    li.appendChild(row);
-  }
-
-  function invokeTrack(kind, btn, track, index, li) { return window.RouenAlbumPlay.track(albumPlay, kind, btn, track, index, () => closeTrackRow(li)); }
 
   async function fetchAlbumExtras(album) {
     if (!album) return;
