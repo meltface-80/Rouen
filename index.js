@@ -168,6 +168,9 @@ const { mountOutputStandby } = require("./lib/routes/output-standby");
 const { mountLabelAlbums } = require("./lib/routes/label-albums");
 const { mountLabelsList } = require("./lib/routes/labels-list");
 const { mountRoonLabelFocus } = require("./lib/routes/roon-label-focus");
+const { mountLabelsRescan } = require("./lib/routes/labels-rescan");
+const musicFolder = require("./lib/music-folder");
+const { mountMusicFolder } = require("./lib/routes/music-folder");
 const { identity: rouenIdentity } = require("./lib/lite");
 const { openDatabaseModule } = require("./lib/sqlite-compat");
 // Title-only album matching, for the albums Roon supplies no artist for. Pure —
@@ -2900,7 +2903,9 @@ let pitchforkLastReq = 0;
 // File metadata — read LABEL/ORGANIZATION tags from mounted music directory.
 // Container should be started with -v /path/to/music:/music:ro
 // ---------------------------------------------------------------------------
-const MUSIC_DIR = process.env.MUSIC_DIR || "/music";
+// On the Windows install, the folder chosen in Setup → Music folder (lib/music-folder.js, dev/design/music-folder.md).
+const MUSIC = musicFolder.atStart(process.env, path.join(__dirname, "data"));
+const MUSIC_DIR = MUSIC.dir;
 
 function musicDirMounted() {
   try { return fs.statSync(MUSIC_DIR).isDirectory(); } catch (e) { return false; }
@@ -7247,44 +7252,9 @@ async function rescanChain(rebuildResult, reason, force) {
   if (DEBUG) console.log("[rescan] background chain done (" + (rebuildResult && rebuildResult.status) + ")");
 }
 
-app.post("/api/labels/rescan", (req, res) => {
-  if (!labelsEnabled) return res.status(409).json({ error: "Labels is off in Settings" });
-  if (!connection.connected()) return res.status(503).json({ error: "Not paired with Roon Core yet" });
-  if (labelsIndex.building) return res.json({ ok: false, reason: "scan already running" });
-  labelsIndex.builtAt = 0;
-  appendLabelsLog("[labels] manual rescan requested via web UI");
-  runLabelsIndexScan(true).catch(e => {   // force: explicit user action bypasses the sync gate
-    const msg = "[labels] rescan error: " + e.message;
-    if (DEBUG) console.error(msg);
-    appendLabelsLog(msg);
-  });
-  res.json({ ok: true });
-});
-
-// Force a FULL rescan — wipes label name cache so ALL albums are re-queried
-// from sources. Logo, MBID and merge data are preserved.
-app.post("/api/labels/rescan-force", (req, res) => {
-  if (!labelsEnabled) return res.status(409).json({ error: "Labels is off in Settings" });
-  if (!connection.connected()) return res.status(503).json({ error: "Not paired with Roon Core yet" });
-  if (labelsIndex.building) return res.json({ ok: false, reason: "scan already running" });
-  // Clear label name cache only (logos and MBIDs are expensive to re-fetch).
-  // Also clear the per-session logo dedup Set so Discogs logo fetches are retried.
-  if (labelsDb) labelsDb.prepare("DELETE FROM label_names").run();
-  labelDiskCache.clear();
-  labelFileKeys.clear();
-  labelsIndex.map.clear();
-  labelsIndex.count = 0;
-  labelsIndex.builtAt = 0;
-  discogsLogoTried.clear();
-  releaseLookup.clear();
-  labelMisses.clear();   // every album asked again (labels.md §7)
-  appendLabelsLog("[labels] FORCE rescan requested — cleared name cache, logo dedup, catalogue-number lookups and remembered misses, starting full scan");
-  runLabelsIndexScan(true).catch(e => {   // force: explicit user action bypasses the sync gate
-    const msg = "[labels] force-rescan error: " + e.message;
-    console.error(msg); appendLabelsLog(msg);
-  });
-  res.json({ ok: true });
-});
+// POST /api/labels/rescan, POST /api/labels/rescan-force: lib/routes/labels-rescan.js since 2.1.3-t5.
+mountLabelsRescan(app, { enabled: () => labelsEnabled, connection, labelsIndex, db: () => labelsDb, labelDiskCache, labelFileKeys,
+  discogsLogoTried, releaseLookup, labelMisses, appendLabelsLog, runLabelsIndexScan, DEBUG });
 
 // GET /api/labels/logo-image/:filename, GET /api/labels/logo-candidates: lib/routes/label-logos.js since 2.0.10-t38;
 // POST /api/labels/logo since 2.0.10-t40.
@@ -8592,6 +8562,7 @@ mountAlbum(app, { connected: () => connection.connected(), parseFilter, openAlbu
 
 // Library stats and the music mount (lib/routes/library-stats.js; moved out unchanged in v1.9.67-t6).
 mountLibraryStats(app, { paired: () => connection.connected(), index: () => albumIndex, mounted: musicDirMounted, musicDir: MUSIC_DIR });
+mountMusicFolder(app, { music: MUSIC, updating: () => /^(downloading|extracting|restarting)$/.test(updater.getStatus().apply.phase) });
 
 // Discogs personal access token — get status (masked) or save.
 // ---------------------------------------------------------------------------

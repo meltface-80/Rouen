@@ -10,6 +10,7 @@ const { createConnected, aloneStart, readingWords, READING } = require("../../li
 const { mountStatus } = require("../../lib/routes/status");
 
 const SRC = fs.readFileSync(path.join(__dirname, "..", "..", "index.js"), "utf8");
+const RESCAN = fs.readFileSync(path.join(__dirname, "..", "..", "lib", "routes", "labels-rescan.js"), "utf8");
 const FOUND = { coreId: "c0ffee00-0000-4000-8000-000000000001", name: "Music Server" };
 
 /** @param {{ core?: any, native?: boolean, linked?: boolean, found?: any }} o */
@@ -122,10 +123,12 @@ test("index.js: the routes that work natively ask connected; the ones that still
     "the routes' 'not paired' said as reading, before any route is mounted");
   for (const r of ['"/api/smart-picks"', '"/api/discover"', '"/api/display/content"',
     '"/api/play-unheard"', '"/api/labels/rescan"', '"/api/smart-playlist"', '"/api/user-playlists/add-albums"']) {
-    const at = SRC.indexOf("app.get(" + r) >= 0 ? SRC.indexOf("app.get(" + r) : SRC.indexOf("app.post(" + r);
+    const src = r === '"/api/labels/rescan"' ? RESCAN : SRC;   // lib/routes/labels-rescan.js since 2.1.3-t5
+    const at = src.indexOf("app.get(" + r) >= 0 ? src.indexOf("app.get(" + r) : src.indexOf("app.post(" + r);
     assert.ok(at > 0, r);
-    assert.match(SRC.slice(at, at + 300), /if \(!connection\.connected\(\)\) return res\.status\(503\)/, r);
+    assert.match(src.slice(at, at + 300), /if \(!connection\.connected\(\)\) return res\.status\(503\)/, r);
   }
+  assert.match(SRC, /\nmountLabelsRescan\(app, \{ enabled: \(\) => labelsEnabled, connection, /, "the rescans given the connection");
   for (const r of ['"/api/reindex"', '"/api/library/rescan"']) {
     const at = SRC.indexOf("app.get(" + r) >= 0 ? SRC.indexOf("app.get(" + r) : SRC.indexOf("app.post(" + r);
     assert.ok(at > 0, r);

@@ -92,7 +92,10 @@ test("index.js: the store attached with labels.db, handed to the scan, and clear
   assert.match(src, /labelMisses\.attach\(labelsDb\)/, "the misses are never read back from labels.db");
   const scan = src.slice(src.indexOf("const labelScan = createLabelScan({"), src.indexOf("});", src.indexOf("const labelScan = createLabelScan({")));
   assert.match(scan, /\blabelMisses\b/, "the scan is not given the store");
-  const route = (p) => { const at = src.indexOf('app.post("' + p + '"'); return src.slice(at, src.indexOf("\n});", at)); };
+  // The two rescans: lib/routes/labels-rescan.js since 2.1.3-t5, given the store by index.js.
+  const rescans = require("fs").readFileSync(require("path").join(__dirname, "..", "..", "lib", "routes", "labels-rescan.js"), "utf8");
+  assert.match(src, /\nmountLabelsRescan\(app, \{[^}]*\blabelMisses\b/, "the rescans are not given the store");
+  const route = (p) => { const at = rescans.indexOf('app.post("' + p + '"'); return rescans.slice(at, rescans.indexOf("\n  });", at)); };
   assert.match(route("/api/labels/rescan-force"), /labelMisses\.clear\(\)/, "a Force rescan leaves the misses out");
   assert.doesNotMatch(route("/api/labels/rescan"), /labelMisses/, "a plain Rescan clears them (it keeps them, labels.md §7)");
   const token = src.slice(src.indexOf("discogs: { get:"), src.indexOf("fanart: { get:"));

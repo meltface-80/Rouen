@@ -6,6 +6,25 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.1.3-t5] — 2026-12-17
+
+### Fixed
+- **On the Windows install, no Extra, and a box set's small disc covers that opened nothing** (a user's Windows 11
+  screenshots; dev/design/music-folder.md). Every feature that reads music files (an album's Extra and its booklet, a
+  box set's disc pictures, waveforms of your own files, record labels from the files' tags, the local-files badge)
+  reads them under `MUSIC_DIR`, which the docker command mounts at `/music`. Nothing in the Windows install set it, so
+  Rouen looked for `\music` on the current drive, found nothing, and all of them were off: Extra hid itself as its
+  design says it should with no folder, and a disc cover opens its pictures in Extra. The class of error: an install
+  kind with no way to give a path its features need. New: **Setup → Music folder**, on the Windows install only. Give
+  the folder's whole path (`D:\Music`, or `\\NAS\Music` on the network), Save, and Rouen restarts to read it; a path
+  that isn't a folder is refused and said. It comes with the in-app update, no new install: index.js reads the folder
+  as it starts (`lib/music-folder.js`), not the launcher, which an update does not replace. `MUSIC_DIR` set in
+  Windows' own environment variables still wins. The gate: unit tests of the folder read at start, the check, the
+  save and the routes, a test that index.js reads `MUSIC_DIR` from it, and a page test of Setup → Music folder.
+
+### Changed
+- The Labels page's Rescan and Force rescan moved out of index.js unchanged, into `lib/routes/labels-rescan.js`.
+
 ## [2.1.3-t4] — 2026-12-17
 
 ### Added
