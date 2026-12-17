@@ -6,6 +6,17 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.1.2-t13] — 2026-12-17
+
+### Fixed
+- **Back from an album opened from search returns to the search results.** Home's search closes and clears on a tap
+  away from it, and the tap on a result was one: the results were gone before the album opened, so Back showed Home.
+  Class of error: a dismissal rule that counted the search's own results, and the page they open, as "away". Now a tap
+  on the results, on the album page a result opened (its Back too, and Android's back button), or on what is up over
+  that page leaves the search as it was. A tap on blank page, or an empty field, still closes it, and an artist or a
+  label in the results still ends it. A page test makes the old way fail.
+- The search field's opening and closing moved out of `app.js` into a module of their own.
+
 ## [2.1.2-t12] — 2026-12-17
 
 ### Fixed

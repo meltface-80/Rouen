@@ -7429,86 +7429,8 @@
 
     input.addEventListener("input",  onInput);
     input.addEventListener("search", onInput);
-    input.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") closeSearch();
-    });
-
-    // The X does one of two things, decided by what is in the field. Holding
-    // text, it clears the text and keeps the field open, so a retype needs no
-    // second tap on the glass. Already empty, it CLOSES the bar: clearing an
-    // empty field changes nothing on screen, so an X that only ever cleared was
-    // a button that visibly did nothing — which is how it was reported. Empty
-    // means what onInput means by it (trimmed), so a stray space is not a query
-    // the X has to clear first. Tapping away still closes too.
-    clear.addEventListener("click", () => {
-      if (!input.value.trim()) { closeSearch(); return; }
-      input.value = "";
-      stopSearch();
-      input.focus();
-    });
-
-    // ---- Open / close --------------------------------------------------
-    //
-    // The field is no longer permanently in the top bar: the glass is the
-    // resting state and the field opens from it. This follows the overflow
-    // menu's pattern exactly (module-level "what is open", stopPropagation on
-    // the trigger, a `closest()` containment test on the document) rather than
-    // inventing a second idiom for the same gesture.
-    //
-    // Closing always CLEARS. A field that reopens holding last week's query,
-    // with the results gone, is a worse state than an empty one.
-    const openBtn = document.getElementById("search-open");
-
-    const searchWrap = document.getElementById("topbar-search");
-    function openSearch() {
-      row.classList.add("open");
-      if (searchWrap) searchWrap.classList.add("is-open");
-      if (openBtn) {
-        openBtn.classList.add("hidden");
-        openBtn.setAttribute("aria-expanded", "true");
-      }
-      input.focus();
-    }
-    function closeSearch() {
-      if (!row.classList.contains("open")) return;
-      input.value = "";
-      stopSearch();
-      input.blur();
-      row.classList.remove("open");
-      if (searchWrap) searchWrap.classList.remove("is-open");
-      if (openBtn) {
-        openBtn.classList.remove("hidden");
-        openBtn.setAttribute("aria-expanded", "false");
-      }
-    }
-
-    if (openBtn) {
-      openBtn.addEventListener("click", (e) => {
-        e.stopPropagation();   // must not reach the document listener below
-        openSearch();
-      });
-    }
-    // Tap anywhere outside the search container closes it. `closest()` on the
-    // container, not `contains()` on the input, so a tap on the X or the
-    // status text is inside rather than a dismissal.
-    document.addEventListener("click", (e) => {
-      if (!row.classList.contains("open")) return;
-      if (e.target.closest && e.target.closest("#topbar-search")) return;
-      closeSearch();
-    });
-
-    // Seed and open in one step. Used by anything that wants to hand the user
-    // a started search rather than an empty box.
-    window.__runSearch = (q) => { openSearch(); input.value = q; onInput(); };
-    // Called when leaving Home for the wall/labels so stale search results
-    // don't linger in the shared grid. Closes the field too: the glass is the
-    // resting state, and every one of these call sites is a navigation away
-    // from Home.
-    window.__clearSearchIfActive = () => {
-      if (active) { input.value = ""; stopSearch(); }
-      closeSearch();
-    };
-    window.__searchActive = () => active;
+    // The field's opening and closing: its glass, its X, Escape and a tap away (search-bar.js, moved out in 2.1.2).
+    window.RouenSearchBar({ input, clear, row, stop: stopSearch, run: onInput, active: () => active });
   })();
 
   // ----- Boot -----
