@@ -6,6 +6,22 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.1.2-t15] — 2026-12-17
+
+### Fixed
+- **A disc or tracks played with Random Album Radio on no longer get a random album in the middle.** Playing a box
+  set's disc put its first two tracks at the top of the queue, then a random album, then the rest of the disc. Rouen
+  sends a run of tracks (a disc, tracks picked) to Roon one at a time. The first one's Play Now leaves the queue at one
+  track, and the radio read that as a queue running out and added an album straight away, between the second track and
+  the third. Roon adds a disc in one go, so its own radio never sees that gap. Now each play Rouen sends holds the
+  radio for its zone while it is answered and for 4 seconds after the last one. Then the zone is looked at again, and
+  an album is added only if the queue really is running out.
+  - Class of error: two writers to one queue, each reading a state the other is still changing. The gate:
+    `test/unit/radio-gate.test.js` replays the run from the owner's log (Play Now, a zone push at one track, the rest
+    queued) and fails if the radio may add before the run has settled.
+  - The radio's top-up state, its hold after an append and the re-look that follows moved out of `index.js` into
+    `lib/radio-gate.js`, unchanged.
+
 ## [2.1.2-t14] — 2026-12-17
 
 ### Added
