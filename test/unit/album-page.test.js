@@ -20,7 +20,7 @@ function rec(offset, title, subtitle, own = true) {
 }
 const PAGE = { tracks: [{ oid: "1001", title: "Pigs on the Wing 1", subtitle: "Pink Floyd, Roger Waters", disc: 1 },
   { oid: "1002", title: "Dogs", subtitle: "Roger Waters, David Gilmour", disc: 1 }, { oid: "1003", title: "Pigs", subtitle: "Various Artists", disc: 2 }],
-discs: ["Disc 1", "Disc 2: Live"] };
+discs: ["Disc 1", "Disc 2: Live"], box: [{ n: 1, title: null }, { n: 2, title: "Live" }] };
 
 function rig(o = {}) {
   const albums = [rec(0, "Animals", "Pink Floyd"), rec(1, "Meddle", "Pink Floyd"), rec(2, "Wish You Were Here", "Pink Floyd", false)];
@@ -58,14 +58,16 @@ test("the page from the server: the official one's shape, the official browse's 
   assert.deepEqual(r, { album: { title: "Animals", subtitle: "Pink Floyd", image_key: "k0" },
     tracks: [{ title: "Pigs on the Wing 1", subtitle: "Pink Floyd, Roger Waters", disc: 1 }, { title: "Dogs", subtitle: "Roger Waters, David Gilmour", disc: 1 },
       { title: "Pigs", subtitle: "Various Artists", disc: 2 }],
-    discs: ["Disc 1", "Disc 2: Live"], actions: ACTIONS.slice(), invoked: null, offset: 0, native: true,
+    discs: ["Disc 1", "Disc 2: Live"], box: [{ n: 1, title: null }, { n: 2, title: "Live" }], actions: ACTIONS.slice(), invoked: null, offset: 0, native: true,
     library_moved: false, partial: false, declared_tracks: null }, "no object id nor connection given out");
   assert.deepEqual(ACTIONS.map((a) => a.kind), ["play_now", "play_next", "queue", "radio"], "Universe.cs PlayAlbum(AlbumLite): no Shuffle");
   assert.equal(remembered.length, 0, "deferred: a cache fill never sits in front of the page");
   await tick();
   assert.deepEqual(remembered, [["Animals", "Pink Floyd", r.tracks]]);
   const one = rig({ page: { tracks: [{ oid: "1", title: "One", subtitle: "Pink Floyd" }], discs: null } });
-  assert.deepEqual((await one.page.openAlbum(1, { type: "decade", value: "1970s" }, null)).tracks, [{ title: "One", subtitle: "Pink Floyd" }]);
+  const plain = await one.page.openAlbum(1, { type: "decade", value: "1970s" }, null);
+  assert.deepEqual(plain.tracks, [{ title: "One", subtitle: "Pink Floyd" }]);
+  assert.equal(plain.box, null, "no box set: box is null (dev/design/box-sets.md §2)");
   const quiet = rig({ rememberThrew: true });
   await quiet.page.openAlbum(0, null, null);
   await tick();
@@ -135,7 +137,7 @@ test("/api/album answers what the page gave, with its artists, Listen later and 
       opened.push(args);
       if (args[0] === 9) { const e = new Error("moved"); e.stale = true; throw e; }
       return { album: { title: "Animals", subtitle: "Pink Floyd" }, tracks: [{ title: "Dogs", subtitle: "x" }], discs: null,
-        actions: [{ kind: "queue", title: "Queue", item_key: "k" }], offset: 3, native: true };
+        box: [{ n: 1, title: "Aerosmith" }, { n: 2, title: null }], actions: [{ kind: "queue", title: "Queue", item_key: "k" }], offset: 3, native: true };
     },
     withSource: (a) => Object.assign({ source: "library" }, a), splitCredit: (c) => [c], onListenLater: (t) => t === "Animals" });
   const call = async (query) => {
@@ -146,7 +148,8 @@ test("/api/album answers what the page gave, with its artists, Listen later and 
   const ok = await call({ offset: "3", title: "Animals", subtitle: "Pink Floyd" });
   assert.deepEqual(opened[0], [3, null, { title: "Animals", subtitle: "Pink Floyd" }]);
   assert.deepEqual(ok, { status: 200, body: { album: { source: "library", title: "Animals", subtitle: "Pink Floyd" }, tracks: [{ title: "Dogs", subtitle: "x" }],
-    discs: null, actions: [{ kind: "queue", title: "Queue" }], offset: 3, artists: ["Pink Floyd"], listen_later: true } });
+    discs: null, box: [{ n: 1, title: "Aerosmith" }, { n: 2, title: null }], actions: [{ kind: "queue", title: "Queue" }], offset: 3,
+    artists: ["Pink Floyd"], listen_later: true } });
   assert.equal((await call({ offset: "-1" })).status, 400);
   assert.deepEqual(await call({ offset: "9" }), { status: 409, body: { error: "moved" } });
   mountAlbum({ get: (p, h) => { handler = h; } }, { connected: () => null, parseFilter: () => null, openAlbum: async () => ({}), withSource: (a) => a,

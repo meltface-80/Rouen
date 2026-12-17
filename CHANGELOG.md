@@ -6,6 +6,29 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.1.2-t14] — 2026-12-17
+
+### Added
+- **Box sets (native mode).** An album of two or more discs, at least one of which Roon names, is a box set. A new
+  Discs list shows its discs: on a phone it is a DISCS tab after Tracks, and from 720px up a section after Credits.
+  Each disc row shows the cover from that disc's folder (else the box's), its title (else "Disc 3"), and a line like
+  "Disc 1 · 10 tracks · 41 min". Tapping a disc opens its own album page, titled as the disc, with "Disc 1 of Box of
+  Fire" under the artist.
+  - That page shows only that disc's tracks and lengths, and its Extra only that disc's folder at any depth: every
+    picture whatever its name or format, and every PDF. Its cover is the folder's cover, front or folder picture.
+  - Play Now, Queue, Play Next and Shuffle play that disc. Track rows, playlist adds and track hearts act on the box's
+    tracks. The heart, Listen later and Radio act on the box. Back goes to the box.
+  - The box's own Extra is what lies outside the disc folders.
+  - Download to this phone on a disc's page (that disc alone) comes in a following build: the phone app needs to change
+    with it.
+  - Design: `dev/design/box-sets.md`.
+
+### Changed
+- The album page's tab bar is centred only while the tabs fit; when they don't (a box set's six on a narrow phone),
+  it scrolls sideways from the first tab instead of cutting the first tabs off.
+- What is under the review (More by, Appears on, Last.fm's similar artists and albums) moved out of `app.js` into a
+  module of its own, unchanged.
+
 ## [2.1.2-t13] — 2026-12-17
 
 ### Fixed

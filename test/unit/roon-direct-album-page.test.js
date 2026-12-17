@@ -81,6 +81,7 @@ test("the page: GetAlbum for the album by its object, its shown tracks in order,
   ], "credits' order; \"Röger Waters!\" is Roger Waters by Roon's merge key; a Performer or Production credit is not named");
   assert.ok(r.page.tracks.every((t) => t.session === s), "each track names the connection its id is good on");
   assert.deepEqual(r.page.discs, ["Disc 1", "Disc 2: Live"]);
+  assert.deepEqual(r.page.box, [{ n: 1, title: null }, { n: 2, title: "Live" }], "two discs, one named: a box set (box-sets.md §2)");
   assert.deepEqual(lines, ['[album page] "Animals": 3 tracks from your server']);
 });
 
@@ -94,8 +95,23 @@ test("hidden tracks are shown, as Roon's \"Show hidden\" shows them (§19.6); on
   one.graph.get(1003n).fields[k("Track", "MediaNumber")] = 1;
   const r1 = await one.page.read(one.albums[0]);
   assert.equal(r1.page.discs, null);
+  assert.equal(r1.page.box, null, "one disc: no box set");
   assert.ok(r1.page.tracks.every((t) => !("disc" in t)), "an ordinary album's tracks carry no disc");
   assert.equal(KEEP, 50);
+});
+
+test("a box set (box-sets.md §2): two discs or more, one named at least; none named is a plain set; discs by Roon's own numbers", async () => {
+  const plain = rig();
+  plain.graph.get(902n).fields.$items = [{ [k("Disc", "MediaNumber")]: 2, [k("Disc", "Title")]: "  " }];
+  const p = await plain.page.read(plain.albums[0]);
+  assert.deepEqual(p.page.discs, ["Disc 1", "Disc 2"]);
+  assert.equal(p.page.box, null, "no disc named: today's page (the owner's answer 1)");
+  const odd = rig();
+  odd.graph.get(1003n).fields[k("Track", "MediaNumber")] = 5;
+  odd.graph.get(902n).fields.$items = [{ [k("Disc", "MediaNumber")]: 5, [k("Disc", "Title")]: "Get Your Wings" }];
+  const o = await odd.page.read(odd.albums[0]);
+  assert.deepEqual(o.page.box, [{ n: 1, title: null }, { n: 5, title: "Get Your Wings" }], "each disc by its MediaNumber");
+  assert.deepEqual(o.page.tracks.map((t) => t.disc), [1, 1, 2], "a track's disc indexes discs and box, from 1");
 });
 
 test("what comes late is waited for; what never comes, or can't be asked, says why", async () => {

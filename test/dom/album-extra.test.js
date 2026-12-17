@@ -123,7 +123,7 @@ const PHONE = LOOK + `
   T("opened", { tabs: tabs(), extra: $("#album-modal").dataset.extra, section: seen($("#album-extra")), tracks: seen($("#modal-tracks li")),
     asked: window.__asked.slice(-1)[0] || null, button: seen($("#modal-extra-btn")),
     fit: Array.prototype.filter.call(bar.querySelectorAll(".album-tab"), seen).map(function (b) { var q = b.getBoundingClientRect(); return [Math.round(q.left), Math.round(q.right)]; }),
-    vw: innerWidth, scroll: [bar.scrollWidth, bar.clientWidth] });
+    vw: innerWidth, scroll: [bar.scrollWidth, bar.clientWidth], bar: [Math.round(bar.getBoundingClientRect().left), Math.round(bar.getBoundingClientRect().right)] });
   $('#album-tabs [data-tab="extra"]').click(); await window.__sleep(200);
   T("tab", { tiles: tiles(), tracks: seen($("#modal-tracks li")), heading: seen($("#album-extra > .section-label")), selected: $('#album-tabs [data-tab="extra"]').getAttribute("aria-selected"),
     aside: getComputedStyle($("#modal-aside")).display,
@@ -266,6 +266,9 @@ test("Extra on a phone: the EXTRA tab, the viewer, its keys, swipes and back", a
 
   await t.test("five tabs fit a phone's width: none cut off at either edge", () => {
     for (const [l, rr] of r.opened.fit) assert.ok(l >= 0 && rr <= r.opened.vw, JSON.stringify(r.opened.fit));
+    // Centred in the bar: as much room before the first as after the last (album-phone.md item 8).
+    const f = r.opened.fit, b = r.opened.bar;
+    assert.ok(Math.abs((f[0][0] - b[0]) - (b[1] - f[f.length - 1][1])) <= 1, "centred: " + JSON.stringify([f, b]));
   });
 
   await t.test("a tile opens the viewer at it: over everything, the mini bar too; the picture contained; it and both sides asked", () => {

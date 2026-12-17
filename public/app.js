@@ -3050,7 +3050,8 @@
       album_filter_parent: currentDetailFilter && currentDetailFilter.parent ? currentDetailFilter.parent : "",
       album_title:    currentAlbum.title || "",
       album_subtitle: currentAlbum.subtitle || "",
-      track_index:    p.index,
+      // A disc's page: the track's place in its box's list (box-sets.md).
+      track_index:    window.RouenAlbumDiscs ? window.RouenAlbumDiscs.index(currentAlbum, p.index) : p.index,
       title:          p.title,
       subtitle:       currentAlbum.subtitle || "",
       image_key:      currentAlbum.image_key || null,
@@ -6053,9 +6054,12 @@
       });
       fetchAlbumExtras(album).catch(() => { /* extras are non-critical — modal still opens */ });
     }
-    // What was below the last album's review goes, whatever this one is.
-    resetMoreSections();
-    if (!isNP) fetchAlbumMore(album).catch(() => { /* below the review: non-critical, like the extras */ });
+    // Below the review (public/album-more.js, moved out in 2.1.2): what was there goes, whatever this album is.
+    window.RouenAlbumMore.reset();
+    if (!isNP) window.RouenAlbumMore.fetch(album, {
+      tile: buildAlbumTile, open: openAlbum, art: loadArt, size: tileImgSize, external: laterExternalArt,
+      artist: openArtistFromAlbum, mine: () => album === currentAlbum && !modal.classList.contains("hidden")
+    }).catch(() => { /* below the review: non-critical, like the extras */ });
   }
 
   // Why an album view couldn't open (album-ask.js, moved out in 2.1.2, loaded before this file).
@@ -6751,6 +6755,8 @@
     // waited — bail rather than render album A's rows (whose tap handlers
     // would fire against album B's offset). Same guard as fetchAlbumExtras.
     if (album !== currentAlbum) return;
+    // A box set's Discs, and a disc's page given its own tracks (public/album-discs.js, box-sets.md).
+    if (window.RouenAlbumDiscs) window.RouenAlbumDiscs.answer(album, j);
 
     // The server corrects the offset when the stale-offset defense relocated
     // the album — adopt it so Play/Queue and per-track actions use the fresh
@@ -6784,9 +6790,10 @@
 
     // The action row and its heart: public/album-actions.js (v1.9.27).
     // A version's page: no heart, Listen later or download, which would act on the album, not this copy (2.1.2-t11).
+    // A disc's page keeps the box's heart and Listen later; its download, of that disc alone, is to come (box-sets.md).
     const own = !album.version;
     const playable = window.RouenAlbumActions.build({ row: modalActs, answer: j, album, invoke, setListenLater,
-      toast: showToast, buildOverflowMenu, heart: own, listenLater: own, download: own });
+      toast: showToast, buildOverflowMenu, heart: own, listenLater: own, download: own && !album.disc });
     if (!playable) {
       // "No playback actions available" was true and useless — it described
       // our own empty array rather than anything the user could act on. When
@@ -6809,7 +6816,7 @@
     // rows up when they are these tracks, and keeps the list for the next opening (device-cache.md §3.1, 2.0.10-t41).
     const trackList = j.tracks || [];
     // Who played, sang, wrote and made it (public/album-credits.js, v1.9.70-t1), once the tracks are known.
-    window.RouenAlbumCredits.show(album, trackList.length, { open: openArtistFromAlbum, mine: () => album === currentAlbum && !modal.classList.contains("hidden") && !modal.classList.contains("np-mode") });
+    window.RouenAlbumCredits.show(album, window.RouenAlbumDiscs ? window.RouenAlbumDiscs.count(album, trackList.length) : trackList.length, { open: openArtistFromAlbum, mine: () => album === currentAlbum && !modal.classList.contains("hidden") && !modal.classList.contains("np-mode") });
     // A thin or empty answer is now distinguishable from an album that really
     // has no tracks: Roon declares how many rows the level holds, so we know
     // when it sent fewer. Previously the whole section was hidden and an album
@@ -6931,163 +6938,6 @@
     // Modal may have been closed/reopened while we waited; bail if so.
     if (album !== currentAlbum) return;
     renderExtras(j, album);
-  }
-
-  // ----- Below the review (v1.9.3) -----------------------------------------
-  // The library's other albums by this album's artist and the albums they
-  // appear on (/api/album/more — the snapshot, no Core calls), then Last.fm's
-  // similar artists and similar albums. Three of each; More shows the rest.
-  // A section stays hidden until it has something to show, and an answer for
-  // an album that is no longer open is dropped.
-  //
-  // What a tile does is visible before it is tapped: one in the library looks
-  // like every other album or artist here and opens in Rouen; one only Last.fm
-  // knows carries "Last.fm ↗" and opens its Last.fm page.
-  const MORE_SHOWN = 3;
-  const MORE_IDS = ["album-more-by", "album-more-appears", "album-lastfm-artists", "album-lastfm-albums"];
-
-  // The album view's requests below the review, abandoned when it shows another
-  // album: the server stops asking Last.fm for an answer nobody will read.
-  let moreAbort = null;
-  function resetMoreSections() {
-    if (moreAbort) { try { moreAbort.abort(); } catch (e) { /* already done */ } moreAbort = null; }
-    window.RouenAlbumCredits.reset();   // and its credits (public/album-credits.js)
-    for (const id of MORE_IDS) {
-      const sec = document.getElementById(id);
-      if (!sec) continue;
-      sec.classList.add("hidden");
-      const grid = sec.querySelector(".more-grid");
-      if (grid) grid.textContent = "";
-      const note = sec.querySelector(".more-note");
-      if (note) note.remove();
-      const toggle = sec.querySelector(".more-toggle");
-      if (toggle) { toggle.classList.add("hidden"); toggle.setAttribute("aria-expanded", "false"); toggle.textContent = "More"; }
-      const site = sec.querySelector(".more-site");
-      if (site) { site.classList.add("hidden"); site.removeAttribute("href"); }
-    }
-  }
-
-  // Fill one section: the first three shown, the rest behind More.
-  function fillMoreSection(id, items, build, title) {
-    const sec = document.getElementById(id);
-    if (!sec) return;
-    const grid = sec.querySelector(".more-grid");
-    const toggle = sec.querySelector(".more-toggle");
-    if (title) { const t = sec.querySelector(".more-title"); if (t) t.textContent = title; }
-    grid.textContent = "";
-    if (!Array.isArray(items) || !items.length) { sec.classList.add("hidden"); return; }
-    items.forEach((it, i) => {
-      const el = build(it);
-      if (i >= MORE_SHOWN) el.classList.add("more-extra", "hidden");
-      grid.appendChild(el);
-    });
-    toggle.classList.toggle("hidden", items.length <= MORE_SHOWN);
-    toggle.setAttribute("aria-expanded", "false");
-    toggle.textContent = "More";
-    sec.classList.remove("hidden");
-  }
-  // A Last.fm section that cannot answer because of the key says so — the one
-  // failure the user can fix. Anything else (Last.fm slow, an artist it does
-  // not know) leaves the section out.
-  function moreNote(id, text) {
-    const sec = document.getElementById(id);
-    if (!sec) return;
-    const note = document.createElement("p");
-    note.className = "more-note";
-    note.textContent = text;
-    sec.querySelector(".more-grid").after(note);
-    sec.classList.remove("hidden");
-  }
-  for (const id of MORE_IDS) {
-    const sec = document.getElementById(id);
-    const toggle = sec && sec.querySelector(".more-toggle");
-    if (!toggle) continue;
-    toggle.addEventListener("click", () => {
-      const open = toggle.getAttribute("aria-expanded") !== "true";
-      for (const el of sec.querySelectorAll(".more-extra")) el.classList.toggle("hidden", !open);
-      toggle.setAttribute("aria-expanded", open ? "true" : "false");
-      toggle.textContent = open ? "Less" : "More";
-    });
-  }
-
-  function openLastfmPage(url) {
-    if (url) window.open(url, "_blank", "noopener,noreferrer");
-  }
-  function lastfmTag() {
-    const tag = document.createElement("div");
-    tag.className = "more-ext";
-    tag.textContent = "Last.fm \u2197";
-    return tag;
-  }
-  // An album in the library: the album view, in the whole library (v1.9.2).
-  function moreAlbumTile(a) {
-    return buildAlbumTile(a, () => openAlbum(a, { filter: null }), { selectable: false });
-  }
-  // A Last.fm album: the library's own when Roon has it, else its Last.fm page.
-  function lastfmAlbumTile(al) {
-    if (al.album) return moreAlbumTile(al.album);
-    const tile = buildAlbumTile({ title: al.title, subtitle: al.artist },
-                                () => openLastfmPage(al.url), { selectable: false });
-    tile.classList.add("is-external");
-    if (al.image) laterExternalArt(tile.querySelector(".album-art-wrap"), al.image);
-    (tile.querySelector(".album-meta") || tile).appendChild(lastfmTag());
-    return tile;
-  }
-  // A similar artist: their page in Rouen when the library has them (with one
-  // of their covers to stand for them), else their Last.fm page.
-  function lastfmArtistTile(a) {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "more-artist" + (a.in_library ? "" : " is-external");
-    btn.setAttribute("aria-label", a.in_library ? a.name : a.name + " on Last.fm");
-    const pic = document.createElement("div");
-    pic.className = "more-artist-pic";
-    const initial = document.createElement("span");
-    initial.className = "more-artist-initial";
-    initial.textContent = (String(a.name || "").trim().charAt(0) || "?").toUpperCase();
-    pic.appendChild(initial);
-    if (a.image_key) loadArt(pic, a.image_key, tileImgSize());
-    else if (a.image) laterExternalArt(pic, a.image);
-    const name = document.createElement("div");
-    name.className = "more-artist-name";
-    name.textContent = a.name;
-    btn.append(pic, name);
-    if (!a.in_library) btn.appendChild(lastfmTag());
-    btn.addEventListener("click", () => {
-      if (a.in_library) openArtistFromAlbum(a.name);
-      else openLastfmPage(a.url);
-    });
-    return btn;
-  }
-
-  async function fetchAlbumMore(album) {
-    const artist = String(album.subtitle || "").trim();
-    if (!artist) return;
-    const json = (r) => (r.ok ? r.json() : null);
-    const mine = () => album === currentAlbum && !modal.classList.contains("hidden");
-    const ctl = typeof AbortController === "function" ? new AbortController() : null;
-    moreAbort = ctl;
-    const opt = ctl ? { signal: ctl.signal } : {};
-    const library = fetch("/api/album/more?" + new URLSearchParams({ title: album.title || "", artist }), opt)
-      .then(json).then((j) => {
-        if (!j || !mine()) return;
-        fillMoreSection("album-more-by", j.by, moreAlbumTile, "More by " + j.artist);
-        fillMoreSection("album-more-appears", j.appears, moreAlbumTile, j.artist + " appears on");
-      });
-    const q = new URLSearchParams({ artist });
-    const lastfm = fetch("/api/lastfm/similar-artists?" + q, opt).then(json).then((j) => {
-      // No key: Last.fm is simply not here, and the albums are not asked for.
-      if (!j || !j.enabled || !mine()) return;
-      if (j.error) { if (/key/i.test(j.error)) moreNote("album-lastfm-artists", j.error + " — Settings → Setup → API Keys."); return; }
-      fillMoreSection("album-lastfm-artists", j.artists, lastfmArtistTile);
-      const site = document.querySelector("#album-lastfm-artists .more-site");
-      if (site && j.url && j.artists && j.artists.length) { site.href = j.url; site.classList.remove("hidden"); }
-      return fetch("/api/lastfm/similar-albums?" + q, opt).then(json).then((k) => {
-        if (!k || !k.enabled || k.error || !mine()) return;
-        fillMoreSection("album-lastfm-albums", k.albums, lastfmAlbumTile);
-      });
-    });
-    await Promise.allSettled([library, lastfm]);
   }
 
   // "2026-09-25" as the device writes a date ("25 September 2026" or
