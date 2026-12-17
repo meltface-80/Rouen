@@ -6,315 +6,37 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
-## [2.1.2-t18] — 2026-12-17
+## [2.1.2] — 2026-12-17
 
-### Fixed
-- **A booklet opens on an older iPad again, in Safari and in Chrome, and always in Rouen** (dev/design/album-extra.md
-  §6.1, §6.2). On iPadOS 16 the booklet said "This booklet couldn't be opened".
-  - The class of error: a library Rouen ships was made for newer browsers than the devices Rouen serves. pdf.js 6.5 is
-    made for Safari 18 and Chrome 125, and calls three things Safari added only in 17.4 without bringing its own.
-  - Rouen now carries two pdf.js builds. 6.5 is used only where the browser is one it is made for (Safari 18, Chrome
-    126 on). Everywhere else, and wherever 6.5 can't load or can't open the booklet, pdf.js 5.7, made for Safari 16.4
-    and Chrome 118, reads it. The booklet's first megabyte is asked once, whichever build reads it.
-  - Where neither runs (iPadOS before 16.4), the server draws the booklet's pages as pictures, at the size the screen
-    needs, and the viewer pages through them as ever. The pictures need poppler, which comes with this image: a
-    container updated in-app from an older image, Windows and Rouen Lite have none, and say the booklet couldn't be
-    opened there instead.
-  - The gate that would have caught it: the viewer's tests now run in a browser with those features taken away
-    (`test/dom/album-booklet-older.test.js`), and a build that fails at each point gives way to the next.
+Box sets, an album's booklet and artwork, and fixes since v2.1.1.
 
-## [2.1.2-t17] — 2026-12-17
+### What's new
 
-### Added
-- **A box set's disc's page shows the review of the album the disc is, not the box's** (dev/design/box-sets.md §4.1;
-  Roon itself does not do this). Disc 2 of "Box of Fire", titled "Get Your Wings", shows Roon's review of the album
-  "Get Your Wings" by Aerosmith, with its own credit.
-  - Found in your library first. If the library has no album of that title and artist, Rouen asks Roon's search for it
-    and takes the first album whose title and artist match exactly ("Get Your Wings (Remastered)" is another album, and
-    no nearest match is taken). The search finds an album on TIDAL or Qobuz too, and a classical box's disc whose search
-    tops with a composer or a work still has its albums looked through.
-  - The box's own review is shown when the disc has no title of its own ("Disc 3"), shares the box's title, has no
-    album found, or that album has no review; and when native mode is off or not connected.
-  - Both reviews are asked at once; the page waits for them no longer than for any review (6 seconds). A disc's review
-    that comes later is kept, and shows the next time the page is opened. What was found, a review or none, is kept for
-    the connection, so the page opened again asks Roon nothing.
-  - The search is the disc's own: held while its album's review is read, then let go. It never takes the place of a
-    search the streaming screen keeps. A streaming album is asked for as a search's album page asks for it, so a slow
-    service holds up no other read.
-  - Read only: nothing is written to Roon. No new call to Roon: the search, the album read and the review read are
-    those Rouen already makes.
+- **Box sets** (native mode): a box's discs, each disc's tracks under its own line with a play button, and a disc's
+  page showing the review of the album that disc is, not the box's.
+- **Extra on the album page**: the other pictures in the album's folder, in any format, and its PDF booklet, paged in
+  Rouen. Needs your music mounted at `/music` (the docker command does).
 
-### Changed
-- Code moved out of `index.js` (the "play a played track again" route, unchanged, into
-  `lib/routes/queue-history-multi.js`) and out of `public/app.js` (an album's release date and its re-read, into
-  `public/album-phone.js`). Their length baselines are lowered to match.
+### What's fixed
 
-## [2.1.2-t16] — 2026-12-17
+- **A booklet didn't open on an older iPad** (iPadOS 16, Safari or Chrome); it now opens there too, in Rouen. Before
+  iPadOS 16.4 its pages are drawn by the server, which needs this version's Docker image (the in-app update keeps the
+  old one).
+- **A slow answer from Roon no longer takes the whole connection down**, and a restart no longer reads Roon's
+  catalogue facts for the whole library again.
+- **A version no longer says "the Core did not answer"** when your server is slow.
+- **An album page no longer says "Not paired with a Roon Core yet"** while your server is busy.
+- **Back from an album opened from search returns to the results**, and an album opened by Back opens at its top.
+- **The Queue tab without the extension** couldn't read a queue of more than 1,000 tracks; up to 4,000 now read.
+- **Random Album Radio no longer puts a random album in the middle** of a disc or tracks you played.
+- **On a desktop the arrow keys** step albums again after a mouse click opened one.
+- **On an iPad**: no brass outline round the Shelf, and the album page's left column no longer bounces.
 
-### Changed
-- **A box set's Tracks list is split by disc, as Roon's box page is** (dev/design/box-sets.md §3). Before each disc's
-  tracks there is a line with the disc's cover, its title over "Disc 2 · 8 tracks · 35 min", and a round play button.
-  Each disc's tracks number from 1. The play button plays that disc from its first track. A box whose tracks do not lie
-  in disc order keeps one list, numbered through. Discs stays beside it.
-  - The cover opens the disc's page on its Extra (art and booklet) when its folder has any, else on Tracks: on a phone
-    its EXTRA tab; on a tablet upright its Extra section, scrolled to once the disc's tracks are drawn above it; on a
-    screen on its side, where Extra is a button beside Share, its picture viewer over the disc's page. Back returns to
-    the box's list where it was.
-  - Each disc counts from 1 in Safari before 17.2 too, which has no `counter-set`: there the line restarts the count
-    with `counter-reset`, which WebKit carries on to the rows after it (Chromium does not, so it keeps `counter-set`).
-  - A disc's play tapped while another disc's tracks are still being sent stops that one: the later disc's tracks go
-    alone, never the two discs' in turn. The same holds for any Play now of several tracks.
-  - Minutes are whole minutes rounded down, as Roon gives them (35:48 is "35 min"), here and in Discs.
-  - A box's kept list keeps each track's disc and the box's discs, so the disc lines show at once when the box is
-    opened again, before Roon answers. Kept discs are read back only when whole, an answer that says the album is no
-    box takes its kept lines away, and a disc Roon has named since takes its new name on its line once the answer comes.
-  - The discs' covers asked again when the box's folders could not be read (an error answer is not kept as "none").
-  - The way a disc's page was opened (on its Extra) is not kept for a reload: reloaded, it opens as any disc's page.
-  - The spinning disc on the playing track is placed by the number its row shows, its place on its disc.
-  - Design change named: §3 no longer says the box's page "draws no disc headings"; it says where the cover's Extra is
-    on each screen.
-  - Code moved out of `public/app.js`: a track row's actions (open, close, play) now live in `public/album-play.js`.
+### What's changed
 
-### Fixed
-- **An album opened by Back could open scrolled where the page before it was.** Opening an album put its scroll back
-  to the top while the album view was still hidden, between closing one page and showing the next, and a browser
-  ignores a scroll set on a hidden element: the old scroll came back when the view was shown. It only showed when the
-  new page's rows were drawn at once from the device's copy, so the page was long enough to keep it: Back from a box
-  set's disc to a box whose list was at the top opened the box down at its end. The scroll is now put back once the
-  view is shown. Class: a position set on an element that is not displayed. Gate: the tablet box-set test
-  (`test/dom/album-disc-lines.test.js`), which leaves a disc for its box before the disc's tracks come.
-
-## [2.1.2-t15] — 2026-12-17
-
-### Fixed
-- **A disc or tracks played with Random Album Radio on no longer get a random album in the middle.** Playing a box
-  set's disc put its first two tracks at the top of the queue, then a random album, then the rest of the disc. Rouen
-  sends a run of tracks (a disc, tracks picked) to Roon one at a time. The first one's Play Now leaves the queue at one
-  track, and the radio read that as a queue running out and added an album straight away, between the second track and
-  the third. Roon adds a disc in one go, so its own radio never sees that gap. Now each play Rouen sends holds the
-  radio for its zone while it is answered and for 4 seconds after the last one. Then the zone is looked at again, and
-  an album is added only if the queue really is running out.
-  - Class of error: two writers to one queue, each reading a state the other is still changing. The gate:
-    `test/unit/radio-gate.test.js` replays the run from the owner's log (Play Now, a zone push at one track, the rest
-    queued) and fails if the radio may add before the run has settled.
-  - The radio's top-up state, its hold after an append and the re-look that follows moved out of `index.js` into
-    `lib/radio-gate.js`, unchanged.
-
-## [2.1.2-t14] — 2026-12-17
-
-### Added
-- **Box sets (native mode).** An album of two or more discs, at least one of which Roon names, is a box set. A new
-  Discs list shows its discs: on a phone it is a DISCS tab after Tracks, and from 720px up a section after Credits.
-  Each disc row shows the cover from that disc's folder (else the box's), its title (else "Disc 3"), and a line like
-  "Disc 1 · 10 tracks · 41 min". Tapping a disc opens its own album page, titled as the disc, with "Disc 1 of Box of
-  Fire" under the artist.
-  - That page shows only that disc's tracks and lengths, and its Extra only that disc's folder at any depth: every
-    picture whatever its name or format, and every PDF. Its cover is the folder's cover, front or folder picture.
-  - Play Now, Queue, Play Next and Shuffle play that disc. Track rows, playlist adds and track hearts act on the box's
-    tracks. The heart, Listen later and Radio act on the box. Back goes to the box.
-  - The box's own Extra is what lies outside the disc folders.
-  - Download to this phone on a disc's page (that disc alone) comes in a following build: the phone app needs to change
-    with it.
-  - Design: `dev/design/box-sets.md`.
-
-### Changed
-- The album page's tab bar is centred only while the tabs fit; when they don't (a box set's six on a narrow phone),
-  it scrolls sideways from the first tab instead of cutting the first tabs off.
-- What is under the review (More by, Appears on, Last.fm's similar artists and albums) moved out of `app.js` into a
-  module of its own, unchanged.
-
-## [2.1.2-t13] — 2026-12-17
-
-### Fixed
-- **Back from an album opened from search returns to the search results.** Home's search closes and clears on a tap
-  away from it, and the tap on a result was one: the results were gone before the album opened, so Back showed Home.
-  Class of error: a dismissal rule that counted the search's own results, and the page they open, as "away". Now a tap
-  on the results, on the album page a result opened (its Back too, and Android's back button), or on what is up over
-  that page leaves the search as it was. A tap on blank page, or an empty field, still closes it, and an artist or a
-  label in the results still ends it. A page test makes the old way fail.
-- The search field's opening and closing moved out of `app.js` into a module of their own.
-
-## [2.1.2-t12] — 2026-12-17
-
-### Fixed
-- **An album page no longer says "Not paired with a Roon Core yet" while your server is busy or being checked.** The
-  owner's log of 2026-12-16 (no extension) shows native mode unable to read the page yet: a library read held the
-  connection, or the connection was being checked. The page then went the extension's way, which isn't there, and
-  showed its error with no tracks. Class of error: a passing "not yet" answered with a fallback's permanent error.
-  Now the page stays on Loading… and asks again every 4 seconds, four times in all, while the album is open; if your
-  server still can't give it, the page says why in your server's words. The same happens before Rouen has reached your
-  server at all. Only a reason that passes is asked again; one that lasts (native mode off or suspended, an album not
-  in the library, your server refusing it) is said at once, as before. Unit tests make both ways fail, and a page test
-  has the server say "not yet".
-- "Why an album page couldn't open" moved out of `app.js` into the new module, unchanged. The module loads before
-  `app.js`.
-
-## [2.1.2-t11] — 2026-12-17
-
-### Changed
-- **A version opens as its own album page.** A tap on a version in Versions now opens it as the album page itself:
-  its tabs on a phone, its columns on a tablet or a computer. The version's own title, cover, tracks and their lengths
-  are shown, with its name and format under the artist. Play Now, Queue, Play Next, Shuffle and Radio play that copy,
-  and so does each track's Play now, Play next and Queue, one track or several selected (a track of a version could
-  not be played before). Credits, About and Versions are the album's. The heart, Listen later, Download to this phone
-  and Extra are left off a version's page, and Add to playlist for its tracks selected: each would act on the album,
-  not on that copy. Back returns to the album, in the list it was opened from (a genre's, say), so a library holding
-  two copies of one title can't swap them.
-  The sheet a version opened before is gone (the owner: "They must open the proper album view screens").
-- The album page's play buttons moved out of `app.js` into a module of their own, unchanged for an album.
-
-### Fixed
-- **A version no longer shows "the Core did not answer call N" when your server is slow.** The owner's log of
-  2026-12-16 22:22 shows the server slow to answer: the request for the version's album, or its tracks, went
-  unanswered within its time, the call's limit threw, and nothing caught it, so the route answered 500 with the bare
-  message and the sheet showed it. Class of error: a call's time limit thrown through a read that says "not yet" for
-  every other wait. Now it is "not yet": the page shows Loading… and asks again, and the versions list and an album's
-  track lengths do the same ("in time" said only when the call timed out). Unit tests make the server not answer each
-  of the three reads. A unit test now creates native mode as the server does and finds on it every service its routes
-  mount, so a service built and not passed on (the version page, in review) can't answer 500 again.
-
-## [2.1.2-t10] — 2026-12-17
-
-### Changed
-- **No ‹ › on the album's cover.** The previous and next album arrows on the cover's edges are gone, on every screen
-  size (the owner: swiping does the same). A sideways swipe on the album page, or the arrow keys on a keyboard, still
-  step to the album either side of the one opened. The stepping moved out of `app.js` into its own module.
-
-### Fixed
-- **On a desktop the arrow keys step after a mouse click opened the album.** The tile clicked kept the keyboard focus
-  behind the album page, and the keys answered only a focus on the page itself; with the arrows gone they are a
-  desktop's only way to step. A test now opens the album with the tile focused, as a real click leaves it.
-
-## [2.1.2-t9] — 2026-12-16
-
-### Fixed
-- **A restart no longer reads Roon's catalogue facts for the whole library again.** After each library read Rouen
-  walks every album's catalogue number, kinds and labels as Roon holds them (some 260 calls and a library read on each
-  of about three connections of its own, twenty minutes of work), then waits twelve hours. That wait was kept only in
-  memory, so every restart walked the whole library again: eleven times on 2026-12-16, on a server that was already
-  slow. Class of error: a schedule that must outlive the process kept only in the process. The last whole pass's time
-  is now kept in `data/roon-walk.json`, beside the saved sources, for the Roon server it was walked on and the code that
-  read it; another server's, an update that changes how the values are read, or a time that can't be read walks as
-  before. The board and the label scan see the kept pass as read. Design: `catalogue.md` §4. Gate:
-  `test/unit/roon-direct-edit-facts.test.js` (the restart, end to end) and `test/unit/roon-direct-walk-saved.test.js`.
-
-## [2.1.2-t8] — 2026-12-16
-
-### Fixed
-- **A slow answer from Roon no longer takes the whole connection down.** The owner's logs of 2026-12-16: from 22:18
-  the Core answered some reads in more than 10 seconds (a version's tracks, an album's formats, the edit-facts walk).
-  Each one made Rouen distrust the connection, so every album page said "The connection to your server is being
-  checked" for up to a minute, then the connection was replaced and the library read again (about 30 seconds of
-  "Your library hasn't been read on this connection yet"). Class of error: a plain read treated as if it could have
-  opened something on the server. A read that changes nothing and opens nothing (an album, its tracks, an artist,
-  genres, tags, edit facts, the queue, Listen later, device settings) now only fails for the caller after 10 seconds,
-  and only a read still unanswered a minute later makes the connection uncertain. Queries, pages, writes, plays, a
-  TIDAL or Qobuz album's read and the review's and services' quiet calls keep their rules. Design: `roon-native.md` §3,
-  "A slow answer"; `native-remote.md` §16.8. Gate: `test/unit/roon-direct-slow-read.test.js`.
-
-## [2.1.2-t7] — 2026-12-16
-
-### Changed
-- **Extra shows every picture in the album's folder, whatever its name or format.** The owner: "All image file formats
-  regardless of their names should show that are either within the folder with the tracks or a folder within the
-  tracks folder." Every folder inside the album's is read, at any depth, nearer folders first, up to 200 folders and
-  500 items (until now: two levels, 40 folders, 200 items). Still left out: a folder with music of its own that isn't
-  one of the album's discs (another album's, as when tracks lie loose in an artist's folder beside its albums), and a
-  NAS's own folders (`@eaDir`, `#recycle`, `#snapshot`, `$RECYCLE.BIN`). The front cover is listed like any other
-  picture, so an album whose folder holds only its cover has an Extra of one.
-- **Any picture format.** JPEG, PNG, GIF, WebP, AVIF, BMP, ICO and SVG are shown as they are. TIFF, PSD, Targa,
-  JPEG 2000, DDS, EXR, HDR, PCX, the PNM family, SGI, Sun raster, QOI, XBM/XPM/XWD, DPX, FITS, Photo CD and DNG are
-  shown through a JPEG the server makes with ffmpeg (`/api/album/file/view`, at most 3200px a side, kept in
-  `album-views/` up to 200 MB). JPEG XL, HEIC/HEIF, JPEG XR and cameras' raw files are given to the browser as they
-  are, which shows some of them (Safari: JPEG XL, HEIC). The page tries the other way when the first doesn't show. When
-  no way shows a picture, its slide says "This picture can't be shown here (.jxl)", and its tile is a picture symbol.
-  HEIC, HEIF, AVIF and SVG are never given to ffmpeg: it reads only part of a tiled HEIC or AVIF, and can't read SVG.
-- A tile is the picture itself only in a format every browser shows; any other tile is only the server's thumbnail,
-  so a raw file or a PSD is never downloaded to fill a tile. The viewer's JPEG of a big scan is given two minutes.
-- Every Extra file is sent with a Content-Security-Policy that lets nothing run, so an SVG opened on its own runs no
-  script. Thumbnails and the viewer's JPEGs are never made bigger than the picture.
-
-## [2.1.2-t6] — 2026-12-16
-
-### Fixed
-
-- **The Queue tab without the extension.** A queue holding more than 1,000 tracks, counting what it had already played,
-  was read only through Rouen's extension in Roon, so with the extension off the tab said it couldn't be read (HTTP
-  503). Rouen now reads queues of up to 4,000 through your server, and Select works on them too. A longer queue still
-  needs the extension, and when it isn't enabled the answer now says why. The class of error: a limit set below a real
-  queue's length, with the reason lost when the way back failed too. Tests now read a 1,204-track queue (the owner's)
-  and check that the 503 gives the reason. Design: `dev/design/native-remote.md` §19.7, `queue-select.md` §1.3.
-
-## [2.1.2-t5] — 2026-12-16
-
-### Added
-
-- **Booklets: an album's PDF booklet, paged.** A PDF in the album's folder shows in Extra with a booklet symbol, and a
-  tap opens it a page at a time, as big as it fits, swiped like the artwork, with "Page 3 of 24" at the foot; Back,
-  Escape or Android's back closes it. On a screen on its side, the booklet is the first slide of the Extra viewer, with
-  an Open booklet button. A booklet is read in parts, so a large one shows its first page without waiting for the
-  rest, and only the page shown and the ones either side are kept. A page that can't be drawn says so on its own
-  page. Drawn by pdf.js (Mozilla's, Apache-2.0), kept in Rouen and loaded only when a booklet is opened; Rouen for
-  Android fetches it from Rouen the first time rather than keeping a copy. Design: `dev/design/album-extra.md` §5–§6.
-
-## [2.1.2-t4] — 2026-12-16
-
-### Added
-
-- **Extra: an album's other artwork, from its folder in your music.** When the docker command mounts your music at
-  `/music`, the scans, inlays and other pictures in an album's folder (and its `Artwork/`, `Scans/` or disc folders)
-  show on its album page: an **EXTRA** tab on a phone, a section under the tracks on a tablet held upright, and an
-  Extra button beside Share on a screen on its side. A tap opens a viewer that swipes from picture to picture, full
-  width upright and full height on its side; Back, Escape or Android's back closes it. The front cover is left out,
-  as it is the page's own picture. Large scans are sent as small thumbnails for the grid, made once and kept in the
-  data folder. Nothing is written to your music, and an album with nothing extra shows no tab, section or button.
-  Booklets (PDF) follow in the next build. Design: `dev/design/album-extra.md`.
-
-### Changed
-
-- **Discover's settings are served from their own module** (`lib/routes/discover-settings.js`), moved out of
-  `index.js` unchanged, with their first tests.
-
-## [2.1.2-t3] — 2026-12-16
-
-### Fixed
-
-- The image builds again. Docker Hub turned away GitHub's build machines on 2026-12-16, and every image build stopped
-  before any of Rouen was built: the class of error is a build that reached Docker Hub itself. Its build tools
-  (BuildKit, QEMU) and Node's base image now come through Google's mirror of Docker Hub, as Go's already did, and a
-  check fails any workflow step or Dockerfile stage that reaches Docker Hub directly. The image is the same.
-
-## [2.1.2-t2] — 2026-12-16
-
-### Changed
-
-- **An album on the Shelf opens Rouen's own album page.** The case in front still turns over; once it has turned, the
-  album opens on the same album page as from the Library, Home or a search, in the Shelf's zone. Its Back (‹) returns
-  to the Shelf at the album you left. The Shelf's own album view is gone, and with it tapping the cover to go back.
-
-### Fixed
-
-- **"‹ Remote" over the cover of a Shelf album on a tablet in portrait, and a Shelf album that looked unlike every
-  other album in Rouen.** Class of error: two album views kept side by side, one drifting from the other. The gate is
-  `test/dom/shelf-handoff.test.js`, which has the Shelf hand its album to the album page and the page's Back return to
-  the Shelf where it was left.
-
-## [2.1.2-t1] — 2026-12-16
-
-### Changed
-
-- **The album page's corner button is Back (‹) at every size.** From a tablet up it was an ×, left over from when the
-  album view was a card over the page; it is now the same brass chevron as on a phone and on every other screen.
-
-### Fixed
-
-- **A brass outline round the Shelf on an iPad.** Closing an album or dismissing the help gave the shelf the keys, and
-  Safari drew its keyboard-focus ring round the whole shelf. Class of error: a focus ring left on a container the page
-  focuses itself. The gate is `test/dom/shelf-rows.test.js`, which focuses the shelf at phone, tablet and desktop sizes
-  and expects no outline.
-- **The album page's left column bounced on an iPad** while its middle and right columns stayed put. Class of error:
-  a scroller left out of the list that stops the bounce. The gate is `test/static/no-overscroll.test.js`, which now
-  names the album page's own scroller.
+- **A version opens as its own album page.**
+- **An album on the Shelf opens Rouen's own album page**, and the album page's corner button is Back (‹) at every size.
+- **No ‹ › arrows on the album's cover.**
 
 ## [2.1.1] — 2026-12-16
 
