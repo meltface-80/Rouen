@@ -151,7 +151,15 @@ landscape** (`object-fit: contain` within the screen less the safe areas).
   and an **Open booklet** button, which opens the booklet (§6); with the grid hidden on a screen held on its side, this
   is the way to a booklet there (the owner, 2026-12-16: "First slide in the viewer"). The count counts it.
 - **Swipe** left and right through the album's artwork (a finger that drags the item, which snaps to the next past a
-  quarter of the width or on a flick), the arrow keys on a keyboard, and a count at the foot ("3 of 12").
+  quarter of the width or on a flick), the arrow keys on a keyboard, and a count at the foot ("3 of 12"). A mouse's
+  drag is the same drag.
+- **‹ ›** at the sides on anything but a touch screen: a desktop, a laptop, a TV with a mouse or with its remote, the
+  same rule as the album page's own (`album-view-landscape.md` §4.2: not a pointer that is coarse and doesn't hover).
+  The owner, 2026-12-17, from the TV: "desktops need < and > on either side of the screen. Enough to be visible but
+  not to get in the way of what's showing, like a full screen pdf" (2.1.3-t4). A round button at the middle of each
+  side, inside the safe areas: dark and faint over what is shown, whole when the pointer is on it. The previous on the
+  left, the next on the right; none past either end, and none with one item. A press turns as a swipe does. Not in
+  the Tab order, and a press leaves the focus where it was: the arrow keys do the same. A touch screen shows none.
 - **‹** at the top left closes it, as every Back in Rouen (2.1.2-t1); Escape and Android's back close it too
   (`app-back.js`, before the album page itself), and focus goes back to the tile or button it was opened from. Tab
   stays on ‹. Closing the album page, or Now playing opening over it, closes the viewer.
@@ -169,9 +177,10 @@ landscape** (`object-fit: contain` within the screen less the safe areas).
 
 A booklet's tile, or its slide's Open booklet, opens the **booklet viewer**: the PDF paged, one page at a time, as big
 as it fits (full width in portrait, full height in landscape), swiped like the artwork (the same drag, flick, arrow
-keys), with "Page 3 of 24" at the foot and ‹ to close. It lies over the page, and over the artwork viewer when opened
-from it; ‹, Escape and Android's back (`app-back.js`, before the artwork viewer) close it alone, and focus goes back
-to the tile or the button it was opened from. Closing the album page, or Now playing opening over it, closes it too.
+keys, and ‹ › at the sides on anything but a touch screen, §5: none while it opens, nor over "couldn't be opened"),
+with "Page 3 of 24" at the foot and ‹ to close. It lies over the page, and over the artwork viewer when opened from it;
+‹, Escape and Android's back (`app-back.js`, before the artwork viewer) close it alone, and focus goes back to the tile
+or the button it was opened from. Closing the album page, or Now playing opening over it, closes it too.
 
 - Drawn by **pdf.js** (`pdfjs-dist`, Mozilla's, Apache-2.0), its legacy builds (the ones for older browsers and
   WebViews), two of them (§6.1): 6.5.438 in `public/vendor/pdfjs/` and 5.7.284 in `public/vendor/pdfjs-5/`, each kept

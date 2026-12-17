@@ -2,8 +2,9 @@
 /*
  * album-booklet.js — an album's booklet (2.1.2-t5, dev/design/album-extra.md §6): a PDF in the album's folder in
  * /music, opened from its tile in Extra's grid or from its slide in Extra's viewer (album-extra.js), paged one page at
- * a time: each page as big as it fits, swiped like the artwork (album-extra.js's pager), the arrow keys too, "Page 3 of
- * 24" at the foot, ‹ to close (Escape and Android's back as well, app-back.js), focus back where it was opened from.
+ * a time: each page as big as it fits, swiped like the artwork (album-extra.js's pager), the arrow keys too, and ‹ › at
+ * the sides on anything but a touch screen (album-extra.js's steps, 2.1.3-t4), "Page 3 of 24" at the foot, ‹ to close
+ * (Escape and Android's back as well, app-back.js), focus back where it was opened from.
  *
  * Drawn by pdf.js (pdfjs-dist's legacy builds), loaded only when a booklet is opened: 6.5 (public/vendor/pdfjs/, Safari
  * 18 and Chrome 125 on) where the browser is one it is made for (BUILDS), else 5.7
@@ -73,7 +74,7 @@
    *   ask: AbortController | null, proxy: any, note: HTMLElement | null }} Page
    * @typedef {{ wrap: HTMLElement, strip: HTMLElement, x: HTMLButtonElement, count: HTMLElement, msg: HTMLElement,
    *   at: number, n: number, pdf: any, task: any, pics: string, abort: AbortController, from: HTMLElement | null,
-   *   pages: Page[] }} Shown
+   *   pages: Page[], steps: () => void }} Shown
    */
   /** @type {Shown | null} */
   let b = null;
@@ -100,10 +101,14 @@
     wrap.append(strip, x, count, msg);
     document.body.appendChild(wrap);
     /** @type {Shown} */
-    const s = { wrap, strip, x, count, msg, at: 0, n: 0, pdf: null, task: null, pics: "", abort: new AbortController(), from: o.opener || null, pages: [] };
+    const s = { wrap, strip, x, count, msg, at: 0, n: 0, pdf: null, task: null, pics: "", abort: new AbortController(), from: o.opener || null,
+      pages: [], steps: () => {} };
     b = s;
     const pager = W.RouenAlbumExtra && W.RouenAlbumExtra.pager;
     if (pager) pager(wrap, { strip, at: () => s.at, n: () => s.n, go, live: () => b === s && s.n > 0 });
+    // ‹ › only over pages: none while it opens, nor over "couldn't be opened".
+    const steps = W.RouenAlbumExtra && W.RouenAlbumExtra.steps;
+    if (steps) s.steps = steps(wrap, { at: () => s.at, n: () => s.n, go, live: () => b === s && s.msg.hidden });
     x.focus({ preventScroll: true });
     void read(s, o.url);
   }
@@ -232,6 +237,7 @@
     s.msg.hidden = false;
     s.msg.textContent = FAILED;
     s.count.textContent = "";
+    s.steps();
   }
 
   /** To page i, sliding there or not. @param {number} i @param {boolean} slide */
@@ -242,6 +248,7 @@
     s.strip.style.transition = slide ? "transform .25s ease" : "none";
     s.strip.style.transform = `translateX(${-s.at * 100}%)`;
     if (s.msg.hidden) s.count.textContent = `Page ${s.at + 1} of ${s.n}`;
+    s.steps();
     s.pages.forEach((p, k) => { if (Math.abs(k - s.at) > 1) letGo(p); });
     for (const k of [s.at, s.at + 1, s.at - 1]) void draw(s, k);
   }
