@@ -20,7 +20,7 @@ function rec(offset, title, subtitle, own = true) {
 }
 const PAGE = { tracks: [{ oid: "1001", title: "Pigs on the Wing 1", subtitle: "Pink Floyd, Roger Waters", disc: 1 },
   { oid: "1002", title: "Dogs", subtitle: "Roger Waters, David Gilmour", disc: 1 }, { oid: "1003", title: "Pigs", subtitle: "Various Artists", disc: 2 }],
-discs: ["Disc 1", "Disc 2: Live"] };
+discs: ["Disc 1", "Disc 2: Live"], box: [{ n: 1, title: null }, { n: 2, title: "Live" }] };
 
 function rig(o = {}) {
   const albums = [rec(0, "Animals", "Pink Floyd"), rec(1, "Meddle", "Pink Floyd"), rec(2, "Wish You Were Here", "Pink Floyd", false)];
@@ -30,7 +30,7 @@ function rig(o = {}) {
   const reader = o.noPage ? null : { async read(album) {
     reads.push(album);
     if (o.readThrew) throw new TypeError("graph gone");
-    return o.why ? { why: o.why } : { page: o.page || PAGE };
+    return o.why ? (o.wait ? { why: o.why, wait: true } : { why: o.why }) : { page: o.page || PAGE };
   } };
   const player = o.noPlay ? null : { async track(album, track, zoneId, kind) {
     plays.push({ album, track: track.oid, zoneId, kind });
@@ -38,7 +38,11 @@ function rig(o = {}) {
     return o.played || { ok: true, invoked: { play_now: "Play Now", play_next: "Add Next", queue: "Queue" }[kind] };
   } };
   const page = createNativeAlbumPage({
-    official: async (...args) => { official.push(args); return { album: { title: "official" }, tracks: [], actions: [], offset: args[0] }; },
+    official: async (...args) => {
+      official.push(args);
+      if (o.officialThrew) throw Object.assign(new Error(o.officialThrew), o.stale ? { stale: true } : {});
+      return { album: { title: "official" }, tracks: [], actions: [], offset: args[0] };
+    },
     officialTrack: async (...args) => { officialTracks.push(args); return { invoked: "official", track: args[2] }; },
     page: () => reader, play: () => player, recordAt, normalize: (s) => s.toLowerCase().replace(/[^a-z0-9]/g, ""),
     remember: (...args) => { if (o.rememberThrew) throw new Error("db closed"); remembered.push(args); }, log: (l) => lines.push(l) });
@@ -54,14 +58,16 @@ test("the page from the server: the official one's shape, the official browse's 
   assert.deepEqual(r, { album: { title: "Animals", subtitle: "Pink Floyd", image_key: "k0" },
     tracks: [{ title: "Pigs on the Wing 1", subtitle: "Pink Floyd, Roger Waters", disc: 1 }, { title: "Dogs", subtitle: "Roger Waters, David Gilmour", disc: 1 },
       { title: "Pigs", subtitle: "Various Artists", disc: 2 }],
-    discs: ["Disc 1", "Disc 2: Live"], actions: ACTIONS.slice(), invoked: null, offset: 0, native: true,
+    discs: ["Disc 1", "Disc 2: Live"], box: [{ n: 1, title: null }, { n: 2, title: "Live" }], actions: ACTIONS.slice(), invoked: null, offset: 0, native: true,
     library_moved: false, partial: false, declared_tracks: null }, "no object id nor connection given out");
   assert.deepEqual(ACTIONS.map((a) => a.kind), ["play_now", "play_next", "queue", "radio"], "Universe.cs PlayAlbum(AlbumLite): no Shuffle");
   assert.equal(remembered.length, 0, "deferred: a cache fill never sits in front of the page");
   await tick();
   assert.deepEqual(remembered, [["Animals", "Pink Floyd", r.tracks]]);
   const one = rig({ page: { tracks: [{ oid: "1", title: "One", subtitle: "Pink Floyd" }], discs: null } });
-  assert.deepEqual((await one.page.openAlbum(1, { type: "decade", value: "1970s" }, null)).tracks, [{ title: "One", subtitle: "Pink Floyd" }]);
+  const plain = await one.page.openAlbum(1, { type: "decade", value: "1970s" }, null);
+  assert.deepEqual(plain.tracks, [{ title: "One", subtitle: "Pink Floyd" }]);
+  assert.equal(plain.box, null, "no box set: box is null (dev/design/box-sets.md §2)");
   const quiet = rig({ rememberThrew: true });
   await quiet.page.openAlbum(0, null, null);
   await tick();
@@ -131,7 +137,7 @@ test("/api/album answers what the page gave, with its artists, Listen later and 
       opened.push(args);
       if (args[0] === 9) { const e = new Error("moved"); e.stale = true; throw e; }
       return { album: { title: "Animals", subtitle: "Pink Floyd" }, tracks: [{ title: "Dogs", subtitle: "x" }], discs: null,
-        actions: [{ kind: "queue", title: "Queue", item_key: "k" }], offset: 3, native: true };
+        box: [{ n: 1, title: "Aerosmith" }, { n: 2, title: null }], actions: [{ kind: "queue", title: "Queue", item_key: "k" }], offset: 3, native: true };
     },
     withSource: (a) => Object.assign({ source: "library" }, a), splitCredit: (c) => [c], onListenLater: (t) => t === "Animals" });
   const call = async (query) => {
@@ -142,7 +148,8 @@ test("/api/album answers what the page gave, with its artists, Listen later and 
   const ok = await call({ offset: "3", title: "Animals", subtitle: "Pink Floyd" });
   assert.deepEqual(opened[0], [3, null, { title: "Animals", subtitle: "Pink Floyd" }]);
   assert.deepEqual(ok, { status: 200, body: { album: { source: "library", title: "Animals", subtitle: "Pink Floyd" }, tracks: [{ title: "Dogs", subtitle: "x" }],
-    discs: null, actions: [{ kind: "queue", title: "Queue" }], offset: 3, artists: ["Pink Floyd"], listen_later: true } });
+    discs: null, box: [{ n: 1, title: "Aerosmith" }, { n: 2, title: null }], actions: [{ kind: "queue", title: "Queue" }], offset: 3,
+    artists: ["Pink Floyd"], listen_later: true } });
   assert.equal((await call({ offset: "-1" })).status, 400);
   assert.deepEqual(await call({ offset: "9" }), { status: 409, body: { error: "moved" } });
   mountAlbum({ get: (p, h) => { handler = h; } }, { connected: () => null, parseFilter: () => null, openAlbum: async () => ({}), withSource: (a) => a,
@@ -166,4 +173,46 @@ test("2.0.10-t26 (§19.25): nativeAlbum: the server's tracks alone, nothing file
   assert.equal(await none.page.nativeAlbum(0, null, null), null);
   assert.equal(none.official.length, 0);
   assert.equal(await rig().page.nativeAlbum(2, null, null), null, "a record without the server's own album");
+});
+
+// #134 (the owner's log of 2026-12-16 22:18 and 22:22, no extension): native mode said "not yet" (a library read holding
+// the turn, the connection being checked), the official way was taken and threw "Not paired with a Roon Core yet", and
+// the page showed that, with no tracks. Not yet is said as not yet: native mode's own words, asked again.
+test("#134, THE one: native mode not yet and the official way failing too is 'not yet' in native mode's words", async () => {
+  const why = "The connection to your server is being checked.";
+  const w = rig({ why, wait: true, officialThrew: "Not paired with a Roon Core yet" });
+  await assert.rejects(w.page.openAlbum(0, null, { title: "Animals", subtitle: "Pink Floyd" }),
+    (e) => e.message === why && e.pending === true);
+  assert.equal(w.official.length, 1, "the official way was tried");
+  assert.ok(w.lines.some((l) => /official way failed too: Not paired with a Roon Core yet/.test(l)), w.lines.join("\n"));
+  const stale = rig({ why, wait: true, officialThrew: "moved", stale: true });
+  await assert.rejects(stale.page.openAlbum(0, null, null), (e) => e.stale === true && !e.pending && e.message === "moved");
+  const off = rig({ noPage: true, officialThrew: "Not paired with a Roon Core yet" });
+  await assert.rejects(off.page.openAlbum(0, null, null), (e) => !e.pending && e.message === "Not paired with a Roon Core yet",
+    "native mode off altogether: the official way's own words, as before");
+  const lasting = rig({ why: "Native mode is off.", officialThrew: "Not paired with a Roon Core yet" });
+  await assert.rejects(lasting.page.openAlbum(0, null, null), (e) => !e.pending && e.message === "Not paired with a Roon Core yet",
+    "a why that lasts (off, refused, not in the library): asking again would not change it; the official way's own words");
+  const threw = rig({ readThrew: true, officialThrew: "Not paired with a Roon Core yet" });
+  await assert.rejects(threw.page.openAlbum(0, null, null), (e) => !e.pending, "the reader throwing is no passing why");
+  const ok = rig({ why, wait: true });
+  assert.equal((await ok.page.openAlbum(0, null, null)).album.title, "official", "the official way answering: its page, as before");
+});
+
+test("#134: /api/album says not yet as a 503 the page asks again on, before it reaches your server too", async () => {
+  let handler = null;
+  const call = async (query) => {
+    let status = 200, body = null;
+    await handler({ query }, { status(c) { status = c; return this; }, json(b) { body = b; return this; } });
+    return { status, body };
+  };
+  mountAlbum({ get: (p, h) => { handler = h; } }, { connected: () => true, parseFilter: () => null,
+    openAlbum: async () => { throw Object.assign(new Error("Your server was busy (a library read) for longer than a page waits."), { pending: true }); },
+    withSource: (a) => a, splitCredit: () => [], onListenLater: () => false });
+  assert.deepEqual(await call({ offset: "1" }), { status: 503,
+    body: { error: "Your server was busy (a library read) for longer than a page waits.", pending: true } });
+  mountAlbum({ get: (p, h) => { handler = h; } }, { connected: () => false, parseFilter: () => null, openAlbum: async () => ({}),
+    withSource: (a) => a, splitCredit: () => [], onListenLater: () => false });
+  assert.deepEqual(await call({ offset: "1" }), { status: 503, body: { error: "Not paired with Roon Core yet", pending: true } },
+    "the words lib/roon-direct/unpaired.js readingWords turns into 'Reading your library…' while it is read");
 });

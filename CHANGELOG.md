@@ -6,6 +6,38 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.1.2] — 2026-12-17
+
+Box sets, an album's booklet and artwork, and fixes since v2.1.1.
+
+### What's new
+
+- **Box sets** (native mode): a box's discs, each disc's tracks under its own line with a play button, and a disc's
+  page showing the review of the album that disc is, not the box's.
+- **Extra on the album page**: the other pictures in the album's folder, in any format, and its PDF booklet, paged in
+  Rouen. Needs your music mounted at `/music` (the docker command does).
+
+### What's fixed
+
+- **A booklet didn't open on an older iPad** (iPadOS 16, Safari or Chrome); it now opens there too, in Rouen. Before
+  iPadOS 16.4 its pages are drawn by the server, which needs this version's Docker image (the in-app update keeps the
+  old one).
+- **A slow answer from Roon no longer takes the whole connection down**, and a restart no longer reads Roon's
+  catalogue facts for the whole library again.
+- **A version no longer says "the Core did not answer"** when your server is slow.
+- **An album page no longer says "Not paired with a Roon Core yet"** while your server is busy.
+- **Back from an album opened from search returns to the results**, and an album opened by Back opens at its top.
+- **The Queue tab without the extension** couldn't read a queue of more than 1,000 tracks; up to 4,000 now read.
+- **Random Album Radio no longer puts a random album in the middle** of a disc or tracks you played.
+- **On a desktop the arrow keys** step albums again after a mouse click opened one.
+- **On an iPad**: no brass outline round the Shelf, and the album page's left column no longer bounces.
+
+### What's changed
+
+- **A version opens as its own album page.**
+- **An album on the Shelf opens Rouen's own album page**, and the album page's corner button is Back (‹) at every size.
+- **No ‹ › arrows on the album's cover.**
+
 ## [2.1.1] — 2026-12-16
 
 Fixes and tweaks since v2.1.0, and a more robust, compliant Rouen under the hood.

@@ -25,7 +25,8 @@ Asked again the same day, "Album layout changes not done yet?": they were not; t
   wide layout is not brought over. This replaces, on a phone, the full-bleed cover of v1.7.84 and "portrait screens stay
   as they are for now" of 2026-10-27 (`album-view-landscape.md` §2.1), which the new request supersedes.
 - **Now playing** shares the page (`#album-modal.np-mode`) and does not change (the owner, 2026-10-28: "Keep it as it is").
-- **The Shelf's album view** (`shelf-back.js`) is a separate page and does not change in this build.
+- **The Shelf's album view** (`shelf-back.js`) is a separate page and does not change in this build. (Since 2.1.2-t2
+  the Shelf opens this very page: `album-view.md` §7.)
 
 ## 3. The screen, top to bottom (a phone held upright, the album view only)
 
@@ -46,11 +47,12 @@ Asked again the same day, "Album layout changes not done yet?": they were not; t
 7. **The buttons**: Play now, Queue, heart, ⋯ — as they are.
 8. **The tabs: TRACKS · CREDITS · ABOUT.** 13px, 700, letter-spacing .06em, uppercase, `padding: 12px 0 10px`;
    inactive `--text-faint`, active `--text` with a 2px `--accent` line only as wide as its word; centred, gap 18px,
-   `padding: 0 44px` (clear of Back and Share), a 1px `--border` line under the row. The row stays at the top of the
+   no side padding (2.1.2: centred, a few tabs are clear of Back and Share; five take the room evenly; the
+   `padding: 0 44px` before then only mattered once they overflowed), a 1px `--border` line under the row. The row stays at the top of the
    screen as the page scrolls (sticky, under the status bar), with no ground of its own: what scrolls up past the line
    under it is clipped away, so the glow and the page show behind the words, never a track (Mandarin's items 358, 375).
    Every opening of an album is on TRACKS (another copy of it too); Now playing over it and Back return to the tab it
-   was left on. A tab tapped with the page scrolled past the tabs shows its start under them. A fourth, **VERSIONS**, shows once the album is known to have another version (v2.0.3-t16, `album-versions.md` §3.1).
+   was left on. A tab tapped with the page scrolled past the tabs shows its start under them. A fourth, **VERSIONS**, shows once the album is known to have another version (v2.0.3-t16, `album-versions.md` §3.1). A fifth, **EXTRA**, last, shows once the album has a picture or a booklet in its folder (2.1.2-t4; any picture, the cover too, since 2.1.2-t7: `album-extra.md` §4); five tabs still fit a phone's width. A box set's **DISCS** comes after TRACKS (2.1.2, `box-sets.md` §3); the bar is centred only while it fits, and scrolls sideways from its first tab when it does not.
 9. **TRACKS**: the track rows as they are, without the "TRACKS" heading.
 10. **CREDITS**: the credits list as it is (picture, name, roles, tracks; eight, then More), without its heading. None
     known, once the answer is in (not while it is asked, nor when it could not be): "No credits known for this album yet" (Mandarin's words)

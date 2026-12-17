@@ -558,9 +558,6 @@
     container.textContent = "";
     container.appendChild(frag);
     if (left) container.scrollLeft = left;
-    // The album view open from this row: its previous / next hints say what is
-    // beside it NOW, not what was there when it opened.
-    if (albumNavParent === container) paintAlbumSteps();
   }
   function reconcileTiles(container, albums, build) {
     paintRow(container, (albums || []).map(a => ({ key: albumTileKey(a), build: () => build(a) })));
@@ -3040,7 +3037,7 @@
       })));
       return;
     }
-    if (!currentAlbum) { showToast("No album open", "error"); return; }
+    if (!currentAlbum || currentAlbum.version) { showToast(currentAlbum ? "A version's tracks can't be added to a playlist" : "No album open", "error"); return; }
     const picks = trackSelected.slice().sort((a, b) => a.index - b.index);
     if (!picks.length) return;
     const entries = picks.map(p => ({
@@ -3053,7 +3050,8 @@
       album_filter_parent: currentDetailFilter && currentDetailFilter.parent ? currentDetailFilter.parent : "",
       album_title:    currentAlbum.title || "",
       album_subtitle: currentAlbum.subtitle || "",
-      track_index:    p.index,
+      // A disc's page: the track's place in its box's list (box-sets.md).
+      track_index:    window.RouenAlbumDiscs ? window.RouenAlbumDiscs.index(currentAlbum, p.index) : p.index,
       title:          p.title,
       subtitle:       currentAlbum.subtitle || "",
       image_key:      currentAlbum.image_key || null,
@@ -5543,9 +5541,9 @@
     const noun = kind === "tracks" ? "track" : "album";
     if (selMenuTitle) selMenuTitle.textContent = `${n} ${noun}${n === 1 ? "" : "s"} selected`;
     const addItem = selMenu && selMenu.querySelector('[data-sel-act="add"]');
-    // Albums are allowed. Adding one stores its tracks, which means reading the
-    // album on the Core first — see /api/user-playlists/add-albums.
-    if (addItem) addItem.classList.remove("hidden");
+    // Albums are allowed (/api/user-playlists/add-albums reads each on the Core). A version's tracks are not (2.1.2-t11,
+    // album-versions.md §3.3): the add names the album, so it would add the album's tracks, not that copy's.
+    if (addItem) addItem.classList.toggle("hidden", kind === "tracks" && !!(currentAlbum && currentAlbum.version));
     // Listen later is for albums; a track cannot be put aside on its own.
     const laterItem = selMenu && selMenu.querySelector('[data-sel-act="later"]');
     if (laterItem) laterItem.classList.toggle("hidden", kind !== "albums");
@@ -5947,7 +5945,7 @@
   const trackRowHooks = {
     selecting: () => trackSelectMode,
     select: (li, t, idx) => toggleTrackSelected(li, t, idx),
-    toggle: (li, t, idx) => toggleTrackActions(li, t, idx),
+    toggle: (li, t, idx) => window.RouenAlbumPlay.row(li, t, idx),   // its Play now / Play next / Queue (album-play.js)
     // A long press starts selecting with this track picked — same rule as the album grid (Mandarin v0.7.0).
     longPress: (li, t, idx) => addLongPress(li, () => {
       if (trackSelectMode) return;
@@ -5978,10 +5976,10 @@
     } else {
       npReturn = null;
     }
-    // A suggestion opened from the share card over Now playing or an album (streaming.js find, 2.0.6-t14): its Back goes
-    // back there. Any other open forgets it.
-    albumBack = opts.back && currentAlbum && !modal.classList.contains("hidden")
-      ? { album: currentAlbum, opts: { source: currentSource, zoneId: currentSourceZoneId, filter: currentDetailFilter } } : null;
+    // A suggestion opened from the share card over Now playing or an album (streaming.js find, 2.0.6-t14), or a version's
+    // page (2.1.2-t11): its Back goes back there, or to the page `back` names. Any other open forgets it.
+    albumBack = opts.back && currentAlbum && !modal.classList.contains("hidden") ? (typeof opts.back === "object" ? opts.back
+      : { album: currentAlbum, opts: { source: currentSource, zoneId: currentSourceZoneId, filter: currentDetailFilter } }) : null;
     // Album select mode and track select mode both drive the one top-bar menu,
     // so they must never be live together. Opening an album ends the grid
     // selection rather than leaving a count behind that the menu would then
@@ -6013,7 +6011,6 @@
     } catch (e) { /* ignore */ }
 
     const isNP = currentSource === "now-playing";
-    resetModalScroll();   // a reopened modal must never start mid-scroll
 
     // Tabs visible only in now-playing mode
     const tabsEl = document.getElementById("modal-tabs");
@@ -6040,7 +6037,7 @@
     setModalAmbient(cover);
     modal.classList.remove("hidden");
     document.body.style.overflow = "hidden";
-    paintAlbumSteps();
+    resetModalScroll();   // never mid-scroll: once shown, as a scrollTop set while hidden is ignored, the old one kept
 
     if (isNP) {
       // The now-playing screen is driven live by the transport poll loop;
@@ -6057,19 +6054,16 @@
       });
       fetchAlbumExtras(album).catch(() => { /* extras are non-critical — modal still opens */ });
     }
-    // What was below the last album's review goes, whatever this one is.
-    resetMoreSections();
-    if (!isNP) fetchAlbumMore(album).catch(() => { /* below the review: non-critical, like the extras */ });
+    // Below the review (public/album-more.js, moved out in 2.1.2): what was there goes, whatever this album is.
+    window.RouenAlbumMore.reset();
+    if (!isNP) window.RouenAlbumMore.fetch(album, {
+      tile: buildAlbumTile, open: openAlbum, art: loadArt, size: tileImgSize, external: laterExternalArt,
+      artist: openArtistFromAlbum, mine: () => album === currentAlbum && !modal.classList.contains("hidden")
+    }).catch(() => { /* below the review: non-critical, like the extras */ });
   }
 
-  // Why an album view couldn't open; a suggestion Roon's search can't name (a 409, 2.0.6-t14) says so and offers it.
-  function showOpenError(album, err) {
-    // Kept rows never stay up for an album the server could not open (device-cache.md §3.1).
-    window.RouenAlbumTracks.failed(modalTracks, album, trackRowHooks);
-    const said = album.suggested && err.status === 409 ? "Roon's search didn't find this album by its title and artist." : err.message;
-    modalActs.innerHTML = `<div class="modal-error">${escapeHtml(said)}</div>`;
-    if (album.suggested && window.RouenStreaming) window.RouenStreaming.offerSearch(modalActs, album);
-  }
+  // Why an album view couldn't open (album-ask.js, moved out in 2.1.2, loaded before this file).
+  function showOpenError(album, err) { window.RouenAlbumAsk.failed({ tracks: modalTracks, acts: modalActs, hooks: trackRowHooks }, album, err); }
 
   // Put the modal's scroller back to the top.
   //
@@ -6548,25 +6542,15 @@
     // same as its Back: it returns to the album it replaced, if there was one.
     if (modal.classList.contains("np-mode")) leaveNowPlaying();
     else if (albumBack) { const b = albumBack; closeModal(); openAlbum(b.album, b.opts); }
+    // An album the Shelf opened (2.1.2-t2): its ‹ goes back to the Shelf, the page left as it is meanwhile (shelf-handoff.js).
+    else if (currentSource === "shelf") window.RouenShelfHandoff.back();
     else closeModal();
   });
 
   // ---------------------------------------------------------------------------
-  // ALBUM VIEW: PREVIOUS / NEXT (v1.8.66).
-  //
-  // Asked for on the Roon forum: "When looking at a detail card, I'd love to be
-  // able to swipe left or right to see previous/next." Previous and next are the
-  // album tiles either side of the one the card was opened from — the same row,
-  // wall, artist page or label page — so a swipe walks the list the user was
-  // looking at. A step CLICKS that tile rather than calling openAlbum itself,
-  // because each screen opens its albums its own way (Home's tiles insist on
-  // full-library offsets, a genre wall's resolve inside the genre) and the tile
-  // is the one place that knows which.
-  //
-  // Three ways to step, one function: a sideways swipe on the card, the quiet
-  // chevrons on the cover, and the arrow keys. None of them on Now playing (the
-  // zone's screen, not a list), during a track selection, or when nothing is
-  // there that way.
+  // ALBUM VIEW: PREVIOUS / NEXT (v1.8.66) — a sideways swipe on the card, or the
+  // arrow keys, steps to the album tile either side of the one the card was
+  // opened from (public/album-steps.js; the cover's chevrons went in 2.1.2-t10).
   // ---------------------------------------------------------------------------
   // The tile the open album came from — found again by key if a live re-read
   // replaced it with an identical one (paintRow reuses nodes, so that is rare).
@@ -6578,185 +6562,7 @@
     }
     return null;
   }
-  // The nearest album tile that way, passing over everything else in the list:
-  // section headings, the artist's bio, the "Play something unheard" tile,
-  // skeletons.
-  function albumNeighbour(dir) {
-    let el = albumNavFrom();
-    while (el && (el = dir > 0 ? el.nextElementSibling : el.previousElementSibling)) {
-      if (el.__albumNav && !el.classList.contains("skeleton")) return el;
-    }
-    return null;
-  }
-  function albumStepping() {
-    return !!(modal && !modal.classList.contains("hidden") && !modal.classList.contains("np-mode") &&
-              !trackSelectMode);
-  }
-  function paintAlbumSteps() {
-    const ok = albumStepping();
-    const prev = document.getElementById("modal-prev");
-    const next = document.getElementById("modal-next");
-    if (prev) prev.classList.toggle("hidden", !(ok && albumNeighbour(-1)));
-    if (next) next.classList.toggle("hidden", !(ok && albumNeighbour(+1)));
-  }
-  // Keep the list under the card on the album being looked at, so closing the
-  // card lands on it rather than on the one the walk started from. By hand,
-  // not scrollIntoView: that may scroll every ancestor that can be scrolled,
-  // and the window must never be (see pinWindow).
-  function revealTile(tile) {
-    const row = tile.parentElement;
-    if (row && row.scrollWidth > row.clientWidth + 1) {
-      const r = tile.getBoundingClientRect(), c = row.getBoundingClientRect();
-      if (r.left < c.left) row.scrollLeft -= (c.left - r.left) + 16;
-      else if (r.right > c.right) row.scrollLeft += (r.right - c.right) + 16;
-    }
-    const main = document.querySelector("main");
-    if (main) {
-      // Published on the shell (.app), so read where it is inherited: from
-      // <html> it is not set at all, and the bar overlays the top of <main>.
-      const topbar = parseFloat(getComputedStyle(main).getPropertyValue("--topbar-h")) || 0;
-      const r = tile.getBoundingClientRect(), c = main.getBoundingClientRect();
-      const top = c.top + topbar + 8, bottom = c.bottom - 120;   // clear of the bar and the transport pill
-      if (r.top < top) main.scrollTop -= (top - r.top);
-      else if (r.bottom > bottom) main.scrollTop += (r.bottom - bottom);
-    }
-  }
-  const modalBodyEl = modal ? modal.querySelector(".modal-body") : null;
-  function clearAlbumDrag() {
-    if (!modalBodyEl) return;
-    modalBodyEl.style.transform = "";
-    modalBodyEl.style.opacity = "";
-  }
-  // Play a short animation on the card that NOTHING waits for. The step
-  // itself has already happened by the time this runs: a step that waited for
-  // `onfinish` would be stranded whenever the animation clock stops — a page
-  // put in the background mid-swipe pauses every animation on it. The timer is
-  // a safety net for the same case: the card is never left drawn at the
-  // animation's first frame.
-  function animateCard(frames, ms) {
-    const still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (!modalBodyEl || still || typeof modalBodyEl.animate !== "function") return;
-    const a = modalBodyEl.animate(frames, { duration: ms, easing: "ease-out" });
-    setTimeout(() => {
-      try { a.cancel(); } catch (e) { /* already finished and gone — nothing to undo */ }
-    }, ms + 400);
-  }
-  function stepAlbum(dir) {
-    if (!albumStepping()) return false;
-    const to = albumNeighbour(dir);
-    if (!to) return false;
-    clearAlbumDrag();
-    // The tile's own opener: openAlbum repaints the card synchronously, and the
-    // tile becomes the one the NEXT step counts from.
-    to.click();
-    revealTile(to);
-    // The new album arrives from the side the finger came from.
-    const w = Math.round(Math.min(90, window.innerWidth * 0.25));
-    animateCard([{ transform: "translateX(" + (dir > 0 ? w : -w) + "px)", opacity: 0.4 },
-                 { transform: "translateX(0px)", opacity: 1 }], 200);
-    return true;
-  }
-  {
-    const prev = document.getElementById("modal-prev");
-    const next = document.getElementById("modal-next");
-    // stopPropagation: the cover sits inside the card, and a tap meant for the
-    // chevron is not a tap on anything under it.
-    if (prev) prev.addEventListener("click", (e) => { e.stopPropagation(); stepAlbum(-1); });
-    if (next) next.addEventListener("click", (e) => { e.stopPropagation(); stepAlbum(+1); });
-  }
-  // Nothing is open over the card. Every sheet, dialog and overlay stacks above
-  // the album view, so whatever is hit at the middle of the card's visible part
-  // says whether the album view still has the screen — one question that
-  // covers them all, including ones added later.
-  function albumViewOnTop() {
-    if (!modalBodyEl) return false;
-    const b = modalBodyEl.getBoundingClientRect();
-    const l = Math.max(b.left, 0), r = Math.min(b.right, window.innerWidth);
-    const t = Math.max(b.top, 0), btm = Math.min(b.bottom, window.innerHeight);
-    if (r <= l || btm <= t) return false;
-    const hit = document.elementFromPoint((l + r) / 2, (t + btm) / 2);
-    return !!hit && modal.contains(hit);
-  }
-  // The arrow keys, while the album view itself has the keyboard — not from a
-  // text field, and not with a sheet or dialog open over the card: the album
-  // would change underneath something that was opened about it.
-  document.addEventListener("keydown", (e) => {
-    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-    if (!albumStepping()) return;
-    const t = e.target;
-    if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
-    if (t && t !== document && t !== document.body && !modal.contains(t)) return;
-    if (!albumViewOnTop()) return;
-    if (stepAlbum(e.key === "ArrowRight" ? +1 : -1)) e.preventDefault();
-  });
-  // The swipe. Passive listeners, so vertical scrolling of the card is never
-  // held up: the gesture is only claimed once it has gone clearly sideways,
-  // and then only followed (a third of the distance, as a cue), never
-  // prevented. Not from the screen's edges (the system's own back gestures
-  // start there), not from a control that drags (a slider), and not from
-  // inside something that scrolls sideways itself.
-  if (modalBodyEl) {
-    const EDGE = 24;
-    let sx = 0, sy = 0, axis = null, tracking = false;
-    const scrollsSideways = (el) => {
-      for (; el && el !== modalBodyEl; el = el.parentElement) {
-        if (el.scrollWidth > el.clientWidth + 1) {
-          const ox = getComputedStyle(el).overflowX;
-          if (ox === "auto" || ox === "scroll") return true;
-        }
-      }
-      return false;
-    };
-    const springBack = () => {
-      const from = modalBodyEl.style.transform;
-      if (!from) return;
-      const fromOpacity = modalBodyEl.style.opacity || "1";
-      // Cleared first: the animation draws over the inline style while it
-      // runs, and when it ends (or is cut short) the card is where it belongs.
-      clearAlbumDrag();
-      animateCard([{ transform: from, opacity: fromOpacity },
-                   { transform: "translateX(0px)", opacity: 1 }], 160);
-    };
-    modalBodyEl.addEventListener("touchstart", (e) => {
-      // A second finger ends the swipe: put back a card the first one moved.
-      if (tracking) springBack();
-      tracking = false;
-      if (e.touches.length !== 1 || !albumStepping()) return;
-      const t = e.touches[0];
-      if (t.clientX < EDGE || t.clientX > window.innerWidth - EDGE) return;
-      const tag = e.target && e.target.tagName;
-      if (/^(INPUT|TEXTAREA|SELECT)$/.test(tag || "") || scrollsSideways(e.target)) return;
-      sx = t.clientX; sy = t.clientY; axis = null; tracking = true;
-    }, { passive: true });
-    modalBodyEl.addEventListener("touchmove", (e) => {
-      if (!tracking || e.touches.length !== 1) return;
-      const t = e.touches[0], dx = t.clientX - sx, dy = t.clientY - sy;
-      if (!axis && (Math.abs(dx) > 10 || Math.abs(dy) > 10)) {
-        axis = Math.abs(dx) > Math.abs(dy) * 1.3 ? "x" : "y";
-      }
-      if (axis !== "x") return;
-      // Followed only towards a neighbour that exists: dragging at an end of the
-      // list does nothing, which says so as plainly as a bounce would.
-      if (!albumNeighbour(dx < 0 ? +1 : -1)) { clearAlbumDrag(); return; }
-      modalBodyEl.style.transform = "translateX(" + Math.round(dx / 3) + "px)";
-      modalBodyEl.style.opacity = String(Math.max(0.55, 1 - Math.abs(dx) / 700));
-    }, { passive: true });
-    modalBodyEl.addEventListener("touchend", (e) => {
-      if (!tracking) return;
-      tracking = false;
-      const t = e.changedTouches[0];
-      const dx = t.clientX - sx, dy = t.clientY - sy;
-      const far = Math.abs(dx) > Math.max(60, window.innerWidth * 0.18) && Math.abs(dx) > Math.abs(dy) * 1.3;
-      if (axis === "x" && far && stepAlbum(dx < 0 ? +1 : -1)) return;
-      springBack();
-    }, { passive: true });
-    modalBodyEl.addEventListener("touchcancel", () => {
-      if (!tracking) return;
-      tracking = false;
-      springBack();
-    }, { passive: true });
-  }
+  if (modal) window.RouenAlbumSteps.install({ modal, from: albumNavFrom, selecting: () => trackSelectMode });
   // np-mode's top-left Back (v1.8.75; it was Home, which always went Home):
   // back to the screen before the mini player was tapped — the album that was
   // open, or the screen under the modal, which closing leaves exactly as it was.
@@ -6765,14 +6571,13 @@
     npReturn = null;
     closeModal();
     if (!back) return;
-    // Reopened as if from its tile, so previous / next, the swipe and the
-    // arrow keys still walk the list it came from.
+    // Reopened as if from its tile, so the swipe and the arrow keys still walk
+    // the list it came from.
     pendingNavTile = back.navTile && back.navTile.isConnected ? back.navTile : null;
     try { openAlbum(back.album, back.opts); }
     finally { pendingNavTile = null; }
     if (!albumNavTile && back.navParent) {
       albumNavTile = back.navTile; albumNavParent = back.navParent; albumNavKey = back.navKey;
-      paintAlbumSteps();
     }
     // And scrolled back to where it was, once the track list is long enough to hold it again (album-view.js).
     window.RouenAlbumView.restoreScroll(modal, back.scroll, () => !modal.classList.contains("hidden") && currentAlbum === back.album);
@@ -6780,23 +6585,8 @@
   const modalHomeBtn = document.getElementById("modal-home-btn");
   if (modalHomeBtn) modalHomeBtn.addEventListener("click", leaveNowPlaying);
 
-  // The album view's corner button names what it does at each size: a back
-  // chevron while the album view fills the screen, an × from 720px up, where it
-  // is a card over the page (the glyph swaps in CSS at the same width).
+  // The album view's corner button is Back at every size (2.1.2-t1; its markup's label, album-view.js).
   {
-    const closeBtn = document.getElementById("modal-close-btn");
-    const card = window.matchMedia ? window.matchMedia("(min-width: 720px)") : null;
-    const label = () => {
-      if (!closeBtn) return;
-      const word = card && card.matches ? "Close" : "Back";
-      closeBtn.setAttribute("aria-label", word);
-      closeBtn.title = word;
-    };
-    label();
-    if (card) {
-      if (card.addEventListener) card.addEventListener("change", label);
-      else if (card.addListener) card.addListener(label);   // older Safari
-    }
     // Now playing's corner button: on a desktop — a large screen driven by a
     // mouse — it CLOSES the screen (×), full size or reduced; on a phone or a
     // tablet it goes BACK (‹). The same test as the CSS that swaps the glyph,
@@ -6947,7 +6737,12 @@
     // instead of returning whatever album now sits at that position.
     const idQS = `&title=${encodeURIComponent(album.title || "")}` +
                  `&subtitle=${encodeURIComponent(album.subtitle || "")}`;
-    const r = await fetch(`/api/album?offset=${album.offset}${idQS}${filterQSOf(currentDetailFilter)}`);
+    // A version's page (2.1.2-t11) is its own route's (album-version-page.js); any other's "not yet" (a 503 with
+    // pending) is asked again while it is open (album-ask.js, #134).
+    const VP = window.RouenVersionPage;
+    const r = !album.version ? await window.RouenAlbumAsk(`/api/album?offset=${album.offset}${idQS}${filterQSOf(currentDetailFilter)}`, () => album === currentAlbum)
+      : VP ? await VP.detail(album) : null;
+    if (!r) throw new Error("Rouen is still starting: open this version again.");
     if (!r.ok) {
       // Gone, or not what was asked for: its kept list is forgotten, whichever album is open by now (device-cache.md §3.1).
       if (r.status === 404 || r.status === 409) window.RouenAlbumTracks.forget(album);
@@ -6960,6 +6755,8 @@
     // waited — bail rather than render album A's rows (whose tap handlers
     // would fire against album B's offset). Same guard as fetchAlbumExtras.
     if (album !== currentAlbum) return;
+    // A box set's Discs, and a disc's page given its own tracks (public/album-discs.js, box-sets.md).
+    if (window.RouenAlbumDiscs) window.RouenAlbumDiscs.answer(album, j);
 
     // The server corrects the offset when the stale-offset defense relocated
     // the album — adopt it so Play/Queue and per-track actions use the fresh
@@ -6980,7 +6777,7 @@
       const expectedNorm = currentAlbum ? (currentAlbum.title || "").toLowerCase().trim() : "";
       const returnedNorm = (j.album.title || "").toLowerCase().trim();
       // A suggestion opened by its name (2.0.6-t14) takes Roon's: the record Roon found, its tracks and its play.
-      if (!expectedNorm || returnedNorm === expectedNorm || album.suggested) {
+      if (!expectedNorm || returnedNorm === expectedNorm || album.suggested || album.version) {
         modalTitle.textContent = j.album.title;
       }
     }
@@ -6992,8 +6789,11 @@
     }
 
     // The action row and its heart: public/album-actions.js (v1.9.27).
+    // A version's page: no heart, Listen later or download, which would act on the album, not this copy (2.1.2-t11).
+    // A disc's page keeps the box's heart and Listen later; its download, of that disc alone, is to come (box-sets.md).
+    const own = !album.version;
     const playable = window.RouenAlbumActions.build({ row: modalActs, answer: j, album, invoke, setListenLater,
-      toast: showToast, buildOverflowMenu });
+      toast: showToast, buildOverflowMenu, heart: own, listenLater: own, download: own && !album.disc });
     if (!playable) {
       // "No playback actions available" was true and useless — it described
       // our own empty array rather than anything the user could act on. When
@@ -7016,7 +6816,7 @@
     // rows up when they are these tracks, and keeps the list for the next opening (device-cache.md §3.1, 2.0.10-t41).
     const trackList = j.tracks || [];
     // Who played, sang, wrote and made it (public/album-credits.js, v1.9.70-t1), once the tracks are known.
-    window.RouenAlbumCredits.show(album, trackList.length, { open: openArtistFromAlbum, mine: () => album === currentAlbum && !modal.classList.contains("hidden") && !modal.classList.contains("np-mode") });
+    window.RouenAlbumCredits.show(album, window.RouenAlbumDiscs ? window.RouenAlbumDiscs.count(album, trackList.length) : trackList.length, { open: openArtistFromAlbum, mine: () => album === currentAlbum && !modal.classList.contains("hidden") && !modal.classList.contains("np-mode") });
     // A thin or empty answer is now distinguishable from an album that really
     // has no tracks: Roon declares how many rows the level holds, so we know
     // when it sent fewer. Previously the whole section was hidden and an album
@@ -7051,9 +6851,8 @@
     modalTracks.classList.add("is-selecting");
     // An open action row and a selection are two different intents; leaving
     // the row expanded under a set of circles reads as both at once.
-    modalTracks.querySelectorAll(".t-row.is-open").forEach(closeTrackRow);
+    modalTracks.querySelectorAll(".t-row.is-open").forEach((li) => window.RouenAlbumPlay.closeRow(li));
     updateTrackSelection();
-    paintAlbumSteps();   // no stepping away from a selection being made
   }
 
   function exitTrackSelectMode() {
@@ -7069,7 +6868,6 @@
       });
     }
     refreshSelectMenu("tracks", 0);
-    paintAlbumSteps();
   }
 
   function toggleTrackSelected(li, track, index) {
@@ -7087,138 +6885,12 @@
     refreshSelectMenu("tracks", trackSelected.length);
   }
 
-  // Play or queue the selected tracks, in the order they appear on the ALBUM —
-  // not the order they were tapped. Someone ticking four tracks expects the
-  // record's running order, not a record of their own clicking.
-  //
-  // These go one at a time on purpose: /api/play-track has no batch form, and
-  // firing them in parallel would interleave into an arbitrary queue order.
-  async function invokeTrackMulti(kind) {
-    const zone = selectedZoneId;
-    if (!zone) { showToast("Pick a zone first", "error"); return; }
-    if (!currentAlbum) { showToast("No album open", "error"); return; }
-    const picks = trackSelected.slice().sort((a, b) => a.index - b.index);
-    if (!picks.length) return;
-    // Play next, several at once (Mandarin v0.6.22): every one goes in
-    // straight after the track playing, so each lands IN FRONT of the one sent
-    // before it. Sent last to first, they end up in album order — the same
-    // assumption lib/queue-history.js's playNextSendOrder names.
-    if (kind === "play_next") picks.reverse();
-
-    let queued = 0, failed = 0, firstError = "";
-    for (let i = 0; i < picks.length; i++) {
-      const p = picks[i];
-      if (picks.length > 3) showToast(`Adding track ${i + 1} of ${picks.length}…`);
-      try {
-        const r = await fetch("/api/play-track", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            offset: currentAlbum.offset,
-            track: p.index,
-            title: p.title,
-            zone_or_output_id: zone,
-            // Only the FIRST track honours Play now; the rest queue behind it.
-            // Sending play_now for each would leave the last track playing
-            // alone, having wiped the ones before it. Play next is every one,
-            // last to first (above).
-            kind: (kind === "play_next" || i === 0 ? kind : "queue"),
-            album_title: currentAlbum.title || "",
-            album_subtitle: currentAlbum.subtitle || "",
-            filter_type:   currentDetailFilter ? currentDetailFilter.type   : "",
-            filter_value:  currentDetailFilter ? currentDetailFilter.value  : "",
-            filter_parent: currentDetailFilter && currentDetailFilter.parent ? currentDetailFilter.parent : ""
-          })
-        });
-        const j = await r.json().catch(() => ({}));
-        if (!r.ok) { failed++; if (!firstError) firstError = j.error || `HTTP ${r.status}`; }
-        else queued++;
-      } catch (e) {
-        failed++;
-        if (!firstError) firstError = "Couldn't reach the extension";
-      }
-    }
-
-    if (!queued) {
-      showToast(firstError || "Roon refused those tracks", "error", TOAST_REPORT_MS);
-      return;
-    }
-    const verb = kind === "queue" ? "Queued" : kind === "play_next" ? "Playing next:" : "Playing";
-    let msg = `${verb} ${queued} track${queued === 1 ? "" : "s"}`;
-    if (failed) msg += ` (${failed} failed: ${firstError})`;
-    showToast(msg, failed ? "error" : null, TOAST_REPORT_MS);
-    exitTrackSelectMode();
-  }
-
-  // Expand/collapse the per-track action row. Only one row is open at a time.
-  function closeTrackRow(li) {
-    li.classList.remove("is-open");
-    const row = li.querySelector(".t-actions");
-    if (row) row.remove();
-  }
-  function toggleTrackActions(li, track, index) {
-    const wasOpen = li.classList.contains("is-open");
-    const open = modalTracks.querySelector("li.is-open");
-    if (open) closeTrackRow(open);
-    if (wasOpen) return;
-
-    li.classList.add("is-open");
-    const row = document.createElement("div");
-    row.className = "t-actions";
-    const mk = (label, kind, primary) => {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.className = "action-btn t-act" + (primary ? " primary" : "");
-      b.textContent = label;
-      b.addEventListener("click", () => invokeTrack(kind, b, track, index, li));
-      return b;
-    };
-    row.appendChild(mk("Play now", "play_now", true));
-    // Play next (Mandarin v0.6.22): straight after the track playing, the rest
-    // of the queue moved down behind it.
-    row.appendChild(mk("Play next", "play_next", false));
-    row.appendChild(mk("Queue", "queue", false));
-    li.appendChild(row);
-  }
-
-  // Mirrors invoke() for a single track (same zone + filter handling).
-  async function invokeTrack(kind, btn, track, index, li) {
-    if (!currentAlbum) return;
-    if (!selectedZoneId) { showToast("Pick a zone first", "error"); return; }
-    const orig = btn.textContent;
-    btn.disabled = true; btn.textContent = "…";
-    try {
-      const r = await fetch("/api/play-track", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          offset: currentAlbum.offset,
-          track:  index,
-          title:  track.title || "",
-          zone_or_output_id: selectedZoneId,
-          kind,
-          // The album's own identity, so a drifted offset is relocated rather
-          // than playing whatever record now sits at that position.
-          album_title:    currentAlbum.title || "",
-          album_subtitle: currentAlbum.subtitle || "",
-          filter_type:   currentDetailFilter ? currentDetailFilter.type   : "",
-          filter_value:  currentDetailFilter ? currentDetailFilter.value  : "",
-          filter_parent: currentDetailFilter && currentDetailFilter.parent ? currentDetailFilter.parent : ""
-        })
-      });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
-      // Said in the app's own words for what was asked (Roon's own titles —
-      // "Add Next" — read as a different thing from the button tapped).
-      const said = { play_now: "Playing", play_next: "Playing next", queue: "Queued" }[kind] || j.action || orig;
-      showToast(`${said}: ${track.title} → ${zoneName(selectedZoneId)}`);
-      // Success — collapse the action row; the user stays on the album.
-      closeTrackRow(li);
-    } catch (e) {
-      showToast(e.message, "error");
-      btn.disabled = false; btn.textContent = orig;
-    }
-  }
+  // What the album view's plays send: public/album-play.js (2.1.2-t11), a version's page's included; a track's row and a
+  // box set's disc's line there too (2.1.2), through window.__albumPlay.
+  const albumPlay = { zone: () => selectedZoneId, album: () => currentAlbum, filter: () => currentDetailFilter,
+    toast: showToast, zoneName: (id) => zoneName(id), reportMs: TOAST_REPORT_MS };
+  window.__albumPlay = albumPlay;
+  const invokeTrackMulti = (kind) => window.RouenAlbumPlay.tracks(albumPlay, kind, trackSelected, exitTrackSelectMode);
 
   async function fetchAlbumExtras(album) {
     if (!album) return;
@@ -7229,6 +6901,9 @@
       // the day up if it has only the year (the other callers do not wait).
       day:    "1"
     });
+    // A box set's disc's page: its own review, the album it is (box-sets.md §4.1).
+    const disc = window.RouenAlbumDiscs ? window.RouenAlbumDiscs.review(album) : "";
+    if (disc) params.set("disc", disc);
     const r = await fetch(`/api/album/extras?${params}`);
     if (!r.ok) return;
     const j = await r.json();
@@ -7237,207 +6912,13 @@
     renderExtras(j, album);
   }
 
-  // ----- Below the review (v1.9.3) -----------------------------------------
-  // The library's other albums by this album's artist and the albums they
-  // appear on (/api/album/more — the snapshot, no Core calls), then Last.fm's
-  // similar artists and similar albums. Three of each; More shows the rest.
-  // A section stays hidden until it has something to show, and an answer for
-  // an album that is no longer open is dropped.
-  //
-  // What a tile does is visible before it is tapped: one in the library looks
-  // like every other album or artist here and opens in Rouen; one only Last.fm
-  // knows carries "Last.fm ↗" and opens its Last.fm page.
-  const MORE_SHOWN = 3;
-  const MORE_IDS = ["album-more-by", "album-more-appears", "album-lastfm-artists", "album-lastfm-albums"];
-
-  // The album view's requests below the review, abandoned when it shows another
-  // album: the server stops asking Last.fm for an answer nobody will read.
-  let moreAbort = null;
-  function resetMoreSections() {
-    if (moreAbort) { try { moreAbort.abort(); } catch (e) { /* already done */ } moreAbort = null; }
-    window.RouenAlbumCredits.reset();   // and its credits (public/album-credits.js)
-    for (const id of MORE_IDS) {
-      const sec = document.getElementById(id);
-      if (!sec) continue;
-      sec.classList.add("hidden");
-      const grid = sec.querySelector(".more-grid");
-      if (grid) grid.textContent = "";
-      const note = sec.querySelector(".more-note");
-      if (note) note.remove();
-      const toggle = sec.querySelector(".more-toggle");
-      if (toggle) { toggle.classList.add("hidden"); toggle.setAttribute("aria-expanded", "false"); toggle.textContent = "More"; }
-      const site = sec.querySelector(".more-site");
-      if (site) { site.classList.add("hidden"); site.removeAttribute("href"); }
-    }
-  }
-
-  // Fill one section: the first three shown, the rest behind More.
-  function fillMoreSection(id, items, build, title) {
-    const sec = document.getElementById(id);
-    if (!sec) return;
-    const grid = sec.querySelector(".more-grid");
-    const toggle = sec.querySelector(".more-toggle");
-    if (title) { const t = sec.querySelector(".more-title"); if (t) t.textContent = title; }
-    grid.textContent = "";
-    if (!Array.isArray(items) || !items.length) { sec.classList.add("hidden"); return; }
-    items.forEach((it, i) => {
-      const el = build(it);
-      if (i >= MORE_SHOWN) el.classList.add("more-extra", "hidden");
-      grid.appendChild(el);
-    });
-    toggle.classList.toggle("hidden", items.length <= MORE_SHOWN);
-    toggle.setAttribute("aria-expanded", "false");
-    toggle.textContent = "More";
-    sec.classList.remove("hidden");
-  }
-  // A Last.fm section that cannot answer because of the key says so — the one
-  // failure the user can fix. Anything else (Last.fm slow, an artist it does
-  // not know) leaves the section out.
-  function moreNote(id, text) {
-    const sec = document.getElementById(id);
-    if (!sec) return;
-    const note = document.createElement("p");
-    note.className = "more-note";
-    note.textContent = text;
-    sec.querySelector(".more-grid").after(note);
-    sec.classList.remove("hidden");
-  }
-  for (const id of MORE_IDS) {
-    const sec = document.getElementById(id);
-    const toggle = sec && sec.querySelector(".more-toggle");
-    if (!toggle) continue;
-    toggle.addEventListener("click", () => {
-      const open = toggle.getAttribute("aria-expanded") !== "true";
-      for (const el of sec.querySelectorAll(".more-extra")) el.classList.toggle("hidden", !open);
-      toggle.setAttribute("aria-expanded", open ? "true" : "false");
-      toggle.textContent = open ? "Less" : "More";
-    });
-  }
-
-  function openLastfmPage(url) {
-    if (url) window.open(url, "_blank", "noopener,noreferrer");
-  }
-  function lastfmTag() {
-    const tag = document.createElement("div");
-    tag.className = "more-ext";
-    tag.textContent = "Last.fm \u2197";
-    return tag;
-  }
-  // An album in the library: the album view, in the whole library (v1.9.2).
-  function moreAlbumTile(a) {
-    return buildAlbumTile(a, () => openAlbum(a, { filter: null }), { selectable: false });
-  }
-  // A Last.fm album: the library's own when Roon has it, else its Last.fm page.
-  function lastfmAlbumTile(al) {
-    if (al.album) return moreAlbumTile(al.album);
-    const tile = buildAlbumTile({ title: al.title, subtitle: al.artist },
-                                () => openLastfmPage(al.url), { selectable: false });
-    tile.classList.add("is-external");
-    if (al.image) laterExternalArt(tile.querySelector(".album-art-wrap"), al.image);
-    (tile.querySelector(".album-meta") || tile).appendChild(lastfmTag());
-    return tile;
-  }
-  // A similar artist: their page in Rouen when the library has them (with one
-  // of their covers to stand for them), else their Last.fm page.
-  function lastfmArtistTile(a) {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "more-artist" + (a.in_library ? "" : " is-external");
-    btn.setAttribute("aria-label", a.in_library ? a.name : a.name + " on Last.fm");
-    const pic = document.createElement("div");
-    pic.className = "more-artist-pic";
-    const initial = document.createElement("span");
-    initial.className = "more-artist-initial";
-    initial.textContent = (String(a.name || "").trim().charAt(0) || "?").toUpperCase();
-    pic.appendChild(initial);
-    if (a.image_key) loadArt(pic, a.image_key, tileImgSize());
-    else if (a.image) laterExternalArt(pic, a.image);
-    const name = document.createElement("div");
-    name.className = "more-artist-name";
-    name.textContent = a.name;
-    btn.append(pic, name);
-    if (!a.in_library) btn.appendChild(lastfmTag());
-    btn.addEventListener("click", () => {
-      if (a.in_library) openArtistFromAlbum(a.name);
-      else openLastfmPage(a.url);
-    });
-    return btn;
-  }
-
-  async function fetchAlbumMore(album) {
-    const artist = String(album.subtitle || "").trim();
-    if (!artist) return;
-    const json = (r) => (r.ok ? r.json() : null);
-    const mine = () => album === currentAlbum && !modal.classList.contains("hidden");
-    const ctl = typeof AbortController === "function" ? new AbortController() : null;
-    moreAbort = ctl;
-    const opt = ctl ? { signal: ctl.signal } : {};
-    const library = fetch("/api/album/more?" + new URLSearchParams({ title: album.title || "", artist }), opt)
-      .then(json).then((j) => {
-        if (!j || !mine()) return;
-        fillMoreSection("album-more-by", j.by, moreAlbumTile, "More by " + j.artist);
-        fillMoreSection("album-more-appears", j.appears, moreAlbumTile, j.artist + " appears on");
-      });
-    const q = new URLSearchParams({ artist });
-    const lastfm = fetch("/api/lastfm/similar-artists?" + q, opt).then(json).then((j) => {
-      // No key: Last.fm is simply not here, and the albums are not asked for.
-      if (!j || !j.enabled || !mine()) return;
-      if (j.error) { if (/key/i.test(j.error)) moreNote("album-lastfm-artists", j.error + " — Settings → Setup → API Keys."); return; }
-      fillMoreSection("album-lastfm-artists", j.artists, lastfmArtistTile);
-      const site = document.querySelector("#album-lastfm-artists .more-site");
-      if (site && j.url && j.artists && j.artists.length) { site.href = j.url; site.classList.remove("hidden"); }
-      return fetch("/api/lastfm/similar-albums?" + q, opt).then(json).then((k) => {
-        if (!k || !k.enabled || k.error || !mine()) return;
-        fillMoreSection("album-lastfm-albums", k.albums, lastfmAlbumTile);
-      });
-    });
-    await Promise.allSettled([library, lastfm]);
-  }
-
-  // "2026-09-25" as the device writes a date ("25 September 2026" or
-  // "September 25, 2026"), "2026-09" as a month, "2026" as it is. Read as UTC,
-  // because a bare date parsed in a timezone west of Greenwich is the evening
-  // before. "" for anything else.
-  function formatReleaseDate(s) {
-    const m = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$/.exec(String(s || ""));
-    if (!m) return "";
-    if (!m[2]) return m[1];
-    const opts = { year: "numeric", month: "long", timeZone: "UTC" };
-    if (m[3]) opts.day = "numeric";
-    const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, m[3] ? Number(m[3]) : 1));
-    // "2026-13-40" would roll over into another month rather than fail.
-    if (isNaN(d.getTime()) || d.getUTCMonth() !== Number(m[2]) - 1 ||
-        (m[3] && d.getUTCDate() !== Number(m[3]))) return m[1];
-    try { return d.toLocaleDateString(undefined, opts); }
-    catch (e) { return m[1]; /* no Intl on this device: the year is still right */ }
-  }
-
-  // The open album's date, re-read when the release days move (v1.8.65). The
-  // page waits 1.5 s for a day lookup and shows the year if it is not back by
-  // then; this is how the day reaches the page once it lands, instead of on
-  // the next visit. Only ever rewrites the date renderExtras drew — never adds
-  // one (renderExtras may still be about to), and never replaces a date with
-  // nothing.
-  async function refreshModalReleaseDate(album) {
-    if (!album || !modalSub || !modalSub.querySelector(".modal-release-date")) return;
-    try {
-      const params = new URLSearchParams({ title: album.title || "", artist: album.subtitle || "" });
-      const r = await fetch("/api/album/release-date?" + params);
-      if (!r.ok) return;
-      const j = await r.json();
-      if (album !== currentAlbum) return;
-      const text = formatReleaseDate(j && j.release_date);
-      const el = modalSub.querySelector(".modal-release-date");
-      if (el && text && el.textContent !== " · " + text) el.textContent = " · " + text;
-    } catch (e) {
-      // Offline, or the server restarting: the date shown stays, and the next
-      // change asks again.
-    }
-  }
+  // The date as the page says it, and the open album's date re-read when the release days move: album-phone.js
+  // (RouenAlbumHead.date, .reread; moved out of here in 2.1.2-t17, unchanged).
+  const formatReleaseDate = (s) => (window.RouenAlbumHead ? window.RouenAlbumHead.date(s) : "");
   onLive((changed) => {
     if (!changed.has("dates") && !changed.has("library")) return;
     if (!modal || modal.classList.contains("hidden") || !currentAlbum) return;
-    refreshModalReleaseDate(currentAlbum);
+    if (window.RouenAlbumHead) window.RouenAlbumHead.reread(currentAlbum, (a) => a === currentAlbum);
   });
 
   function renderExtras(extras, album) {
@@ -7517,40 +6998,7 @@
   // A review's Show more: window.__setupBioToggle, album-view.js since v1.9.70-t10 (shared with the artist-albums
   // view, and checked again when the three columns come or go).
 
-  async function invoke(kind, btn) {
-    if (!currentAlbum) return;
-    if (!selectedZoneId) { showToast("Pick a zone first", "error"); return; }
-    const orig = btn.textContent;
-    btn.disabled = true; btn.textContent = "…";
-    try {
-      const r = await fetch("/api/play", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          offset: currentAlbum.offset,
-          // Identity travels with the play so a stale offset is relocated
-          // (or refused with a 409) server-side — never played blind.
-          title:    currentAlbum.title    || "",
-          subtitle: currentAlbum.subtitle || "", image_key: currentAlbum.image_key || null, // the cover, for This phone away (t38)
-          zone_or_output_id: selectedZoneId,
-          kind,
-          filter_type:   currentDetailFilter ? currentDetailFilter.type   : "",
-          filter_value:  currentDetailFilter ? currentDetailFilter.value  : "",
-          filter_parent: currentDetailFilter && currentDetailFilter.parent ? currentDetailFilter.parent : ""
-        })
-      });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
-      if (typeof j.offset === "number" && j.offset >= 0) currentAlbum.offset = j.offset;
-      const said = { play_now: "Playing", play_next: "Playing next", queue: "Queued", shuffle: "Shuffling", radio: "Starting radio" }[kind] || j.action || orig;
-      showToast(`${said} → ${zoneName(selectedZoneId)}`);
-      // Keep the album view open after playing so the user stays on the album.
-    } catch (e) {
-      showToast(e.message, "error");
-    } finally {
-      btn.disabled = false; btn.textContent = orig;
-    }
-  }
+  function invoke(kind, btn) { return window.RouenAlbumPlay.album(albumPlay, kind, btn); }
 
   function zoneName(id) {
     const z = zones.find(z => z.zone_id === id);
@@ -7766,86 +7214,8 @@
 
     input.addEventListener("input",  onInput);
     input.addEventListener("search", onInput);
-    input.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") closeSearch();
-    });
-
-    // The X does one of two things, decided by what is in the field. Holding
-    // text, it clears the text and keeps the field open, so a retype needs no
-    // second tap on the glass. Already empty, it CLOSES the bar: clearing an
-    // empty field changes nothing on screen, so an X that only ever cleared was
-    // a button that visibly did nothing — which is how it was reported. Empty
-    // means what onInput means by it (trimmed), so a stray space is not a query
-    // the X has to clear first. Tapping away still closes too.
-    clear.addEventListener("click", () => {
-      if (!input.value.trim()) { closeSearch(); return; }
-      input.value = "";
-      stopSearch();
-      input.focus();
-    });
-
-    // ---- Open / close --------------------------------------------------
-    //
-    // The field is no longer permanently in the top bar: the glass is the
-    // resting state and the field opens from it. This follows the overflow
-    // menu's pattern exactly (module-level "what is open", stopPropagation on
-    // the trigger, a `closest()` containment test on the document) rather than
-    // inventing a second idiom for the same gesture.
-    //
-    // Closing always CLEARS. A field that reopens holding last week's query,
-    // with the results gone, is a worse state than an empty one.
-    const openBtn = document.getElementById("search-open");
-
-    const searchWrap = document.getElementById("topbar-search");
-    function openSearch() {
-      row.classList.add("open");
-      if (searchWrap) searchWrap.classList.add("is-open");
-      if (openBtn) {
-        openBtn.classList.add("hidden");
-        openBtn.setAttribute("aria-expanded", "true");
-      }
-      input.focus();
-    }
-    function closeSearch() {
-      if (!row.classList.contains("open")) return;
-      input.value = "";
-      stopSearch();
-      input.blur();
-      row.classList.remove("open");
-      if (searchWrap) searchWrap.classList.remove("is-open");
-      if (openBtn) {
-        openBtn.classList.remove("hidden");
-        openBtn.setAttribute("aria-expanded", "false");
-      }
-    }
-
-    if (openBtn) {
-      openBtn.addEventListener("click", (e) => {
-        e.stopPropagation();   // must not reach the document listener below
-        openSearch();
-      });
-    }
-    // Tap anywhere outside the search container closes it. `closest()` on the
-    // container, not `contains()` on the input, so a tap on the X or the
-    // status text is inside rather than a dismissal.
-    document.addEventListener("click", (e) => {
-      if (!row.classList.contains("open")) return;
-      if (e.target.closest && e.target.closest("#topbar-search")) return;
-      closeSearch();
-    });
-
-    // Seed and open in one step. Used by anything that wants to hand the user
-    // a started search rather than an empty box.
-    window.__runSearch = (q) => { openSearch(); input.value = q; onInput(); };
-    // Called when leaving Home for the wall/labels so stale search results
-    // don't linger in the shared grid. Closes the field too: the glass is the
-    // resting state, and every one of these call sites is a navigation away
-    // from Home.
-    window.__clearSearchIfActive = () => {
-      if (active) { input.value = ""; stopSearch(); }
-      closeSearch();
-    };
-    window.__searchActive = () => active;
+    // The field's opening and closing: its glass, its X, Escape and a tap away (search-bar.js, moved out in 2.1.2).
+    window.RouenSearchBar({ input, clear, row, stop: stopSearch, run: onInput, active: () => active });
   })();
 
   // ----- Boot -----
@@ -8859,7 +8229,7 @@
     });
   }
 
-  window.__openAlbum = openAlbum;
+  window.__openAlbum = Object.assign(openAlbum, { opened: () => ({ source: currentSource, zoneId: currentSourceZoneId, filter: currentDetailFilter }) });
   // The Home Screen settings page renders its list from these, so the row
   // vocabulary has exactly one definition (HOME_ROWS) and the settings list
   // cannot describe a row that does not exist.
@@ -8976,6 +8346,8 @@
     // the user was mid-browse a filtered wall — land back on it instead of silently discarding the filter, which is
     // what showHome() would otherwise do on its way to an unfiltered Home.
     land: () => { if (activeFilter) showWall({ loadIfEmpty: true }); else showHome(); },
+    // An album the Shelf handed over (shelf-handoff.js, 2.1.2-t2) opens before Home is painted, so Home never shows first.
+    early: () => { const m = window.RouenShelfHandoff.pending(); if (m) openAlbum(m.album, { source: "shelf", zoneId: m.zoneId, filter: null }); return !!m; },
     // Restore the album modal if it was open
     reopen: () => {
       try {
@@ -11451,334 +10823,6 @@ document.body.appendChild(Object.assign(document.createElement("script"), { src:
     if (atHome()) close();
     else stepBack();
   });
-})();
-
-/* ------------------------------------------------------------------ */
-/*  Pitchfork magazine — full-page overlay (side menu → Pitchfork)     */
-/*                                                                     */
-/*  Every close/back goes through history.back(), and a popstate       */
-/*  handler reconciles the view stack against history.state[HKEY] — so */
-/*  the Android/browser back button behaves naturally. Two views deep: */
-/*  a magazine list (tab) → a review detail. Handler no-ops while the  */
-/*  overlay is closed, so the rest of the app is unaffected.           */
-/* ------------------------------------------------------------------ */
-(function initPitchfork() {
-  const overlay  = document.getElementById("pitchfork-overlay");
-  const trigger  = document.getElementById("pitchfork-toggle");
-  const tabsEl   = document.getElementById("pitchfork-tabs");
-  const statusEl = document.getElementById("pitchfork-status");
-  const listEl   = document.getElementById("pitchfork-list");
-  const detailEl = document.getElementById("pitchfork-detail");
-  if (!overlay || !trigger || !listEl || !detailEl) return;
-
-  const HKEY = "pf";
-  let viewStack = [];          // [{kind:'tab',tab}] then optionally {kind:'detail',item}
-  let reqSeq = 0;              // monotonic guard so a late fetch can't repaint a newer view
-  let activeTab = "latest";
-  const listCache = { latest: null, best: null };  // per-tab items, cached for the session
-
-  const visible     = () => !overlay.classList.contains("hidden");
-  const currentView = () => viewStack[viewStack.length - 1];
-  const setStatus   = (m) => { if (statusEl) statusEl.textContent = m || ""; };
-
-  function esc(s) {
-    return String(s == null ? "" : s).replace(/[&<>"']/g,
-      c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-  }
-  function fmtScore(n) { return Number(n).toFixed(1); }   // toFixed already rounds to 1 dp
-
-  function hideOverlay() {
-    overlay.classList.add("hidden");
-    viewStack = [];
-    reqSeq++;                 // orphan any in-flight fetch
-    listEl.innerHTML = "";
-    detailEl.classList.add("hidden");
-    detailEl.innerHTML = "";
-    if (tabsEl) tabsEl.classList.remove("hidden");
-    setStatus("");
-  }
-
-  const goBack = () => history.back();
-  overlay.querySelectorAll("[data-pitchfork-close]").forEach(el => el.addEventListener("click", goBack));
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && visible()) goBack();
-  });
-
-  window.addEventListener("popstate", (e) => {
-    if (!visible()) return;
-    const depth = (e.state && Number.isFinite(e.state[HKEY])) ? e.state[HKEY] : 0;
-    if (depth >= viewStack.length) {
-      if (depth > viewStack.length) history.go(viewStack.length - depth);
-      return;
-    }
-    const popped = currentView();
-    viewStack.length = depth;
-    if (!viewStack.length) { hideOverlay(); return; }
-    // Leaving the detail: the list underneath is still in the DOM (detail only
-    // hid it), so just restore it — no refetch. Exception: a detail opened as a
-    // DEEP LINK (global search result) never rendered its list, so the grid is
-    // empty — render it now instead of unhiding a blank page.
-    if (popped && popped.kind === "detail") {
-      reqSeq++;                          // orphan the detail's in-flight fetch, if any
-      detailEl.classList.add("hidden");
-      detailEl.innerHTML = "";
-      if (!listEl.children.length) { render(currentView()); return; }
-      listEl.classList.remove("hidden");
-      if (tabsEl) tabsEl.classList.remove("hidden");   // tabs return with the list
-      updateTabActive();
-      return;
-    }
-    render(currentView());
-  });
-
-  function pushView(view) {
-    viewStack.push(view);
-    history.pushState({ [HKEY]: viewStack.length }, "");
-    render(view);
-  }
-
-  // Leave the overlay entirely (unwinding its history entries) and then run a
-  // follow-up — used by the detail's "open in library" action. history.go(-n)
-  // fires a single popstate that the handler above turns into hideOverlay().
-  // The follow-up must run only AFTER that close has actually happened,
-  // otherwise a follow-up that opens ANOTHER history-managed view would race
-  // the pending unwind and get torn down by the stray popstate. A bare
-  // setTimeout doesn't guarantee that ordering (flaky on iOS Safari), so we run
-  // fn from a one-shot popstate listener once the overlay is confirmed hidden.
-  function closeAndThen(fn) {
-    const n = viewStack.length;
-    if (!visible() || n <= 0) { hideOverlay(); fn(); return; }
-    const once = () => {
-      if (visible()) return;                       // not fully closed yet — wait for the next
-      window.removeEventListener("popstate", once);
-      fn();
-    };
-    window.addEventListener("popstate", once);
-    history.go(-n);
-  }
-
-  function updateTabActive() {
-    if (!tabsEl) return;
-    const top = currentView();
-    const tab = top && top.kind === "tab" ? top.tab : activeTab;
-    tabsEl.querySelectorAll(".qobuz-tab").forEach(t =>
-      t.classList.toggle("is-active", t.dataset.pftab === tab));
-  }
-
-  if (tabsEl) {
-    tabsEl.querySelectorAll(".qobuz-tab").forEach(t => t.addEventListener("click", () => {
-      const tab = t.dataset.pftab;
-      if (!tab || !viewStack.length) return;
-      activeTab = tab;
-      const top = currentView();
-      if (top.kind === "tab" && top.tab === tab) { updateTabActive(); return; }
-      // Replace the top view (tab siblings never push history, keeping the
-      // viewStack ↔ history 1:1 invariant).
-      viewStack[viewStack.length - 1] = { kind: "tab", tab };
-      render(currentView());
-    }));
-  }
-
-  trigger.addEventListener("click", () => {
-    if (visible()) return;
-    activeTab = "latest";
-    viewStack = [{ kind: "tab", tab: "latest" }];
-    history.pushState({ [HKEY]: 1 }, "");   // a back press from the root closes the overlay
-    overlay.classList.remove("hidden");
-    render(currentView());
-  });
-
-  // Deep link from the global search: open the overlay straight to one review's
-  // detail. Seeds the root list frame WITHOUT rendering it (rendering would be
-  // orphaned by the detail's reqSeq bump anyway); the popstate leaving-detail
-  // branch self-heals the empty list by rendering it on Back.
-  window.__openPitchforkReview = (item) => {
-    if (!item || !item.url) return;
-    if (!visible()) {
-      activeTab = "latest";
-      viewStack = [{ kind: "tab", tab: "latest" }];
-      history.pushState({ [HKEY]: 1 }, "");
-      overlay.classList.remove("hidden");
-    }
-    pushView({ kind: "detail", item });
-  };
-
-  function render(view) {
-    if (!view) return;
-    if (view.kind === "detail") renderDetail(view.item);
-    else renderList(view.tab);
-  }
-
-  async function renderList(tab) {
-    const mySeq = ++reqSeq;
-    detailEl.classList.add("hidden");
-    detailEl.innerHTML = "";
-    listEl.classList.remove("hidden");
-    if (tabsEl) tabsEl.classList.remove("hidden");
-    updateTabActive();
-    if (listCache[tab]) { paintList(listCache[tab]); return; }
-    listEl.innerHTML = "";
-    setStatus("Loading…");
-    let data;
-    try {
-      const r = await fetch("/api/pitchfork/reviews?type=" + encodeURIComponent(tab));
-      if (mySeq !== reqSeq) return;
-      data = await r.json();
-      if (!r.ok) throw new Error(data.error || ("HTTP " + r.status));
-    } catch (e) {
-      if (mySeq !== reqSeq) return;
-      setStatus("");
-      listEl.innerHTML = '<div class="pf-empty">Couldn’t load Pitchfork right now. Try again in a little while.</div>';
-      return;
-    }
-    if (mySeq !== reqSeq) return;
-    const items = data.items || [];
-    // Session-cache only a NON-EMPTY success (mirrors the backend's rule):
-    // an empty response is a parse miss upstream — retry it next visit rather
-    // than pinning "No reviews" for the whole session.
-    if (items.length) listCache[tab] = items;
-    paintList(items);
-  }
-
-  function paintList(items) {
-    setStatus("");
-    listEl.innerHTML = "";
-    if (!items.length) {
-      listEl.innerHTML = '<div class="pf-empty">No reviews to show right now.</div>';
-      return;
-    }
-    const frag = document.createDocumentFragment();
-    for (const it of items) frag.appendChild(buildCard(it));
-    listEl.appendChild(frag);
-  }
-
-  function buildCard(it) {
-    const card = document.createElement("button");
-    card.type = "button";
-    card.className = "pf-card";
-
-    const art = document.createElement("div");
-    art.className = "pf-card-art";
-    if (it.cover) {
-      const img = document.createElement("img");
-      img.loading = "lazy"; img.alt = ""; img.src = it.cover;
-      img.addEventListener("error", () => { art.classList.add("pf-art-fallback"); img.remove(); });
-      art.appendChild(img);
-    } else {
-      art.classList.add("pf-art-fallback");
-    }
-    if (it.score != null) {
-      const s = document.createElement("span");
-      s.className = "pf-score" + (it.isBestNewMusic ? " pf-score-bnm" : "");
-      s.textContent = fmtScore(it.score);
-      art.appendChild(s);
-    }
-    if (it.isBestNewMusic) {
-      const b = document.createElement("span");
-      b.className = "pf-bnm";
-      b.textContent = "BNM";
-      art.appendChild(b);
-    }
-    // Album/artist overlaid on the bottom of the cover so tiles stay square and
-    // pack cleanly in the woven mosaic (no below-tile text breaking the grid).
-    const meta = document.createElement("div");
-    meta.className = "pf-card-meta";
-    const al = document.createElement("div"); al.className = "pf-card-album";  al.textContent = it.album || "";
-    const ar = document.createElement("div"); ar.className = "pf-card-artist"; ar.textContent = it.artist || "";
-    meta.appendChild(al);
-    meta.appendChild(ar);
-    art.appendChild(meta);
-    card.appendChild(art);
-
-    card.addEventListener("click", () => pushView({ kind: "detail", item: it }));
-    return card;
-  }
-
-  async function renderDetail(it) {
-    const mySeq = ++reqSeq;
-    listEl.classList.add("hidden");
-    // Hide the tab chips while reading a review — switching tabs from within a
-    // detail would leave a phantom stack entry (back would land on the wrong
-    // list). You return to the list (tabs reappear) via Back first.
-    if (tabsEl) tabsEl.classList.add("hidden");
-    detailEl.classList.remove("hidden");
-    detailEl.scrollTop = 0;
-    detailEl.innerHTML =
-      '<button class="pf-back" type="button">‹ Back</button>' +
-      '<div class="pf-detail-head">' +
-        (it.cover ? '<img class="pf-detail-art" src="' + esc(it.cover) + '" alt="">'
-                  : '<div class="pf-detail-art pf-art-fallback"></div>') +
-        '<div class="pf-detail-headmeta">' +
-          '<div class="pf-detail-album">' + esc(it.album) + '</div>' +
-          '<div class="pf-detail-artist">' + esc(it.artist) + '</div>' +
-          '<div class="pf-detail-scorerow">' +
-            (it.score != null ? '<span class="pf-score' + (it.isBestNewMusic ? ' pf-score-bnm' : '') + '">' + fmtScore(it.score) + '</span>' : '') +
-            (it.isBestNewMusic ? '<span class="pf-bnm">Best New Music</span>' : '') +
-          '</div>' +
-        '</div>' +
-      '</div>' +
-      '<div class="pf-detail-body"><div class="pf-loading">Loading review…</div></div>' +
-      '<div class="pf-detail-actions"></div>';
-    detailEl.querySelector(".pf-back").addEventListener("click", goBack);
-    // Match the card behaviour: a dead cover URL falls back to the ♪ tile
-    // instead of the browser's broken-image glyph. (::after doesn't render on a
-    // replaced <img>, so swap in a div that does.)
-    const headImg = detailEl.querySelector("img.pf-detail-art");
-    if (headImg) headImg.addEventListener("error", () => {
-      const ph = document.createElement("div");
-      ph.className = "pf-detail-art pf-art-fallback";
-      headImg.replaceWith(ph);
-    });
-    const bodyEl = detailEl.querySelector(".pf-detail-body");
-    const actEl  = detailEl.querySelector(".pf-detail-actions");
-
-    // COMPLIANCE (UK law): the written review is never displayed in-app.
-    // Paint the note and the actions (led by "Read on Pitchfork") IMMEDIATELY
-    // — nothing they need is remote. The only async piece is the library
-    // match, fetched after, which just upgrades the actions with an
-    // "Open in your library" button when it lands.
-    bodyEl.innerHTML =
-      '<p class="pf-detail-note">The written review can’t be shown here — ' +
-      'tap <strong>Read on Pitchfork</strong> to read it on pitchfork.com.</p>';
-    buildActions(actEl, it, null);
-
-    try {
-      const qs = "?url=" + encodeURIComponent(it.url) +
-                 "&album="  + encodeURIComponent(it.album  || "") +
-                 "&artist=" + encodeURIComponent(it.artist || "");
-      const r = await fetch("/api/pitchfork/review" + qs);
-      if (mySeq !== reqSeq) return;
-      const data = await r.json();
-      if (r.ok && data.match) buildActions(actEl, it, data.match);
-    } catch (e) { /* library match is optional — the actions already shown work */ }
-  }
-
-  function buildActions(container, it, match) {
-    container.innerHTML = "";
-
-    // Reading happens on pitchfork.com now — make that the first action.
-    const link = document.createElement("a");
-    link.className = "pf-action pf-action-link";
-    link.href = it.url;
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
-    link.textContent = "Read on Pitchfork ↗";
-    container.appendChild(link);
-
-    // Owned? → open the existing album modal (play/queue live there).
-    if (match) {
-      const play = document.createElement("button");
-      play.type = "button";
-      play.className = "pf-action pf-action-primary";
-      play.textContent = "▶ Open in your library";
-      play.addEventListener("click", () => {
-        closeAndThen(() => {
-          if (window.__openAlbum) window.__openAlbum(match, { source: "pitchfork", filter: null });
-        });
-      });
-      container.appendChild(play);
-    }
-  }
 })();
 
 /* ------------------------------------------------------------------ */

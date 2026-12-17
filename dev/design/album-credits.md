@@ -38,7 +38,8 @@ the tracks on a phone. Eight, then More. A name there is not a link (a row to re
 artist page to open. An ask that brought none (the server still reading, or a failure) is made again at the album's
 next opening, as the remote's view does; the Shelf keeps sixty albums' credits and lengths, the oldest going first. Both views
 are drawn on a phone upright and on its side, a tablet both ways, a desktop and a TV, each checked to show the credits
-on screen with nothing over them (`test/dom/credits-every-view.test.js`).
+on screen with nothing over them (`test/dom/credits-every-view.test.js`). Since 2.1.2-t2 the Shelf opens the remote's
+own album page (`album-view.md` §7), whose credits are these; the Shelf's own section went with its view.
 
 ## 2. Where the credits come from
 

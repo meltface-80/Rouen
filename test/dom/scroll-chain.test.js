@@ -54,7 +54,7 @@ const DRIVER = `
   // And the panels that scroll on their own still neither bounce nor stretch: no sheet loaded after no-overscroll.css
   // brings their own contain back.
   var panels = {};
-  ["vs-card", "sp-card", "random-pick-box", "tm-genres-list"].forEach(function (c) {
+  ["sp-card", "random-pick-box", "tm-genres-list"].forEach(function (c) {
     var el = document.createElement("div"); el.className = c; document.body.appendChild(el);
     panels[c] = getComputedStyle(el).overscrollBehaviorY; el.remove();
   });
@@ -74,5 +74,5 @@ test("the panels that scroll on their own keep no bounce and no stretch (t27's a
   if (!harness.available) return;
   const r = harness.renderPage({ name: "scroll-chain-panels", windowSize: "390x844", budgetMs: 15000, stub: STUB, driver: DRIVER });
   harness.assertNoPageError(assert, r);
-  assert.deepEqual(r.panels, { "vs-card": "none", "sp-card": "none", "random-pick-box": "none", "tm-genres-list": "none" });
+  assert.deepEqual(r.panels, { "sp-card": "none", "random-pick-box": "none", "tm-genres-list": "none" });
 });

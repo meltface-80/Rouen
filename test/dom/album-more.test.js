@@ -50,7 +50,12 @@ window.__albumUrls = []; window.__opened = []; window.__asked = { albums: 0 };
 try { localStorage.setItem("rra-zone", "z1"); } catch (e) { /* storage optional */ }
 window.open = function (u) { window.__opened.push(u); return null; };
 window.__installFetch(function (url) {
-  if (url.indexOf("/api/album/more") > -1)   return window.__json(${JSON.stringify(MORE)});
+  if (url.indexOf("/api/album/more") > -1) {
+    // "Hold": its answer waits for the driver; "Other": the artist has nothing else.
+    if (url.indexOf("Hold") > -1) return new Promise(function (res) { window.__moreGo = function () { res(window.__json(${JSON.stringify(MORE)})); }; });
+    if (url.indexOf("Other") > -1) return window.__json({ artist: "Nobody", by: [], appears: [] });
+    return window.__json(${JSON.stringify(MORE)});
+  }
   if (url.indexOf("/api/album/extras") > -1) return window.__json({});
   if (url.indexOf("/api/album?") > -1) { window.__albumUrls.push(url); return window.__json(${JSON.stringify(DETAIL)}); }
   if (url.indexOf("/api/lastfm/similar-artists") > -1) return window.__json(${JSON.stringify(lastfm.artists)});
@@ -105,6 +110,23 @@ const DRIVER = `
     T("lib_open", { offset: last.get("offset"), filter: last.get("filter_type") || "" });
     T("sections_reset_for_next", true);
   }
+  // A similar artist the library has: their artist page in Rouen, by name.
+  window.__openAlbum({ offset: 2, title: "Kid A", subtitle: "Radiohead", image_key: null });
+  await window.__sleep(700);
+  var artistPage = window.__showArtistAlbums;
+  window.__showArtistAlbums = function (name) { window.__artistOpened = name; };
+  var inLib = sec("album-lastfm-artists").querySelector(".more-artist:not(.is-external)");
+  if (inLib) { inLib.click(); await window.__sleep(200); }
+  window.__showArtistAlbums = artistPage;
+  T("artist_open", window.__artistOpened || null);
+  // An answer for an album no longer open is dropped: Hold's comes after Other has opened.
+  window.__openAlbum({ offset: 3, title: "Hold", subtitle: "Radiohead", image_key: null });
+  await window.__sleep(300);
+  window.__openAlbum({ offset: 4, title: "Other", subtitle: "Radiohead", image_key: null });
+  await window.__sleep(500);
+  if (window.__moreGo) window.__moreGo();
+  await window.__sleep(300);
+  T("late_dropped", { by: shown("album-more-by"), title: document.getElementById("modal-title").textContent });
 `;
 
 function run(name, lastfm) {
@@ -142,6 +164,12 @@ test("below the review: the artist's other albums, and Last.fm's suggestions (v1
   await t.test("a Last.fm-only album opens its Last.fm page; one in the library opens in Rouen, in the whole library", () => {
     assert.deepEqual(r.opened, ["https://www.last.fm/music/Muse/Absolution"]);
     assert.deepEqual(r.lib_open, { offset: "20", filter: "" });
+  });
+  await t.test("a similar artist in the library opens their artist page in Rouen", () => {
+    assert.equal(r.artist_open, "Thom Yorke");
+  });
+  await t.test("an answer for an album no longer open is dropped", () => {
+    assert.deepEqual(r.late_dropped, { by: false, title: "Other" });
   });
 });
 

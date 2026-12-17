@@ -72,7 +72,11 @@ added later closes the page unless it is added to those four.
 
 "Leaves that screen as it was" has one exception, and it is the page's own rule rather than the menu's: a search
 field that is open (Home's search, the Library's filter, "Search labels") closes on any tap outside it, and the tap
-on Menu is one, as a click on the ☰ is on a desktop.
+on Menu is one, as a click on the ☰ is on a desktop. Home's search, while it shows results, does not count a tap on
+the results, nor one on the album page a result opened (its Back among them) or on what is up over that page, as a
+tap outside it: they are the search's own, so Back from an album opened from the results returns to the results
+(#132, 2.1.2, `public/search-bar.js`). Until then the tap on the result closed and cleared the search under the album
+it opened, and Back showed Home.
 
 The entries were written when the menu was reached from Home alone, and two things follow from reaching it
 everywhere:

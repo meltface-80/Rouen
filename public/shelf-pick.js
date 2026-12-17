@@ -436,9 +436,11 @@
           renderTiles(wasReady);
           h.refresh({ reread: wasReady });
           if (!wasReady) {
-            // Somewhere in the middle of the collection rather than at "A", until
-            // the record that is playing is found and put in front.
-            if (h.N > 1 && order() !== "random") { h.p = h.target = Math.floor(Math.random() * h.N); h.kick(); h.updateInfo(true); }
+            // Back from the album page (2.1.2-t2): at the album it left. Otherwise somewhere in the middle of the
+            // collection rather than at "A", until the record that is playing is found and put in front.
+            const at = h.back.resume(h.list);
+            if (at > -1) { h.p = h.target = at; h.kick(); h.updateInfo(true); }
+            else if (h.N > 1 && order() !== "random") { h.p = h.target = Math.floor(Math.random() * h.N); h.kick(); h.updateInfo(true); }
             h.player.poll();
           }
         } catch (e) {

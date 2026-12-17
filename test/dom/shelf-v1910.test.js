@@ -13,7 +13,7 @@
 //      bar's parts twice the size, and on a phone the album's buttons on a row
 //      of their own (since v1.9.68 under the cover in the album view, and the
 //      bar slimmer, with the shelf's count, order and Spin: the phone's row is
-//      theirs);
+//      theirs; gone with that view in 2.1.2-t2, when an album opens on the album page);
 //   4. the back's track list as big as the back holds it (gone with v1.9.67-t5's album view);
 //   5. a calmer swipe: a finger goes 1.4 times as far for one album;
 //   6. the volume slider filled to the level.
@@ -94,7 +94,6 @@ const DRIVE = `
   function tap(x, y) { var id = ++pid; pe("pointerdown", x, y, id); pe("pointerup", x, y, id); }
   async function hold(x, y) { var id = ++pid; pe("pointerdown", x, y, id); await window.__sleep(650); pe("pointerup", x, y, id); await window.__sleep(60); }
   function front() { return $('.it[data-v="' + Math.round(S().p) + '"]'); }
-  async function turnOver() { var c = rect(front()); tap(c.cx, c.cy); await window.__sleep(1300); }
   async function idle() { for (var k = 0; k < 200 && S().mode !== "idle"; k++) await window.__sleep(50); }
   function posts(path) { return window.__posts.filter(function (x) { return x.url.indexOf(path) > -1; }).map(function (x) { return x.body; }); }
   var rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
@@ -199,15 +198,7 @@ test("2–3. the bar: previous, play/pause, next; the record; the shelf's count,
     T("sizes", { btn: rect("#mt-zone-btn").w / rem, pp: rect("#mt-pp").w / rem, prev: rect("#mt-prev").w / rem, bar: rect("#mt").h / rem });
     $("#mt-prev").click();
     await window.__sleep(100);
-    // the album's own buttons: under its cover in the album view (v1.9.68)
-    await turnOver();
-    T("acts", { underCover: !!$("#open .ov-side #actions"), kinds: Array.prototype.map.call(document.querySelectorAll("#actions [data-act]"), function (b) { return b.dataset.act; }),
-                below: rect("#actions").t >= rect("#open .ov-art").b - 0.5, reach: [hit('#actions [data-act="play_now"]'), hit('#actions [data-act="queue"]')] });
-    $("#actions [data-act=queue]").click();
-    await window.__sleep(100);
-    $("#actions [data-act=play_now]").click();
-    await window.__sleep(100);
-    T("posts", { control: posts("/api/control"), play: posts("/api/play").map(function (b) { return [b.kind, b.title, b.zone_or_output_id]; }) });
+    T("posts", { control: posts("/api/control") });
     // the zone moves on: now next is possible and previous is not
     window.__zone = Object.assign({}, window.__zone, { is_previous_allowed: false, is_next_allowed: true });
     await window.__sleep(4300);
@@ -234,51 +225,11 @@ test("2–3. the bar: previous, play/pause, next; the record; the shelf's count,
   await t.test("the shelf's count, its order and Spin are in the bar (v1.9.68), and no album's buttons", () => {
     assert.deepEqual(r.shelf, { acts: false, pos: "11 of 15", order: "A → Z by artist", spin: true });
   });
-  await t.test("the album's Play now and Queue are under the cover in the album view, reachable, with no Play next (v1.9.68)", () => {
-    assert.deepEqual(r.acts, { underCover: true, kinds: ["play_now", "queue"], below: true, reach: [true, true] });
-  });
-  await t.test("they play the album in front, in the zone in the bar", () => {
-    assert.deepEqual(r.posts.play, [["queue", "The Wall", "z1"], ["play_now", "The Wall", "z1"]]);
-  });
   await t.test("slimmer (v1.9.68, the owner): 2.9rem buttons, a 3.3rem play/pause, the bar under 5rem tall (6 before)", () => {
     assert.ok(Math.abs(r.sizes.btn - 2.9) < 0.05 && Math.abs(r.sizes.prev - 2.9) < 0.05, JSON.stringify(r.sizes));
     assert.ok(Math.abs(r.sizes.pp - 3.3) < 0.05, JSON.stringify(r.sizes));
     assert.ok(r.sizes.bar < 5, JSON.stringify(r.sizes));
   });
-});
-
-test("3. choosing tracks: the album's buttons step aside, and come back (v1.9.10; under the cover since v1.9.68)", { skip: !harness.available }, async (t) => {
-  const r = render("shelf1910-choosing", `
-    noTransitions();
-    await turnOver();
-    var li = document.querySelector('#open li[data-i="1"]'), c = rect(li);
-    // the view's own presses (v1.9.67-t5): the hold on the row itself, not the stage
-    li.dispatchEvent(new PointerEvent("pointerdown", { pointerId: 77, clientX: c.cx, clientY: c.cy, bubbles: true, pointerType: "touch", isPrimary: true }));
-    await window.__sleep(650);
-    li.dispatchEvent(new PointerEvent("pointerup", { pointerId: 77, clientX: c.cx, clientY: c.cy, bubbles: true, pointerType: "touch", isPrimary: true }));
-    await window.__sleep(60);
-    // v1.9.66: the album's buttons give their place to the tracks' (display: none, not just unseen); since v1.9.68
-    // both under the cover in the album view
-    function seen(s) { var cs = getComputedStyle($(s)); return cs.display === "none" ? "hidden" : cs.visibility; }
-    T("on", { picks: S().picks, acts: seen(".mt-acts"), popup: !$("#tsel").classList.contains("hidden"),
-              underCover: !!$("#open .ov-side #tsel") && rect("#tsel").t >= rect("#open .ov-art").b - 0.5, reach: hit('#tsel [data-tact="play_now"]'),
-              transport: getComputedStyle($(".mt-transport")).visibility });
-    $("#tsel-clear").click();
-    await window.__sleep(100);
-    T("off", { picks: S().picks, acts: seen(".mt-acts") });
-  `);
-  harness.assertNoPageError(assert, r);
-  await t.test("a track chosen: its buttons are up, under the cover (v1.9.68; in the bar since v1.9.66), to be tapped", () => {
-    assert.deepEqual(r.on.picks, [1]);
-    assert.equal(r.on.popup, true);
-    assert.equal(r.on.underCover, true);
-    assert.equal(r.on.reach, true);
-  });
-  await t.test("THE one: the album's Play now and Queue are hidden meanwhile, the transport is not", () => {
-    assert.equal(r.on.acts, "hidden");
-    assert.equal(r.on.transport, "visible");
-  });
-  await t.test("the choosing ended, they are back", () => assert.deepEqual(r.off, { picks: [], acts: "visible" }));
 });
 
 // The bar is sized by the room its COLUMN has (a container query on the

@@ -137,6 +137,8 @@ const { makeTtlCache } = require("./lib/ttl-cache");
 const { makeFavIdsCache } = require("./lib/fav-ids-cache");
 const { createAlbumCredits } = require("./lib/credits");
 const { mountAlbumCredits } = require("./lib/routes/album-credits");
+const { mountAlbumFiles } = require("./lib/routes/album-files");
+const { mountDiscoverSettings } = require("./lib/routes/discover-settings");
 const { mountArtists } = require("./lib/routes/artists");
 const { mountZoneReads } = require("./lib/routes/zones");
 const { createNativeFirst, mountTransport } = require("./lib/routes/transport");
@@ -177,6 +179,7 @@ const AK = require("./lib/albumkeys");
 const QOA = require("./lib/qobuz-oauth");
 const { radioDecision, radioResumeDecision, radioQueueFloor,
         radioToTurnOff } = require("./lib/radio");
+const { createRadioGate } = require("./lib/radio-gate");
 const { historyEntry, pushHistory, recentHistory, sendOrderFor } = require("./lib/queue-history");
 const { mountHistoryMulti } = require("./lib/routes/queue-history-multi");
 const { mountPlayFromHere } = require("./lib/routes/play-from-here");
@@ -445,7 +448,7 @@ const roon = new RoonApi({
     // Radio working state goes with it. A stranding latched before the drop
     // would otherwise survive the reconnect and press play on a queue Roon
     // has persisted but nobody is sitting in front of any more.
-    Object.keys(radioBusy).forEach(forgetRadioZone);
+    radioForgetAll();
     Object.keys(zoneLogPrev).forEach(k => delete zoneLogPrev[k]);
     // What each zone played goes with the connection. It describes a session
     // against a queue we can no longer see, and the elapsed time of whatever
@@ -6307,6 +6310,7 @@ app.use(express.json({ limit: "1mb" }));
 // Before every route: nothing guarded before the one-time choice; then, with accounts, nothing without a login.
 app.use(choices.guard);
 app.use(profiles.middleware, profiles.playStarts);   // each request as its device's profile; a play started, whose (2.0.7-t2)
+app.use(radioPlays);   // a play being sent holds Random Album Radio's top-up for its zone (lib/radio-gate.js, 2.1.2-t15)
 // Every debug answer withheld before any route is mounted (lib/roon-direct/withhold.js, v1.9.70-t9): a probe's walk
 // can reach the server's Roon account and the home's addresses, and a debug route added later is covered too.
 app.use("/api/debug", withholdDebug);
@@ -10187,30 +10191,10 @@ app.post("/api/discover/rebuild", (req, res) => {
 // /api/debug/discover (what Deezer said, and what each rule made of it): lib/routes/debug-discover.js since v1.9.72-t2.
 mountDebugDiscover(app, { seeds: discoverSeeds, httpJson, similar, newRel });
 
-app.get("/api/settings/discover", (req, res) => {
-  res.json({ enabled: discoverEnabled, hour: discoverHour,
-             window_days: discoverWindowDays(),
-             seed_count: discoverSeedCount() });
-});
-app.post("/api/settings/discover", (req, res) => {
-  const body = req.body || {};
-  if (body.hour !== undefined) {
-    const h = Number(body.hour);
-    if (!Number.isFinite(h) || h < 0 || h > 23) {
-      return res.status(400).json({ error: "hour must be 0-23" });
-    }
-    discoverHour = Math.trunc(h);
-  }
-  if (body.enabled !== undefined) {
-    discoverEnabled = !!body.enabled;
-    // Start or stop the clock here, so switching the feature on takes effect
-    // now rather than after a container restart.
-    if (discoverEnabled) startDiscoverMaintenance();
-    else stopDiscoverMaintenance();
-  }
-  savePersistedSettings({ discoverEnabled, discoverHour });
-  res.json({ ok: true, enabled: discoverEnabled, hour: discoverHour });
-});
+// Discover's switch and hour in Settings: lib/routes/discover-settings.js (moved out in 2.1.2-t3, unchanged).
+mountDiscoverSettings(app, { get: () => ({ enabled: discoverEnabled, hour: discoverHour }),
+  set: (v) => { discoverEnabled = v.enabled; discoverHour = v.hour; }, windowDays: discoverWindowDays, seedCount: discoverSeedCount,
+  start: startDiscoverMaintenance, stop: stopDiscoverMaintenance, save: savePersistedSettings });
 
 // ---------------------------------------------------------------------------
 // Plugins (v1.9.19, dev/design/plugins.md): features Rouen can be without, run only while switched on, each keeping
@@ -10476,6 +10460,8 @@ mountReleaseDebug(app, { ready: isIndexBuilt, albums: () => libraryView({ sort: 
 // An album's folder in /music, as the label scan kept it, and a folder's files: the credits' and the phone's downloads'.
 const albumDirOf = (title, artist) => { const k = wfAlbumKey(title, artist); return k ? localAlbumDirs.get(k) || null : null; };
 const filesIn = (dir) => fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isFile()).map((e) => e.name);
+// An album page's Extra (2.1.2-t3, dev/design/album-extra.md): the artwork and booklets in its folder, read-only.
+mountAlbumFiles(app, { dirOf: albumDirOf, root: MUSIC_DIR, thumbsDir: path.join(__dirname, "data", "album-thumbs"), ffmpeg: WFD.ffmpegPath, debug: DEBUG });
 const albumCredits = createAlbumCredits({ db: () => labelsDb, roon: () => (roonDirect.active() ? roonDirect.credits : null),
   dirOf: albumDirOf, readdir: filesIn, parseFile: wfParseFile, fanartKey: () => fanartKey || "", albumKey, nameKey: canonArtist,
   mb: async (p) => { await mbWait(); return httpJson("https://musicbrainz.org/ws/2/" + p + (p.includes("?") ? "&" : "?") + "fmt=json", { "User-Agent": MB_USER_AGENT }, 20000); },
@@ -10616,41 +10602,20 @@ function persistRadio() {
   try { roon.save_config && roon.save_config("rra_settings", { radioZones: zones }); } catch (e) {} // optional Roon config API — savePersistedSettings below is the primary store
   savePersistedSettings({ radioZones: zones });
 }
-// Per-zone radio working state.
-//
-//   inFlight       a top-up is executing RIGHT NOW. Absolute re-entry guard —
-//                  no time bound needed, because every browse/load underneath
-//                  it now carries a deadline, so it always terminates.
-//   appendedAt     when an append last landed. Suppresses a second one until
-//                  the queue visibly grows or the hold lapses.
-//   strandedAt     this zone stopped WHILE our own append was in flight.
-//   resumed        a resume has been issued and accepted for this episode.
-//   resumeTries    attempts so far, so a zone that cannot start is not asked
-//                  forever.
-//   playAuthorized we witnessed this zone run out naturally, so starting
-//                  something fresh is authorised. A LATCH, not a reading of
-//                  zonePrevState: the transition is a single event, and the
-//                  action it authorises may not be able to run until several
-//                  events later.
-const radioBusy = {};
+// Each zone's radio working state, when a top-up may run (an append's hold, and Rouen's own plays being sent: a disc's
+// tracks are not split by a random album, 2.1.2-t15) and the re-look after a hold: lib/radio-gate.js (moved out then).
+const radioGate = createRadioGate({
+  handle: (zid) => { const z = zones[zid]; if (z && radioZones.has(zid)) handleRadioZone(z); },
+  zoneOf: (id) => { const z = zones[id] || Object.values(zones).find((x) => (x.outputs || []).some((o) => o.output_id === id)); return z ? z.zone_id : id; },
+});
 // Per-zone previous state — used to detect genuine playing→stopped
-// transitions, which is what sets playAuthorized above.
+// transitions, which is what sets playAuthorized (lib/radio-gate.js).
 const zonePrevState = {};
-
-function radioState(zoneId) {
-  return radioBusy[zoneId] || (radioBusy[zoneId] = {
-    inFlight: false, appendedAt: 0, strandedAt: 0,
-    resumed: false, resumeTries: 0, playAuthorized: false,
-  });
-}
-// Everything a zone remembers, dropped. Called when the zone goes away and
-// when the Core unpairs: a zone_id can come back (regrouping, a Core reboot)
-// and must not inherit an episode from before, or it would resume a queue
-// nobody is listening to.
-function forgetRadioZone(zoneId) {
-  delete radioBusy[zoneId];
-  cancelRadioRecheck(zoneId);
-}
+// Everything a zone remembers, dropped (when it goes away, and when the Core unpairs): lib/radio-gate.js.
+function forgetRadioZone(zoneId) { radioGate.forget(zoneId); }
+function radioForgetAll() { radioGate.forgetAll(); }
+// A play route's request holds its zone's top-up while it is sent (lib/radio-gate.js; mounted before the routes).
+function radioPlays(req, res, next) { radioGate.playing(req, res, next); }
 
 // Mirror settings the Core has ACCEPTED into our cached copy of the zone.
 //
@@ -10766,27 +10731,9 @@ function logZoneTransition(z) {
               (np ? " np=" + JSON.stringify((np.line1 || "") + " / " + (np.line2 || "")) : ""));
 }
 
-// How long an append suppresses the next one, when the queue has not visibly
-// grown to confirm it landed.
-function radioAppendHoldMs() { return 30000; }
-
-// Is a top-up already in flight, or too soon after the last one?
-//
-// The two are deliberately separate. The old single "active + 30s" flag
-// conflated them, and once browse/load gained a 90s deadline a genuinely slow
-// top-up could exceed 30s — at which point the guard let a SECOND one start
-// concurrently. Given the recovery path issues a queue-REPLACING Play Now,
-// two overlapping top-ups is the one combination that can destroy a queue.
-function radioTopUpBlocked(zoneId) {
-  const st = radioBusy[zoneId];
-  if (!st) return false;
-  if (st.inFlight) return true;
-  return !!(st.appendedAt && (Date.now() - st.appendedAt) < radioAppendHoldMs());
-}
-
 async function radioTopUp(zoneId, mode) {
-  const st = radioState(zoneId);
-  if (radioTopUpBlocked(zoneId)) return; // already working, or just worked
+  const st = radioGate.state(zoneId);
+  if (radioGate.blocked(zoneId)) return; // already working, or just worked
   st.inFlight = true;
   st.strandedAt = 0; st.resumed = false; st.resumeTries = 0;   // a fresh episode
   try {
@@ -10796,7 +10743,7 @@ async function radioTopUp(zoneId, mode) {
       // no further events, so without a re-check this zone is never
       // reconsidered — the exact shape of the bug this version is fixing.
       console.error("[radio] " + mode + " -> " + zoneId + ": nothing to pick");
-      scheduleRadioRecheck(zoneId);
+      radioGate.recheck(zoneId);
       return;
     }
     // Logged BEFORE the invoke as well as after, and unconditionally: a top-up
@@ -10825,7 +10772,7 @@ async function radioTopUp(zoneId, mode) {
       st.appendedAt = Date.now();
     }
     // Either way this zone still needs something, and nothing else will ask.
-    scheduleRadioRecheck(zoneId);
+    radioGate.recheck(zoneId);
   } finally {
     st.inFlight = false;
   }
@@ -10854,7 +10801,7 @@ function handleRadioZone(z, isInitial, allowPlay) {
   }
 
   const zid = z.zone_id;
-  const st  = radioState(zid);
+  const st  = radioGate.state(zid);
   const playing = z.state === "playing" || z.state === "loading";
 
   // The append is visibly in the queue — a later one may legitimately be
@@ -10906,7 +10853,7 @@ function handleRadioZone(z, isInitial, allowPlay) {
       // the silent-zone-with-a-full-queue this verb exists to clear.
       // radioResumeMaxTries bounds the retries.
       st.resumed = false;
-      scheduleRadioRecheck(zid);
+      radioGate.recheck(zid);
     };
     try {
       transportFirst().control(zid, "play", (err) => {   // native first (§19.24)
@@ -10919,10 +10866,10 @@ function handleRadioZone(z, isInitial, allowPlay) {
 
   const decision = radioDecision(z, true);
   if (decision === "queue") {
-    if (radioTopUpBlocked(zid)) scheduleRadioRecheck(zid);
+    if (radioGate.blocked(zid)) radioGate.recheck(zid);
     else radioTopUp(zid, "queue");
   } else if (decision === "play" && !isInitial && (st.playAuthorized || allowPlay)) {
-    if (radioTopUpBlocked(zid)) scheduleRadioRecheck(zid);
+    if (radioGate.blocked(zid)) radioGate.recheck(zid);
     else radioTopUp(zid, "play");
   }
 
@@ -10930,31 +10877,6 @@ function handleRadioZone(z, isInitial, allowPlay) {
   // Unconditional again: nothing downstream depends on this surviving now that
   // the authorisation above is a latch of its own.
   zonePrevState[zid] = z.state;
-}
-
-// One pending re-examination per zone, at most. Cleared when it fires, when
-// radio is switched off for the zone, and when the zone goes away.
-const radioRecheckTimers = {};
-function scheduleRadioRecheck(zid) {
-  if (radioRecheckTimers[zid]) return;
-  const t = setTimeout(() => {
-    delete radioRecheckTimers[zid];
-    const z = zones[zid];
-    if (!z || !radioZones.has(zid)) return;
-    // Still working? Re-arm rather than acting: a top-up can legitimately run
-    // longer than this interval now that each Roon call may take up to 90s,
-    // and re-entering here while one is in flight is how two albums end up
-    // racing into one queue.
-    if (radioBusy[zid] && radioBusy[zid].inFlight) { scheduleRadioRecheck(zid); return; }
-    handleRadioZone(z);
-  }, radioAppendHoldMs() + 2000);
-  if (t.unref) t.unref();   // a pending recheck must never hold the process open
-  radioRecheckTimers[zid] = t;
-}
-function cancelRadioRecheck(zid) {
-  if (!radioRecheckTimers[zid]) return;
-  clearTimeout(radioRecheckTimers[zid]);
-  delete radioRecheckTimers[zid];
 }
 
 // ---------------------------------------------------------------------------
@@ -11040,7 +10962,9 @@ mountAlbumExtras(app, { normalize, lookUpAlbumDay, fetchAlbumYear, fetchAlbumBio
   // the copies of one record (2.1.1-t18, #680)
   cardGenresOf: (t, a) => sharedAlbum.cardGenres(t, a),
   // Roon's own review (native-remote.md §16.8, lib/roon-direct/review.js): none while native mode is off.
-  roonReview: (t, a) => (roonDirect.active() ? roonDirect.review.read(t, a) : null) });
+  roonReview: (t, a) => (roonDirect.active() ? roonDirect.review.read(t, a) : null),
+  // a box set's disc's own (box-sets.md §4.1, lib/roon-direct/disc-review.js): the box's while native mode is off.
+  roonDiscReview: (t, a) => (roonDirect.active() ? roonDirect.discReview.read(t, a) : null) });
 
 // ---------------------------------------------------------------------------
 // Wall display (/display) — a Roon-style always-on screen that rotates
@@ -11505,56 +11429,7 @@ mountAllZones(app, { connected: () => connection.reachable(), outputs: () => out
 // Transfer zone (lib/routes/transfer-zone.js, moved out in v1.9.72-t71, unchanged).
 mountTransferZone(app, { connected: () => connection.reachable(), zones: () => zones, transport: devicesFirst });
 
-// Play a track from the zone's played-earlier list, NEXT.
-// body: { zone_or_output_id, track, artist, album }
-//
-// Not "play from here", and the difference is the whole design. A played track
-// is gone from Roon's queue, so its queue_item_id is spent and play_from_here
-// cannot reach it. Rebuilding the queue around it is the only way to reproduce
-// Roon's own behaviour, and the extension API has no queue-write verb to do it
-// with — every track would have to go back through the browse hierarchy at
-// roughly eight Core round trips each, after a play_now that destroys the live
-// queue first. A forty-track queue is well over three hundred calls, and an
-// interruption anywhere in the middle leaves the zone worse off than before.
-//
-// So: insert the one track after the current one. It is a single browse
-// navigation, it leaves the queue standing, and it is honest about being a
-// different thing from what Roon's own UI does.
-//
-// Resolution is by NAME because that is all a departed track leaves behind,
-// and it costs no Roon calls at all: album_tracks maps the title to the album,
-// the in-memory index maps that to an offset, and invokeTrackAction re-matches
-// the title inside the album anyway. resolveSharedByTrackIndex declines when
-// two albums hold the same title, so an ambiguous track reports that rather
-// than playing a coin flip.
-app.post("/api/queue/play-history-next", async (req, res) => {
-  if (!connection.connected()) return res.status(503).json({ error: "Not paired with Roon Core" });
-  const { zone_or_output_id, track, artist, album } = req.body || {};
-  if (!zone_or_output_id) return res.status(400).json({ error: "zone_or_output_id required" });
-  const title = String(track || "").trim();
-  if (!title) return res.status(400).json({ error: "track required" });
-
-  const hit = resolvePlayedTrack(title, artist, album);
-  if (!hit) {
-    // A real outcome, not a failure: streamed radio, a track whose album has
-    // left the library, or a title two albums share. Saying which is why the
-    // client can explain it instead of showing "something went wrong".
-    return res.status(404).json({
-      error: "Couldn't find that track in your library to play it again",
-      unresolved: true,
-    });
-  }
-  try {
-    const r = await invokeTrackAction(
-      hit.offset, 0, title, zone_or_output_id, "play_next", null,
-      { title: hit.title, subtitle: hit.subtitle });
-    res.json({ ok: true, action: r.invoked, track: r.track, album: hit.title });
-  } catch (e) {
-    res.status(e.stale ? 409 : 500).json({ error: e.message });
-  }
-});
-
-// Several played tracks at once (lib/routes/queue-history-multi.js, moved out unchanged in 2.0.9-t1).
+// A played track again, and several at once (lib/routes/queue-history-multi.js, moved out unchanged in 2.0.9-t1 and 2.1.2-t17).
 mountHistoryMulti(app, { connected: () => connection.connected(), resolvePlayedTrack, invokeTrackAction });
 
 // Play from a queue item onwards (lib/routes/play-from-here.js, moved out in 2.0.9-t2): through your server first (§19.7).

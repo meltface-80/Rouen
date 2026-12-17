@@ -24,7 +24,7 @@
 
   /**
    * @typedef {{ title?: string, subtitle?: string }} Track
-   * @typedef {{ title?: string, subtitle?: string, image_key?: string | null }} Album
+   * @typedef {{ title?: string, subtitle?: string, image_key?: string | null, version?: { id: string }, disc?: { n: number } }} Album
    * @typedef {{
    *   selecting: () => boolean,
    *   select: (li: HTMLElement, t: Track, idx: number) => void,
@@ -105,7 +105,8 @@
    */
   function idOf(album) {
     let id = ids.get(album);
-    if (!id) { id = { title: album.title || "", subtitle: album.subtitle || "", image_key: album.image_key || "" }; ids.set(album, id); }
+    // A version's page (2.1.2-t11) and a box set's disc's (box-sets.md §4) keep their own lists, never the album's of the same title and artist.
+    if (!id) { id = { title: album.title || "", subtitle: album.subtitle || "", image_key: album.image_key || "", version: album.version ? String(album.version.id) : "", disc: album.disc ? Number(album.disc.n) || 0 : 0 }; ids.set(album, id); }
     return id;
   }
 
@@ -124,6 +125,8 @@
     clear(list);
     const kept = W.RouenTrackCache ? W.RouenTrackCache.read(idOf(album)) : null;
     if (!kept) return false;
+    // A box set's kept rows under their discs' lines, as its answer will draw them (album-discs.js, box-sets.md §3).
+    if (W.RouenAlbumDiscs && W.RouenTrackCache.box) W.RouenAlbumDiscs.kept(album, kept, W.RouenTrackCache.box(idOf(album)));
     draw(list, kept, on);
     keptFor = album;
     if (wrap) wrap.classList.remove("hidden");

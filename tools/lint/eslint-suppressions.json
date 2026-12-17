@@ -10,7 +10,7 @@
       "count": 1
     },
     "no-use-before-define": {
-      "count": 41
+      "count": 40
     }
   },
   "lib/discovery.js": {

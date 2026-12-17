@@ -50,7 +50,8 @@
   const STEPS = [
     // 1. Over everything.
     { name: "signal path card", on: () => !!$(".sp-card-wrap"), off: () => { if (W.RouenSignalPath) W.RouenSignalPath.close(); return true; } },
-    { name: "versions sheet", on: () => !!$(".vs-wrap"), off: () => tap(".vs-wrap .vs-close") },
+    { name: "booklet", on: () => !!$(".bv-wrap"), off: () => tap(".bv-wrap .bv-close") },
+    { name: "Extra viewer", on: () => !!$(".xv-wrap"), off: () => tap(".xv-wrap .xv-close") },
     // 2. Dialogs. A confirmation first: it opens over the others (the profile picker's, say).
     { name: "confirmation", on: () => shown("#confirm-overlay"), off: () => tap("#confirm-no") },
     { name: "Time Machine preset", on: () => shown("#tm-preset-overlay"), off: () => tap("#tm-preset-cancel") },

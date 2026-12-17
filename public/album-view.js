@@ -166,19 +166,12 @@
            top of the panel so each album tints its own detail view (decorative
            only — hidden from AT, never intercepts taps). -->
       <img id="modal-ambient" class="modal-ambient hidden" alt="" aria-hidden="true">
-      <!-- Full screen (a phone held upright) this is a back chevron: the panel
-           is somewhere you came FROM the grid. From 720px up the album view is
-           a card hovering over the page, and a card closes with an × (v1.8.75).
-           Same button, same data-close — only the glyph (CSS) and the label
-           (app.js) follow the layout. -->
+      <!-- Back, a chevron at every size (2.1.2-t1, the owner: "< on every album page"; an × from 720px up since
+           v1.8.75, when the view was a card over the page). -->
       <button class="modal-close icon-btn" id="modal-close-btn" data-close aria-label="Back" title="Back">
         <svg class="ico-back" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
              stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <polyline points="15 18 9 12 15 6"/>
-        </svg>
-        <svg class="ico-close" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-             stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M18 6 6 18M6 6l12 12"/>
         </svg>
       </button>
       <!-- Now-playing mode only (CSS-gated): top-left Back (v1.8.75 — it was a
@@ -234,18 +227,6 @@
         <div class="modal-art">
           <img id="modal-img" alt="">
           <span id="modal-quality" class="album-quality hidden"></span>
-          <!-- Previous / next album in the list this one was opened from
-               (v1.8.66). A quiet hint on the cover's edges for what a swipe
-               on the card does; shown only when there IS a neighbour that
-               way, and never on Now playing. -->
-          <button class="modal-step modal-step-prev hidden" id="modal-prev" type="button"
-                  aria-label="Previous album" title="Previous album">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"/></svg>
-          </button>
-          <button class="modal-step modal-step-next hidden" id="modal-next" type="button"
-                  aria-label="Next album" title="Next album">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"/></svg>
-          </button>
         </div>
         <!-- About this album (v1.8.81, Mandarin v0.7.8): a sibling of the cover,
              so from 720px up (a tablet, a laptop) it sits UNDER the cover in the
@@ -462,13 +443,16 @@
   const list = document.getElementById("modal-tracks"), modal = document.getElementById("album-modal");
   const T = W.RouenTrackTimes;
   if (!list || !modal || !T) return;
-  /** @param {any} album */
-  const keyOf = (album) => (album && album.title ? JSON.stringify([album.title, album.subtitle || ""]) : "");
+  /** A version's page is not its album's (2.1.2-t11): the album's lengths, still coming, are never painted on it. @param {any} album */
+  const keyOf = (album) => (album && album.title ? JSON.stringify([album.title, album.subtitle || "", album.version ? String(album.version.id) : ""]) : "");
 
   /** @param {Array<{ title: string, seconds: number }>} tracks */
   function paint(tracks) {
     const rows = [...list.querySelectorAll("li.t-row")];
-    const secs = T.match(rows.map((li) => { const t = li.querySelector(".t-title"); return t ? t.textContent || "" : ""; }), tracks);
+    // A box set's disc's page: matched in the box's whole list, so a title on two discs is each disc's own (box-sets.md §4).
+    const disc = W.RouenAlbumDiscs ? W.RouenAlbumDiscs.times(W.__currentAlbum, tracks) : null;
+    const secs = disc && disc.length === rows.length ? disc
+      : T.match(rows.map((li) => { const t = li.querySelector(".t-title"); return t ? t.textContent || "" : ""; }), tracks);
     rows.forEach((li, i) => {
       const old = li.querySelector(".t-len");
       if (old) old.remove();
@@ -486,15 +470,17 @@
     if (!key) return;
     // painted on whichever opening of this album is on screen when they come (a new object for the same album included)
     const current = () => keyOf(W.__currentAlbum) === key && !modal.classList.contains("hidden");
+    // A version's page (2.1.2-t11): its own tracks' lengths, from its page, never the album's.
+    if (album.version) { if (W.RouenVersionPage) W.RouenVersionPage.times(album, (/** @type {any[]} */ tracks) => { if (W.__currentAlbum === album && current()) paint(tracks); }); return; }
     T.want(album.title, album.subtitle || "", (/** @type {any[]} */ tracks) => { if (current()) paint(tracks); }, current);
   }
   // The rows are drawn (and drawn again) by app.js: each time, their lengths follow.
   new MutationObserver(() => { show(); }).observe(list, { childList: true });
 })();
 
-// The playing track's disc (v1.9.72-t16), the album view on a phone (v2.0.3-t13), the signal path (t15), versions (t16): from here (index.html is at
+// The playing track's disc (v1.9.72-t16), the album view on a phone (v2.0.3-t13), the signal path (t15), versions (t16), a version's page (2.1.2-t11), a box set's discs (2.1.2): from here (index.html is at
 // its length baseline), beside this script wherever it was served from (a test's copy rewrites the page's "/").
 (function loadNowDisc() {
   const here = document.currentScript && /** @type {HTMLScriptElement} */ (document.currentScript).src;
-  for (const f of ["now-disc.js", "album-phone.js", "signal-path.js", "album-versions.js"]) document.body.appendChild(Object.assign(document.createElement("script"), { src: here ? new URL(f, here).href : "/" + f, async: false }));
+  for (const f of ["now-disc.js", "album-phone.js", "signal-path.js", "album-versions.js", "album-version-page.js", "album-discs.js", "album-play.js", "album-extra.js", "album-booklet.js"]) document.body.appendChild(Object.assign(document.createElement("script"), { src: here ? new URL(f, here).href : "/" + f, async: false }));
 })();

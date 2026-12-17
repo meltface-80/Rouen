@@ -12,7 +12,7 @@ Mandarin's (its item 569, from Mallard's items 250, 252 and 256), ported unchang
 upright the Shelf is a list down the screen, swiped up and down, instead of the 3D shelf. Each album is a row, a spine
 lying down: a small cover at the left, the artist over the album, and at the right edge the genre over
 "quality • year". There is no big cover in the middle. A tap on a row opens the album view, as a tap on the case in
-front does.
+front does. (Since 2.1.2-t2 that is the remote's own album page, opened at once from a row: `album-view.md` §7.)
 
 The album in front is marked (a brass edge) and is at the top of the list on entering. While the shelf moves on its own
 (the bar's Spin, a key, the playing record brought to the front) the list follows it, the album in front in the middle,
@@ -52,5 +52,5 @@ own Shelf with the same rule; Rouen's apps have no Shelf of their own.)
 - The 3D shelf's checks that ran on an upright phone (v1.9.66's turned case and bar, v1.9.69-t1's spine numbers,
   v1.9.68's tall card) run on a narrow near-square screen, 520×775, which keeps the 3D shelf. There the tall card is
   not twice the cover's height as it was at 390×844, so v1.9.68's check asks for more than 1.75 times.
-- Tests that open the Shelf's album view at an upright size (v1.9.71-t1's credits) tap the row in front, as a person
-  does there: the stage's cases are hidden and take no taps while it is rows.
+- Tests that open an album from the Shelf at an upright size tap the row in front, as a person does there: the
+  stage's cases are hidden and take no taps while it is rows.

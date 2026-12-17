@@ -15,7 +15,8 @@
 //      chosen on the back of a case, whose popup stood over the album's name,
 //      have their buttons in the bar instead (the owner's choice), in the
 //      place of the album's own: the bar and the shelf keep their size, and
-//      play/pause, next, the zone and volume stay reachable.
+//      play/pause, next, the zone and volume stay reachable. (Choosing tracks went with the Shelf's own album view in
+//      2.1.2-t2: an album opens on the album page.)
 // The paint order is seen only in a screenshot (harness.js, opts.screenshot):
 // the fronts painted green, the spines red, and one row across the cases —
 // found in the image itself — read out of it: every position from the one
@@ -121,12 +122,12 @@ for (const [size, windowSize] of SIZES) {
   });
 }
 
-// Three ways: a tablet with the choices folded, with them open, and a phone. The chosen tracks' buttons were in the
-// bar from v1.9.66; since v1.9.68 they are under the cover in the album view, with the album's own (the owner).
+// Three ways: a tablet with the choices folded, with them open, and a phone. (The chosen tracks' buttons were in the bar
+// from v1.9.66, under the cover in the Shelf's album view from v1.9.68, and went with that view in 2.1.2-t2.)
 const BARS = [["one row", "1366x1024", true], ["two rows", "1366x1024", false], ["phone", "520x775", true]];   // upright, a phone is rows (2.0.9-t6)
 
 for (const [size, windowSize, pickOff] of BARS) {
-  test(`2. ${size}: no album details under the shelf, and chosen tracks played from under the cover (v1.9.66, v1.9.68)`, { skip: !harness.available }, async (t) => {
+  test(`2. ${size}: no album details under the shelf, which reaches the bar (v1.9.66)`, { skip: !harness.available }, async (t) => {
     const r = harness.renderPage({ name: "shelf1966-bar-" + size.replace(" ", "-"), page: "shelf", windowSize, budgetMs: 30000, stub: stub("spines", pickOff),
       driver: DRIVE + `
       var st = document.createElement("style");
@@ -134,42 +135,17 @@ for (const [size, windowSize, pickOff] of BARS) {
       document.head.appendChild(st);
       function on(s) { var b = $(s).getBoundingClientRect(), top = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2); return !!top && $(s).contains(top); }
       T("room", { details: document.querySelectorAll("#info, #info-title, #info-artist, #info-meta, .info-tbox").length,
-        stage: rect("#stage"), bar: rect("#mt") });
-      // a track chosen on the album view (v1.9.67-t5; the back of the case before): a tap turns the case over, a long press chooses
-      var c = $('.it[data-v="' + Math.round(S().p) + '"]').getBoundingClientRect();
-      pe("pointerdown", c.left + c.width / 2, c.top + c.height / 2); pe("pointerup", c.left + c.width / 2, c.top + c.height / 2);
-      await window.__sleep(1300);
-      var rowEl = $("#open .bk-t"), row = rowEl.getBoundingClientRect(), x = row.left + 20, y = row.top + row.height / 2;
-      function pr(type) { rowEl.dispatchEvent(new PointerEvent(type, { pointerId: 9, clientX: x, clientY: y, bubbles: true, pointerType: "touch", isPrimary: true })); }
-      pr("pointerdown"); await window.__sleep(700); pr("pointerup"); await window.__sleep(200);
-      T("chosen", { picks: S().picks, shown: !$("#tsel").classList.contains("hidden"), count: $("#tsel-count").textContent,
-        tsel: rect("#tsel"), bar: rect("#mt"), stage: rect("#stage"), acts: getComputedStyle($(".mt-acts")).display,
-        // the cover's column; on a phone the view is one column (the side is display: contents, no box of its own)
-        side: rect("#open .ov-side").w ? rect("#open .ov-side") : rect("#open-body"), art: rect("#open .ov-art"),
-        buttons: Array.prototype.map.call(document.querySelectorAll("#tsel button"), function (b) { var q = b.getBoundingClientRect(); return { l: q.left, r: q.right, t: q.top, b: q.bottom }; }),
-        others: ["#mt-prev", "#mt-pp", "#mt-next", "#mt-zone-btn", "#mt-vol-btn"].map(rect),
-        reach: { pp: on("#mt-pp"), next: on("#mt-next"), zone: on("#mt-zone-btn"), vol: on("#mt-vol-btn"),
-          now: on('#tsel [data-tact="play_now"]'), nxt: on('#tsel [data-tact="play_next"]'), queue: on('#tsel [data-tact="queue"]'), x: on("#tsel-clear") } });
+        stage: rect("#stage"), bar: rect("#mt"),
+        reach: { pp: on("#mt-pp"), next: on("#mt-next"), zone: on("#mt-zone-btn"), vol: on("#mt-vol-btn") } });
     ` });
     harness.assertNoPageError(assert, r);
-    const { room, chosen } = r;
+    const { room } = r;
     await t.test("no title, artist or genres", () => assert.equal(room.details, 0));
     await t.test("THE one: the stage reaches the bar, with nothing between", () => {
       assert.ok(Math.abs(room.bar.t - room.stage.b) <= 1, `the stage ends at ${room.stage.b}, the bar starts at ${room.bar.t}`);
     });
-    await t.test("a track chosen: its buttons are under the cover, in the album's buttons' place (v1.9.68)", () => {
-      assert.deepEqual([chosen.picks, chosen.shown, chosen.count, chosen.acts], [[0], true, "1 track chosen", "none"]);
-      const { tsel, side, art } = chosen;
-      assert.ok(tsel.l >= side.l - 0.5 && tsel.r <= side.r + 0.5 && tsel.t >= art.b - 0.5, `the buttons ${JSON.stringify(tsel)} are not under the cover ${JSON.stringify(art)}`);
-      for (const b of chosen.buttons) assert.ok(b.l >= side.l - 0.5 && b.r <= side.r + 0.5, `a button runs out of the cover's column: ${JSON.stringify(b)}`);
-      const over = (a, b) => a.l < b.r - 0.5 && b.l < a.r - 0.5 && a.t < b.b - 0.5 && b.t < a.b - 0.5;
-      chosen.buttons.forEach((b, i) => chosen.buttons.slice(i + 1).forEach((o) => assert.ok(!over(b, o), `two buttons overlap: ${JSON.stringify([b, o])}`)));
-      for (const b of chosen.buttons) for (const o of chosen.others) assert.ok(!over(b, o), `a button ${JSON.stringify(b)} runs over the bar's own ${JSON.stringify(o)}`);
-    });
-    await t.test("THE one: the bar and the shelf keep their size, and every control is still there to tap", () => {
-      assert.ok(Math.abs(chosen.bar.h - room.bar.h) <= 0.5, `the bar went from ${room.bar.h} to ${chosen.bar.h}`);
-      assert.ok(Math.abs(chosen.stage.h - room.stage.h) <= 0.5, `the shelf went from ${room.stage.h} to ${chosen.stage.h}`);
-      assert.deepEqual(chosen.reach, { pp: true, next: true, zone: true, vol: true, now: true, nxt: true, queue: true, x: true });
+    await t.test("play/pause, next, the zone and volume are there to tap", () => {
+      assert.deepEqual(room.reach, { pp: true, next: true, zone: true, vol: true });
     });
   });
 }

@@ -2777,7 +2777,8 @@ those, sent in the turn and its answer waited for outside it. The server answers
 service has (`LibraryApi.GetLocalizedEntityText` awaits `MetadataTextProxy.GetEntityTextBlobs`), so it is the one
 **quiet** call (`methods.js` `QUIET`, `remoting.js`): its own limit of 30 seconds, and left unanswered it marks nothing
 uncertain, so a slow cloud never resets native mode's connection or holds another read up; its late answer is dropped.
-Any other call keeps the connection's 10 seconds and its rule. The `ExternalAlbumId` is read from the Album as it
+Any other call keeps the connection's 10 seconds and its rule; since 2.1.2-t8 a plain read past its limit leaves the
+connection trusted unless its answer is still out a minute later (`roon-native.md` §3, "A slow answer"). The `ExternalAlbumId` is read from the Album as it
 arrives, once: the server writes it whenever the album has one and sends the Album fully loaded (`Album_Adapter`,
 `_CompleteGetAlbumOnMutator`), so none there is Roon not having identified the album, answered at once.
 
@@ -2790,6 +2791,13 @@ refusal, a call unanswered, or an answer that doesn't read (logged) is not, so t
 answer waits up to 6 seconds for it; a slower one is kept for the next open. A share card whose review switch is off
 neither asks nor waits. The `DataList` the answer named is released once waited for, come or not (roon-native.md §12).
 Read only, as `GetAlbum`. The wall display's album card does not ask for it (it reads the album's other facts alone).
+
+**A box set's disc (2.1.2-t17, `box-sets.md` §4.1).** A disc's page also asks for the review of the album the disc is.
+When the library has no album of that title and artist, `review.js` says so (`missing`), and `disc-review.js` looks for
+it with a search of its own (`streaming-search.js` `held`: the call the streaming screen sends, held while used, then
+let go, never one of the screen's five): the first album of its top albums and Albums list whose title and artist are
+the disc's, whatever else the top hit is; its review read as above, but for `GetAlbum`, which goes out as §19.13's
+(answered outside the turn within 20 seconds, not late: a streaming album). Nothing new is called; read only.
 
 **What is proven and what is not.** Proven here: the method's string and argument bytes against Roon's own client
 code, and the answer read by objects.js's own reader from bytes laid out as Roon's type directory declares them
@@ -2858,7 +2866,7 @@ behind `browse()`, `load()`, `getImage()`). Grouped by what replaces it:
 | 3 | **Zone and output feed** (`subscribe_zones`, `subscribe_outputs`): the zone list, now playing, state, position, volume, outputs, grouping candidates, source controls. Read by Random Album Radio, scrobbles and history, the waveform's next-track peek, the wall display, `/api/zones`, `/api/outputs`, `/api/zone-state`, the shortcuts, the HQPlayer plugin's zones, the now-playing album — and native transport's own belief check | official only | transport sends native, then waits for this feed | the Zone pushed whole (§15.4) and its Endpoints: N3-6 | members proven (§14.2, §15.4–15.5, §16.5); `NowPlaying` is a `TransportItem` → `TransportTrack` → `TrackLite` with credits (§16.5) |
 | 4 | **Transport:** play/pause/stop/next/previous, seek, volume, mute, shuffle, repeat, Roon Radio | official fallback | native first (§14.3) | native alone, believed by #3 | sent and believed on the owner's server (v1.9.65) |
 | 5 | Roon Radio switched off when Rouen's radio starts; radio's resume | official only | — | `Zone::SetAutoSwim(false)`, `Zone::Play` (already in `transport.js`) | sent (§14.3) |
-| 6 | **Queue:** `/api/queue`, play from here, the waveform's next-track peek, zone dump | official only (`subscribe_queue`, `play_from_here`) | — | `Queue::ItemsQuery` (a paged `Query<TransportItem>`, as the library's queries), `Queue::PlayFromHere`; never `GetItems` for the queue sheet (8,000 items closed the connection, §16.5); the queue edit probe reads a queue of at most 1,000 items with it (`queue-select.md` §2) | `GetItems` answered (§16.5); `ItemsQuery`, `PlayFromHere` not run |
+| 6 | **Queue:** `/api/queue`, play from here, the waveform's next-track peek, zone dump | official only (`subscribe_queue`, `play_from_here`) | — | `Queue::GetItems` for a queue of at most 4,000 items (1,000 until 2.1.2-t6; there is no paged read: `ItemsQuery` sends the whole queue too, §19.7), `Queue::PlayFromHere` | `GetItems` answered (§16.5); `PlayFromHere` not run |
 | 7 | **Playing:** an album (now, next, queue, shuffle, radio), a track, several albums, history replays, unheard and random picks, the shortcuts, Random Album Radio's top-up | official only (the browse action menus, `album-open.js`) | — | `Transport::PlayAlbum`, `PlayAlbums`, `PlayTrack(s)` with `PlayParameters` (Priority now / next / queue, shuffle); Start Radio by `Transport::PlaySwim` | `PlayAlbum` heard upstream; `PlayPlaylist` with the same `PlayParameters` proven (§12.4); the rest not run |
 | 8 | **Album pages:** tracks and their actions (`loadAlbumSession`), the stale-offset search, the now-playing album, Dynamic Playlist track lists, add albums to a Rouen playlist, the shared-playlist import | official only; track lengths, credits and hearts are native beside it | lengths (t14), credits, hearts | `Library::GetAlbum` (its `Tracks`, `Discs`, credits) and `GetAlbumTrackLites`; the now-playing album from `NowPlaying`'s `TrackLite.Album` | `GetAlbum`, `GetAlbumTrackLites` read (§16.6) |
 | 9 | **The library list and its upkeep:** the official walk (`buildAlbumIndex`), the change watch (`libraryLook`), the import check (`libraryIsImporting`), the genre harvest (`harvestAlbumGenres`), which streaming services are signed in (`probeRoonServices`) | official, always run: every album is keyed by its official offset (`publicIndex`), even with the server's list on screen | the list on screen, its genres (t7), formats, catalogue facts | the server's list keyed by the server's own album ids; changes by the library query's count and the Library object's pushes; genres from the AlbumLites; services from the server's own settings | the list read since v1.9.21; the change signal and the services not read |
@@ -3000,7 +3008,8 @@ Each its own branch into `dev`, each new method a line of the allowlist (`lib/ro
 3. **Playing** (row 7, N4): `Transport::PlayAlbum`, `PlayAlbums`, `PlayTrack`, `PlayTracks`, with `PlayParameters`
    (`Priority` Now 0 / Next 3 / Queue 4, `Shuffle`, `IsFromHere`: `Roon_Broker_Api_PlayParameters_Adapter`, each left
    out at its default); Start Radio by `Transport::PlaySwim`.
-4. **The queue** (row 6, N5): `Queue::ItemsQuery` paged, `Queue::PlayFromHere(TransportItem)`, `Queue::RemoveAll`.
+4. **The queue** (row 6, N5): `Queue::GetItems` whole (no paged read exists, §19.7),
+   `Queue::PlayFromHere(TransportItem)`, `Queue::RemoveAll`.
 5. **Album pages** (row 8, N5): `GetAlbum`'s tracks and discs in place of the official walk.
 6. **Devices** (row 14, N8): `Transport::LinkEndpoints(Zone, IEnumerable<Endpoint>)`, `UnlinkEndpoints`,
    `Transfer(Zone, Zone)`, `PauseZones`; `Endpoint::Standby`, `ToggleStandby`, `ConvenienceSwitch`.
@@ -3267,6 +3276,19 @@ each track. Rouen's page is built from the same `Album`, by the same rules, so i
   the Album or any of its tracks or artists not come within the wait, the connection out of room. A track play: the
   same, plus no track of that title on the page, or `PlayTrack` refused or not sendable. A track play sent and not
   answered is an error, as an album's is.
+- **Not yet** (#134, 2.1.2; the owner's log of 2026-12-16, no extension): when native mode gave a reason that passes
+  and the official way throws too (no extension: "Not paired with a Roon Core yet"), the page is "not yet" in native
+  mode's words: `/api/album` answers 503 `{ error, pending: true }`, and the official way's failure is logged. The
+  reader marks a reason that passes with `wait`: native mode on and not ready (the library not read yet on this
+  connection, checking after an update), no connection, the connection being checked, the turn held longer than a page
+  waits, GetAlbum unanswered, the Album or its tracks and artists not all come. A reason that lasts carries no `wait`
+  and is the official way's error, as before: native mode off or suspended, the album not in the library as read, the
+  server refusing it or naming no album, no tracks shown, no room left in the graph (that waits for the next
+  connection). Before Rouen
+  reaches the server at all, its 503 carries `pending` too (`unpaired.js` says it as the library being read while it
+  is). The page (`public/album-ask.js`) stays on Loading… and asks again every 4 seconds, four times in all, while the
+  album is open, then says those words; a move (409) and every other error are said at once, as before. Until then
+  the page showed the official way's error and no tracks.
 - **The answer** is the official one's shape (`album`, `tracks` each `{ title, subtitle, disc? }`, `discs`, `actions`
   each `{ kind, title }`, `offset`), with `native: true`; `library_moved` and `partial` are false and
   `declared_tracks` null, as they are about the official walk. The page's track list is filed under the album
@@ -3306,8 +3328,8 @@ genres and search. A hidden album is a duplicate of another (`DuplicateOf`) or o
 - **Album pages** (§19.5) show every track, hidden ones too, as `LoadAlbum` does with the switch on. That is also what
   plays: Rouen's `PlayAlbum` has sent `includehidden` true since 2.0.3-t16. A copy hidden as a duplicate has only hidden
   tracks, so without this its page would show none and go the official way. Track lengths
-  (`/api/album/track-times`) read `GetAlbumTrackLitesIncludingHidden` first, as a version's do (album-versions.md
-  §3.3), the plain read when it is refused. A hidden copy's page does not file its track list (`rememberAlbumTracks`
+  (`/api/album/track-times`) read `GetAlbumTrackLitesIncludingHidden` first, as a version's sheet's did (album-versions.md
+  §3.3; a version's page reads its own from its `Album` since 2.1.2-t11), the plain read when it is refused. A hidden copy's page does not file its track list (`rememberAlbumTracks`
   keeps one per title and artist, the visible album's); the plays' history reads the visible copy's too.
 - **The tiles.** A hidden album is its own tile, as in Roon. The official list has no row for it, so it is never paired
   with one (§3.2's pairing, `library.js`): it takes an offset past the official list's end (`PAST_END`), and a visible
@@ -3339,11 +3361,21 @@ made by `MakeQueueItem`; `play_from_here` is `Queue::PlayFromHere(long)` with th
 on its own connection:
 
 - **The read** is `Queue::GetItems` (proven, §16.5; in use by the Queue tab's edits since 2.0.9-t16,
-  `queue-select.md` §1), not `ItemsQuery`: a `Query<TransportItem>` is a live, persistent object whose element reads are
-  in a part of the server not in the decompiled source (`RemoteQueryAdapter`), so its form is not known; `GetItems`
-  answers the same items in the same order. It is asked only of a queue the server says holds at most 1,000 items with
-  its history (`queue-place.js`, §16.5: 8,000 took longer than the connection waits); a longer queue is read the
-  official way until `ItemsQuery` is proven (before §19.3 step 7, which needs it).
+  `queue-select.md` §1), not `ItemsQuery`, and there is no paged read of a queue to be had. `Query<TransportItem>`'s
+  remoting (`RemoteQueryAdapter<T>` in `Roon.Broker.Api.dll`, decompiled 2026-12-16: it is there, not missing as first
+  thought) serializes the query whole, its `Count` and then every element, and afterwards pushes `ElementAdded` and
+  `ElementRemoved`; its only methods are `NumericIndexOf`, `AlphaIndexOf`, `AlphaNavIndexOf`, `AlphaNavNextChars` and
+  `Dispose`. The `Queue`'s own methods are `Play` (2), `PlayFromHere` (3), `RemoveItems`, `MoveItems`, `ItemsQuery`,
+  `GetItems` and `RemoveAll`: none reads a range. `subscribe_queue` pages inside the server, where the official API
+  runs. So `GetItems`, which answers the same items in the same order without leaving a live object behind, is the only
+  read. It is asked only of a queue the server says holds at most 4,000 items with its history (`queue-place.js`), and
+  given 20 s to answer rather than the connection's 10 s, past which the connection is cycled (§16.5: 8,000 items took
+  10.5 s, so 4,000 about 5 s). It was 1,000 until 2.1.2-t6, when the owner's queue held 1,204 and the tab answered 503
+  without the extension (the owner, 2026-12-16, chose "4,000 now, paging next", before the source showed there is no
+  paging). A longer queue is read the official way, which needs the extension; §19.3 step 7, the official API removed,
+  has only this whole read for it. The read holds the connection's turn while it runs, and a page or a play waits 4 s
+  for its turn (`play.js`'s `TURN_WAIT_MS`) before going the official way, so on a queue near 4,000 items one asked
+  during a read can need the extension; on the owner's 1,204 the read takes about 1.6 s.
 - **Where it starts:** the one playing, the zone's `NowPlaying` in the read, else the Queue's `CurrentItemIndex`; neither,
   nothing to come: an empty list, as `Skip(CurrentItemIndex ?? Count)` is. Not `Count` less `TrackCountRemaining`, the
   queue's edits' last resort (`currentIn`): it counts tracks against items, and a work is one item of several tracks.
@@ -3366,12 +3398,14 @@ on its own connection:
   checks nothing either (`req_play_from_here`); the queue is not read first. Only a number or a string of digits is an
   id.
 - **The official way back**, logged with why, for each read and each play from here: native mode off or not ready, no
-  zone or queue of that id on the connection, a queue over 1,000 items or of no known size, `GetItems` refused or
+  zone or queue of that id on the connection, a queue over 4,000 items or of no known size, `GetItems` refused or
   unanswered, an item not whole in time, the call not sendable. The answer keeps the official one's shape (`items` and
-  `history` for the tab; the official items for a peek).
+  `history` for the tab; the official items for a peek). With no extension paired, the tab's 503 says why your server's
+  way couldn't read it, after "Not paired with Roon Core" (2.1.2-t6); the tab itself still says only that the queue
+  couldn't be read (2.1.1-t12: its words name the server's maker).
 
 **Not in this step:** `Queue::RemoveAll` (Rouen has no "clear queue"), the queue's live pushes (the tab reads again when
-the zone moves, as before) and `ItemsQuery` for a long queue.
+the zone moves, as before) and a queue over 4,000 items, which has no native read short of `GetItems` whole.
 
 **Proof.** `GetItems` and the items' `TransportItemId`s and titles are proven (§16.5, `queue-select.md` §2.3); that the
 same pushes bring each track's album, image, credits and length is what the zone feed already reads of the item playing

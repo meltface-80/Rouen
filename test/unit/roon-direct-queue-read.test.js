@@ -150,12 +150,19 @@ test("the official way, with why: off, not connected, no zone, too long, refused
   assert.deepEqual(await reader({ off: true }).q.items(ZID, 100), { fallback: "native mode is off" });
   assert.deepEqual(await reader({ noSession: true }).q.items(ZID, 100), { fallback: "native mode isn't connected" });
   assert.deepEqual(await reader().q.items("nope", 100), { fallback: "no zone of that id" });
-  assert.match((await reader({ count: 1001 }).q.items(ZID, 100)).fallback, /holds 1001 items/);
+  assert.match((await reader({ count: 4001 }).q.items(ZID, 100)).fallback, /holds 4001 items with its history, more than 4000/);
   assert.deepEqual(await reader({ readError: "Your server refused GetItems (\"X\")." }).q.items(ZID, 100), { fallback: "Your server refused GetItems (\"X\")." });
   const slow = reader({ noWork: true });
   assert.deepEqual(await slow.q.items(ZID, 100), { fallback: "the queue's items weren't all come in time: a work named, never pushed" });
   // Only the items to be shown are waited for: the work is past the two asked.
   assert.equal((await reader({ noWork: true, oids: ["30", "36", "33"] }).q.items(ZID, 2)).items.length, 2);
+});
+
+test("2.1.2-t6: the owner's queue, 1,204 items with its history, is read through your server; up to 4,000 is", async () => {
+  // The owner, 2026-12-16: the Queue tab answered HTTP 503 without the extension. Their log: "[queue] the official way:
+  // This zone's queue holds 1204 items with its history, more than 1000." The official way needs the extension.
+  assert.deepEqual((await reader({ count: 1204 }).q.items(ZID, 100)).items.map((x) => x.queue_item_id), [216, 217, 287]);
+  assert.deepEqual((await reader({ count: 4000 }).q.items(ZID, 100)).items.map((x) => x.queue_item_id), [216, 217, 287]);
 });
 
 test("one that can't be whole sends the read the official way at once, not after the wait", async () => {

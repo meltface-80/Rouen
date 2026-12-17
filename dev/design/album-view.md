@@ -4,6 +4,10 @@ Read before working on what a tap on the case in front does, the album view it u
 it, the back of a case, the Order tab's catalogue order, or (since v1.9.68) the Shelf's one look, its spines and
 its bar.
 
+**Since 2.1.2-t2 (§7) a Shelf album opens the remote's own album page**, the page every other screen opens. The Shelf's
+own album view of §2–§4 (its growing out of the case, its layout, its choosing of tracks, its buttons, review and
+More by) is history from there.
+
 ## 1. The request (the owner, 2026-10-26 and 27)
 
 > I want this type of alternative view added to Shelf — Stacks: virtual crate digging for Roon
@@ -78,7 +82,7 @@ from 1 (v1.9.4); each track's length at its right, as on the remote's album view
 `album-credits.md` §1). "Reading the track list…" until the Core answers; the view's own words when Roon is away. An album
 with no cover shows its name on a plain sleeve, as the shelf does. Back is a chevron on a dark scrim at the top left
 on a phone (the view is a screen you came to), × from 720px up (a card over the page), as the remote's album screen
-has it.
+had it until 2.1.2-t1, which made the remote's a chevron at every size (`album-view-landscape.md` §4).
 
 **Closing**: Back; a tap on the view away from the tracks (as a tap on the back of the case turned it over again);
 Escape; moving the shelf (a swipe, the Spin, the choices changing, the playing record brought to the front).
@@ -204,3 +208,50 @@ volume), a round − and + — centred over the shelf's column, just above the b
 
 None. The catalogue order (t5) and the phone's card (v1.9.68, on "what best suits") are this design's additions
 beyond the owner's words, shown in renders with the rest.
+
+## 7. As changed (2.1.2-t2): the Library's own album page
+
+The owner, 2026-12-16, with photographs of an iPad and a phone:
+
+> Tablet portrait, an album opened from the shelf shows the "< Remote" button under/over the album cover. … Tablets in
+> both orientations show an (x) at the top right of the shelf's album page. … Tapping the cover currently returns to
+> the shelf … Put a brass (<) at the top left, like other screens. That is the only way back to the shelf. Put the
+> share card button where the (x) was. … All albums viewed from the shelf must share the look of albums views from
+> anywhere else in Rouen. This is a must.
+
+Asked how, the owner chose **the Library's own page**: the case still turns over, then the remote's album page opens,
+the same page every other screen opens; its brass ‹ is the way back, to the Shelf as it was left; the page no longer
+grows out of the case (§2.2 gives way). And **‹ on every album page**, at every size (2.1.2-t1,
+`album-view-landscape.md` §4).
+
+**The hand-off** (`public/shelf-handoff.js`, loaded by both pages). The tap on the case in front turns it over as
+always (the box's 0.65 s turn); 0.8 s after the tap — at once with reduced motion, and at once on the rows, which have
+no case to turn (`shelf-rows.md`) — the Shelf hands the album to the remote and loads it in the same tab:
+
+- the album, as the remote keeps an open album across a reload (`sessionStorage` `rra-modal`): its offset, title,
+  artist and cover, `source: "shelf"`;
+- the Shelf's place (`rra-shelf-return`): the album in front, and whether the remote was the page behind the Shelf
+  (`rra-display-from-remote`, which the remote spends on arriving);
+- the Shelf's zone, when it is known, as the remote's (`rra-zone`): the album page plays where the Shelf did, and its
+  mini bar shows that zone.
+
+Turning the case back, or moving the shelf (a swipe, or an arrow key), before then stops it. A tab that cannot keep
+the hand-off (its storage blocked) turns the case back and says so in a toast, rather than open the remote at Home.
+
+**The page** is the remote's album page, whole: its cover, buttons, credits, review, tracks and tabs, its Share at the
+top right, its ‹ at the top left. The remote opens it before it paints Home, so Home does not show first. Its ‹ (and
+Android's back, which taps it) goes back to the Shelf: back in the tab's history when the Shelf is the page behind,
+the Shelf loaded otherwise (a reload, a new tab), with a 3 s fallback should the history go nowhere. Anything else
+opened from the page (an artist, another album, Now playing) is the remote's as always, and its own Back returns to
+it; the ‹ of the Shelf's album goes to the Shelf.
+
+**Back on the Shelf**: the case in front turns back. The browser may keep the Shelf as it was (its own cache) or load
+it afresh; afresh, it starts at the album it left (`rra-shelf-return`, then forgotten), and the remote is again the
+page behind it when it was before. However the Shelf came back — the page's ‹ or the browser's own Back — the album it
+handed over is no longer kept open, so the remote's next load opens at Home.
+
+**Retired**: the Shelf's own album view (`#open`, the view in `shelf-back.js`, which keeps the back of the case;
+`shelf-about.js`; `shelf-open.css`), its Play now and Queue and its chosen tracks' buttons (the album page has its
+own, and chooses tracks as it always has). §2.2–2.4 and §2.6, §3's view and choosing, and §4's album view and
+closing are history from here, and so is §7.4 of `album-view-landscape.md`. The help's lines on the opened album
+change to match.

@@ -123,6 +123,7 @@ function rig(o = {}) {
       call: async (oid, sig, args, opts) => {
         calls.push({ oid: String(oid), sig, args, opts });
         if (sig === SIG.getAlbum) {
+          if (o.albumHold) await o.albumHold;
           if (o.swap) current = Object.assign({}, s);
           if (!o.albumLate) graph.objects.set("400", { oid: 400n, typeId: 9, typeName: A + "Album", loaded: true, fields: albumFields });
           return { success: true, status: "Success", payload: new BinaryWriter().long(400n).toBuffer() };
@@ -145,7 +146,7 @@ function rig(o = {}) {
   const review = createReview({ link: o.noLink ? null : { session: () => current }, inTurn: (fn) => { turns++; return turn(fn); }, known: () => known,
     off: () => o.off || null, on: () => !o.off, keyOf: (t, a) => `${t}||${a}`.toLowerCase(), log: (l) => lines.push(l),
     albumMs: 60, answerMs: o.answerMs ?? 300, idMs: 5000 });
-  return { review, calls, graph, ext, turns: () => turns, lines };
+  return { review, calls, graph, ext, turns: () => turns, lines, session: () => current };
 }
 
 test("read: the Album, then the review asked as Roon's page asks it; TiVo's words, whose they are; the list released", async () => {
@@ -257,4 +258,54 @@ test("plainText: addresses with brackets, a bare [[id]], an opening bracket Roon
   assert.equal(plainText("See [Kind of Blue](https://en.wikipedia.org/wiki/Kind_of_Blue_(album)) and ![c](https://x/File:X_(1959).jpg) end."),
     "See Kind of Blue and end.");
   assert.equal(plainText("at [Columbia with [John Coltrane](4567) on tenor. [[12]] and [[3|Miles]]."), "at Columbia with John Coltrane on tenor. and Miles.");
+});
+
+test("2.1.2-t17: no such album says missing, and only then (a disc's review then asks Roon's search, disc-review.js)", async () => {
+  const other = rig();
+  const got = await other.review.read("Get Your Wings", "Aerosmith");
+  assert.equal(got.read, false);
+  assert.equal(got.missing, true);
+  assert.equal(other.calls.length, 0, "nothing sent");
+  assert.equal("missing" in await rig({ off: "Native mode is off." }).review.read("Get Your Wings", "Aerosmith"), false, "off: not missing");
+  assert.equal("missing" in await rig({ noLink: true }).review.read("Get Your Wings", "Aerosmith"), false, "not connected: not missing");
+  assert.equal("missing" in await rig().review.read("Kind of Blue", "Miles Davis"), false, "found: not missing");
+});
+
+test("2.1.2-t17: readObject reads an album object a search found as a library album's, keeping nothing; never rejects", async () => {
+  const r = rig();
+  const got = await r.review.readObject(r.session(), "9001");
+  assert.deepEqual(got, { read: true, review: { text: "A Miles Davis landmark.", source: "TiVo", author: "Thom Jurek" } });
+  assert.deepEqual(r.calls.map((c) => c.sig), [SIG.getAlbum, SIG.localizedEntityText]);
+  assert.deepEqual([...r.calls[0].args], [...new BinaryWriter().long(9001n).toBuffer()], "GetAlbum by the object found");
+  assert.deepEqual(r.calls[1].args, reviewArgs(r.ext, 2270255n, "review", SOURCES));
+  await r.review.readObject(r.session(), "9001");
+  assert.equal(r.calls.length, 4, "kept by its caller, not here: asked again");
+  assert.deepEqual(await r.review.read("Kind of Blue", "Miles Davis").then((x) => x.read), true, "the library's own still read on its own");
+  const g = rig({ garbled: true });
+  assert.deepEqual(await g.review.readObject(g.session(), "9001"), { read: false, why: "Your server's answer couldn't be read." });
+  assert.match(g.lines.join("\n"), /a found album couldn't be read/);
+  const other = rig();
+  assert.deepEqual(await other.review.readObject({ graph: other.graph }, "9001"),
+    { read: false, wait: true, why: "The connection to your server changed." }, "a connection not the link's: nothing sent");
+  assert.equal(other.calls.length, 0);
+});
+
+test("2.1.2-t17: a found album's GetAlbum goes out as a search's album page sends it: in the turn, answered outside it, 20 s, not late", async () => {
+  const { createTurns } = require("../../lib/roon-direct/turns");
+  const inTurn = createTurns();
+  let open;
+  const albumHold = new Promise((r) => { open = r; });
+  const r = rig({ inTurn, albumHold });
+  const reading = r.review.readObject(r.session(), "9001");
+  await new Promise((res) => { setTimeout(res, 20); });
+  assert.deepEqual(r.calls.map((c) => c.opts), [{ timeoutMs: 20000, late: false }], "a streaming album's: the server may ask its service, and holds the Album");
+  let other = false;
+  await inTurn(async () => { other = true; });
+  assert.equal(other, true, "another read took its turn while the album's answer was awaited");
+  open();
+  assert.equal((await reading).review.source, "TiVo");
+  assert.deepEqual(r.calls[1].opts, { timeoutMs: 30000, quiet: true }, "then the review, quiet, as any album's");
+  const lib = rig();
+  await lib.review.read("Kind of Blue", "Miles Davis");
+  assert.equal(lib.calls[0].opts, undefined, "a library album's GetAlbum as before: in the turn");
 });

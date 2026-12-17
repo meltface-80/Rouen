@@ -2,7 +2,9 @@
 /*
  * album-phone.js — the album view on a phone held upright, as Mandarin's (v2.0.3-t13, dev/design/album-phone.md):
  * a facts line under the cover (date · quality · length), the tabs TRACKS · CREDITS · ABOUT that stay at the top of the
- * screen (and VERSIONS once album-versions.js says the album has another, v2.0.3-t16, album-versions.md §3.1), a line on About with the label, catalogue number, kind and Pitchfork score, and a note for a tab with nothing
+ * screen (DISCS after TRACKS once album-discs.js says the album is a box set, box-sets.md §3; VERSIONS once
+ * album-versions.js says the album has another, v2.0.3-t16, album-versions.md §3.1; and EXTRA,
+ * last, once album-extra.js says it has a picture or a booklet, 2.1.2-t4, album-extra.md §4), a line on About with the label, catalogue number, kind and Pitchfork score, and a note for a tab with nothing
  * in it. Its look is album-phone.css, loaded beside it; on any wider screen none of it shows.
  *
  * And the subtitle's extras, on every screen (moved out of app.js's renderExtras unchanged, v2.0.3-t13): the release
@@ -11,7 +13,10 @@
  * badge and from the tracks' lengths, so what the subtitle says and what the phone shows can never disagree.
  *
  *   RouenAlbumHead.extras(sub, extras, date, onLabel)  the extras appended to the subtitle (app.js)
- *   RouenAlbumHead.tab(name)  "tracks" | "credits" | "about" | "versions": the tab shown (tests, and a new album: tracks)
+ *   RouenAlbumHead.date(s)  a release date as the page says it (app.js's renderExtras; moved out of app.js in 2.1.2-t17)
+ *   RouenAlbumHead.reread(album, isOpen)  the open album's date asked again when the release days move (app.js's onLive;
+ *                                         moved out with it, unchanged)
+ *   RouenAlbumHead.tab(name)  "tracks" | "discs" | "credits" | "about" | "versions" | "extra": the tab shown (tests, and a new album: tracks)
  */
 (function albumPhone() {
   "use strict";
@@ -38,7 +43,7 @@
     const add = (e) => { e.classList.add("modal-sub-extra"); box.appendChild(e); return e; };
     const sep = () => add(make("span", "modal-subtitle-year", " · "));
     const a = (extras && extras.album) || {};
-    // modal-release-date: the one span app.js's refreshModalReleaseDate() may rewrite.
+    // modal-release-date: the one span reread() below may rewrite.
     if (date) add(make("span", "modal-subtitle-year modal-release-date", " · " + date));
     if (a.label) {
       sep();
@@ -55,8 +60,52 @@
     }
     onExtras();
   }
+  // "2026-09-25" as the device writes a date ("25 September 2026" or
+  // "September 25, 2026"), "2026-09" as a month, "2026" as it is. Read as UTC,
+  // because a bare date parsed in a timezone west of Greenwich is the evening
+  // before. "" for anything else.
+  /** @param {any} s */
+  function dateText(s) {
+    const m = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$/.exec(String(s || ""));
+    if (!m) return "";
+    if (!m[2]) return m[1];
+    /** @type {Intl.DateTimeFormatOptions} */
+    const opts = { year: "numeric", month: "long", timeZone: "UTC" };
+    if (m[3]) opts.day = "numeric";
+    const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, m[3] ? Number(m[3]) : 1));
+    // "2026-13-40" would roll over into another month rather than fail.
+    if (isNaN(d.getTime()) || d.getUTCMonth() !== Number(m[2]) - 1 ||
+        (m[3] && d.getUTCDate() !== Number(m[3]))) return m[1];
+    try { return d.toLocaleDateString(undefined, opts); }
+    catch (e) { return m[1]; /* no Intl on this device: the year is still right */ }
+  }
+
+  // The open album's date, re-read when the release days move (v1.8.65). The
+  // page waits 1.5 s for a day lookup and shows the year if it is not back by
+  // then; this is how the day reaches the page once it lands, instead of on
+  // the next visit. Only ever rewrites the date renderExtras drew — never adds
+  // one (renderExtras may still be about to), and never replaces a date with
+  // nothing.
+  /** @param {any} album @param {(album: any) => boolean} isOpen  whether it is still the album open */
+  async function reread(album, isOpen) {
+    if (!album || !sub || !sub.querySelector(".modal-release-date")) return;
+    try {
+      const params = new URLSearchParams({ title: album.title || "", artist: album.subtitle || "" });
+      const r = await fetch("/api/album/release-date?" + params);
+      if (!r.ok) return;
+      const j = await r.json();
+      if (!isOpen(album)) return;
+      const text = dateText(j && j.release_date);
+      const el = sub.querySelector(".modal-release-date");
+      if (el && text && el.textContent !== " · " + text) el.textContent = " · " + text;
+    } catch (e) {
+      // Offline, or the server restarting: the date shown stays, and the next
+      // change asks again.
+    }
+  }
+
   // The subtitle's extras on every screen, whatever else is missing (the review: else app.js lost them silently).
-  W.RouenAlbumHead = { extras, tab: () => {} };
+  W.RouenAlbumHead = { extras, date: dateText, reread, tab: () => {} };
 
   const title = document.getElementById("modal-title");
   if (!modal || !body || !art || !aside || !sub || !tracks || !title) return;
@@ -75,7 +124,7 @@
   tabs.setAttribute("aria-label", "Album");
   /** @type {Record<string, HTMLButtonElement>} */
   const btn = {};
-  for (const [key, label] of [["tracks", "Tracks"], ["credits", "Credits"], ["about", "About"], ["versions", "Versions"]]) {
+  for (const [key, label] of [["tracks", "Tracks"], ["discs", "Discs"], ["credits", "Credits"], ["about", "About"], ["versions", "Versions"], ["extra", "Extra"]]) {
     const b = /** @type {HTMLButtonElement} */ (make("button", "album-tab", label));
     b.type = "button";
     b.dataset.tab = key;
@@ -209,18 +258,26 @@
     if (sig !== aboutSig) { aboutSig = sig; about(); }
     const bits = [...aboutHead.querySelectorAll(".album-about-bit")];
 
+    // Discs only once the album is known to be a box set (album-discs.js); on it without them, Tracks.
+    const discs = modal.dataset.discs === "some";
+    btn.discs.classList.toggle("hidden", !discs);
+    if (!discs && modal.dataset.albumTab === "discs") { tab("tracks"); return; }
     // Versions only once the album is known to have another (album-versions.js); on it without them, Tracks.
     const some = modal.dataset.versions === "some";
     btn.versions.classList.toggle("hidden", !some);
     if (!some && modal.dataset.albumTab === "versions") { tab("tracks"); return; }
+    // Extra the same, once album-extra.js says there is some.
+    const extra = modal.dataset.extra === "some";
+    btn.extra.classList.toggle("hidden", !extra);
+    if (!extra && modal.dataset.albumTab === "extra") { tab("tracks"); return; }
     // A tab with nothing in it says so.
     const key = modal.dataset.albumTab || "tracks";
     const credits = aside.querySelector(".credits-section");
     let note = "";
     // Said only once the answers are in, not while they are asked (the review).
     if (key === "credits" && !shown(credits) && modal.dataset.credits === "none") note = "No credits known for this album yet";
-    // Versions are their own tab's (album-versions.js): not part of About (the review).
-    if (key === "about" && extrasIn === albumKey && !bits.length && ![...aside.children].some((c) => c !== aboutHead && c !== credits && !c.classList.contains("versions-section") && shown(c))) {
+    // Versions and Discs are their own tabs' (album-versions.js, album-discs.js): not part of About (the review).
+    if (key === "about" && extrasIn === albumKey && !bits.length && ![...aside.children].some((c) => c !== aboutHead && c !== credits && !c.classList.contains("versions-section") && !c.classList.contains("discs-section") && shown(c))) {
       note = "Nothing more is known about this album yet";
     }
     empty.textContent = note;
@@ -257,9 +314,9 @@
   }, { passive: true });
   if (phone && phone.addEventListener) phone.addEventListener("change", clip);
 
-  // Each album opens on Tracks: a new one, the same one opened again, or another copy of it (its place in the list
-  // told apart). Now playing over an album and Back: the album on the tab it was left on (the review).
-  const keyNow = () => { const a = W.__currentAlbum; return a ? JSON.stringify([a.title, a.subtitle || "", a.offset == null ? null : a.offset]) : ""; };
+  // Each album opens on Tracks: a new one, the same one opened again, another copy of it (its place in the list told
+  // apart), or one of its discs (box-sets.md §4). Now playing over an album and Back: the album on the tab it was left on (the review).
+  const keyNow = () => { const a = W.__currentAlbum; return a ? JSON.stringify([a.title, a.subtitle || "", a.offset == null ? null : a.offset, a.disc ? a.disc.n : 0]) : ""; };
   function sync() {
     const state = modal.classList.contains("hidden") ? "hidden" : modal.classList.contains("np-mode") ? "np" : "album";
     const key = keyNow();
@@ -283,9 +340,9 @@
   new MutationObserver(repaint).observe(tracks, { childList: true, subtree: true });
   new MutationObserver(changed).observe(aside, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "style"] });
   new MutationObserver(repaint).observe(art, { subtree: true, attributes: true, attributeFilter: ["class"], childList: true, characterData: true });
-  new MutationObserver(() => { sync(); if (on()) repaint(); else clip(); }).observe(modal, { attributes: true, attributeFilter: ["class", "data-credits", "data-versions"] });
+  new MutationObserver(() => { sync(); if (on()) repaint(); else clip(); }).observe(modal, { attributes: true, attributeFilter: ["class", "data-credits", "data-versions", "data-extra", "data-discs"] });
   new MutationObserver(repaint).observe(document.body, { attributes: true, attributeFilter: ["class"] });
   tab("tracks");
 
-  W.RouenAlbumHead = { extras, tab };
+  W.RouenAlbumHead = { extras, date: dateText, reread, tab };
 })();

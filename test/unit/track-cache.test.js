@@ -4,7 +4,8 @@
 // last read whole, by the album as it was opened (title, artist, cover's key); room for 300 and 1,000,000 characters,
 // the one opened longest ago out first; a list over 50,000 characters never kept; the page's storage full: lost
 // entries, then the oldest, dropped, but no more than the new list needs, and nothing kept (no throw) when it still
-// won't fit; short, empty and mid-change answers never kept; a forgotten album reads as none.
+// won't fit; short, empty and mid-change answers never kept; a forgotten album reads as none. A box set's own list
+// (2.1.2-t16) keeps each row's disc and the box's discs, read back only when whole.
 // ---------------------------------------------------------------------------
 
 const test = require("node:test");
@@ -195,4 +196,68 @@ test("forget: the album reads as none, the others stay; corrupt entries and stor
   assert.equal(blocked.RouenTrackCache.read(id("Blue")), null);
   assert.equal(blocked.RouenTrackCache.keep(id("Blue"), answer("a")), false);
   assert.doesNotThrow(() => blocked.RouenTrackCache.forget(id("Blue")));
+});
+
+// A box set's own list (2.1.2-t16, dev/design/box-sets.md §3): each row's disc and the box's discs kept with it, so its
+// rows show under their discs' lines at once; read back only when every row's disc is one of the box's.
+const boxAnswer = () => ({
+  tracks: [{ title: "One", subtitle: "Deep Purple", disc: 1 }, { title: "Two", subtitle: "Deep Purple", disc: 1 }, { title: "Three", subtitle: "Deep Purple", disc: 2 }],
+  box: [{ n: 1, title: "Fireball" }, { n: 3, title: null }],
+});
+const plain = (v) => (v === null ? null : JSON.parse(JSON.stringify(v)));
+
+test("THE box: a box set's rows kept with their discs, and its discs (Roon's number, the title or none)", () => {
+  const s = storage(), C = load(s);
+  assert.equal(C.keep(id("Box of Fire", "Deep Purple"), boxAnswer()), true);
+  assert.deepEqual(C.read(id("Box of Fire", "Deep Purple")), [
+    { title: "One", subtitle: "Deep Purple", disc: 1 }, { title: "Two", subtitle: "Deep Purple", disc: 1 }, { title: "Three", subtitle: "Deep Purple", disc: 2 },
+  ]);
+  assert.deepEqual(plain(C.box(id("Box of Fire", "Deep Purple"))), [{ n: 1, title: "Fireball" }, { n: 3, title: null }]);
+  C.keep(id("Blue"), answer("All I Want"));
+  assert.equal(C.box(id("Blue")), null, "any other album: none");
+  assert.equal(C.box(id("Hejira")), null, "nothing kept: none");
+});
+
+test("a box set's discs not kept: a disc's own page, one disc, a row with no disc or one past the box's", () => {
+  const s = storage(), C = load(s);
+  const dp = (t) => id(t, "Deep Purple");
+  assert.equal(C.keep(Object.assign(dp("Disc page"), { disc: 2 }), boxAnswer()), true);
+  assert.deepEqual(C.read(Object.assign(dp("Disc page"), { disc: 2 })).map((r) => r.disc), [undefined, undefined, undefined], "a disc's page keeps its own rows");
+  assert.equal(C.box(Object.assign(dp("Disc page"), { disc: 2 })), null);
+  for (const [name, change] of [
+    ["One disc", (a) => { a.box = a.box.slice(0, 1); a.tracks[2].disc = 1; }],
+    ["No box", (a) => { delete a.box; }],
+    ["No disc", (a) => { delete a.tracks[2].disc; }],
+    ["Past it", (a) => { a.tracks[2].disc = 3; }],
+    ["Disc nought", (a) => { a.tracks[0].disc = 0; }],
+  ]) {
+    const a = boxAnswer();
+    change(a);
+    assert.equal(C.keep(dp(name), a), true, name);
+    assert.deepEqual(C.read(dp(name)).map((r) => Object.keys(r).length), [2, 2, 2], name + ": the rows only");
+    assert.equal(C.box(dp(name)), null, name);
+    assert.equal(JSON.parse(s.getItem("rra-tracks:" + JSON.stringify([name, "Deep Purple", ""]))).box, undefined, name + ": no discs stored");
+  }
+});
+
+test("a box set's kept discs read as none unless whole: too few, not number and title, a row past them or with none", () => {
+  const s = storage(), C = load(s);
+  const keyOf = (t) => "rra-tracks:" + JSON.stringify([t, "Deep Purple", ""]);
+  const put = (t, v) => s.setItem(keyOf(t), JSON.stringify(v));
+  const rows = [["One", "Deep Purple", 1], ["Three", "Deep Purple", 2]];
+  put("Good", { tracks: rows, box: [[1, "Fireball"], [3, null]] });
+  assert.deepEqual(plain(C.box(id("Good", "Deep Purple"))), [{ n: 1, title: "Fireball" }, { n: 3, title: null }], "the one that reads");
+  put("Short", { tracks: [["One", "Deep Purple", 1]], box: [[1, "Fireball"]] });
+  put("Number", { tracks: rows, box: [[1, "Fireball"], ["3", null]] });
+  put("Title", { tracks: rows, box: [[1, "Fireball"], [3, 7]] });
+  put("Row", { tracks: rows, box: [[1, "Fireball"], null] });
+  put("Past", { tracks: [["One", "Deep Purple", 1], ["Three", "Deep Purple", 3]], box: [[1, "Fireball"], [3, null]] });
+  put("None", { tracks: [["One", "Deep Purple", 1], ["Three", "Deep Purple"]], box: [[1, "Fireball"], [3, null]] });
+  put("Not a box", { tracks: rows, box: "two" });
+  for (const t of ["Short", "Number", "Title", "Row", "Past", "None", "Not a box"]) assert.equal(C.box(id(t, "Deep Purple")), null, t);
+  assert.deepEqual(C.read(id("None", "Deep Purple")).map((r) => r.disc), [1, undefined], "its rows still read");
+  put("Nought", { tracks: [["One", "Deep Purple", 0]], box: [[1, "Fireball"], [3, null]] });
+  assert.equal(C.read(id("Nought", "Deep Purple")), null, "a row whose disc is not one up: the entry reads as none");
+  put("Half", { tracks: [["One", "Deep Purple", 1.5]] });
+  assert.equal(C.read(id("Half", "Deep Purple")), null);
 });
