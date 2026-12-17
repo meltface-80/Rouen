@@ -36,7 +36,7 @@
     display: grid;
     grid-template-columns: var(--av-left) minmax(0, 1fr) var(--av-right);
     /* the left column's pieces a row each, then a last row that takes what is left */
-    grid-template-rows: repeat(9, auto) 1fr;
+    grid-template-rows: repeat(10, auto) 1fr;
     column-gap: clamp(28px, 2.6vw, 48px); row-gap: 0;
     align-items: start; align-content: start;
     padding: var(--av-top) calc(32px + env(safe-area-inset-right)) var(--av-foot) calc(32px + env(safe-area-inset-left));

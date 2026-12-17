@@ -55,7 +55,7 @@
   const HEART = '<svg viewBox="0 0 24 24" aria-hidden="true"><path stroke-linejoin="round" d="M12 20.3s-7.6-4.6-9.2-9.4C1.6 7.3 3.9 4 7.3 4c2 0 3.6 1.1 4.7 2.7C13.1 5.1 14.7 4 16.7 4c3.4 0 5.7 3.3 4.5 6.9-1.6 4.8-9.2 9.4-9.2 9.4z"/></svg>';
 
   /** The album the view shows, as the album route named it, and whether its tracks can be hearted. */
-  let current = /** @type {{ title: string, artist: string, titles: string[], tracks: boolean, row: HTMLElement } | null} */ (null);
+  let current = /** @type {{ title: string, artist: string, titles: string[], at: number[] | null, tracks: boolean, row: HTMLElement } | null} */ (null);
   const modal = $("album-modal");
   const albumViewOpen = () => !!modal && !modal.classList.contains("hidden") && !modal.classList.contains("np-mode");
 
@@ -244,7 +244,7 @@
       modalActs.appendChild(o.buildOverflowMenu(menuItems, { label: "More actions" }));
     }
     // The heart, by the same strings as Listen later: the ones your server's album was matched by.
-    current = { title: laterTitle, artist: laterArtist, titles: (j.tracks || []).map((/** @type {any} */ t) => String(t.title || "")), tracks: false, row: modalActs };
+    current = { title: laterTitle, artist: laterArtist, titles: j.whole ? j.whole.titles : (j.tracks || []).map((/** @type {any} */ t) => String(t.title || "")), at: j.whole ? j.whole.at : null, tracks: false, row: modalActs };
     const firstPill = modalActs.querySelector(".action-btn");
     if (available.length && laterTitle && firstPill && o.heart !== false && !sug) addHeart(modalActs, laterTitle, laterArtist, o.toast, firstPill);
     return available.length;
@@ -269,7 +269,7 @@
       if (!item || !current) return;
       e.stopPropagation();
       const on = item.dataset.heartAct === "on";
-      const picks = picked();
+      const at = current.at, picks = at ? picked().map((i) => at[i]) : picked();   // a box set's disc's page: places in the box (box-sets.md §4)
       const toast = (/** @type {string} */ msg, /** @type {string} */ kind) => {
         const host = /** @type {any} */ (window).RouenHost;
         if (host && host.toast) host.toast(msg, kind); else window.alert(msg);

@@ -1,0 +1,45 @@
+/* album-discs.css — a box set's Discs on its page (dev/design/box-sets.md §3; public/album-discs.js). A row a disc,
+   its cover beside its title over its line and, on a disc's own page, a mark on that disc; a tap opens the disc's own
+   album page. The section is one of the album page's More sections, so it takes their heading. */
+.discs-section { margin-top: 14px; }
+@media (min-width: 720px) { .modal:not(.np-mode) .modal-aside .discs-section { margin-top: 22px; } }
+.discs-list { display: flex; flex-direction: column; }
+.disc-row {
+  display: flex; align-items: center; gap: 12px;
+  width: 100%; min-width: 0; padding: 8px 0; margin: 0;
+  background: transparent; border: 0; border-bottom: 1px solid var(--border); border-radius: 0;
+  color: inherit; font: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.disc-row.is-current { cursor: default; }
+@media (hover: hover) { button.disc-row:hover .disc-name { color: var(--accent-text); } }
+button.disc-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.disc-cover {
+  flex: 0 0 auto; width: 48px; height: 48px; border-radius: 4px; object-fit: cover;
+  background: var(--bg-elev);
+}
+.disc-words { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 auto; }
+.disc-name { font-size: calc(15px * var(--ui-text, 1)); line-height: 1.25; overflow-wrap: anywhere; }
+.disc-line { color: var(--text-dim); font-size: calc(13px * var(--ui-text, 1)); font-variant-numeric: tabular-nums; }
+.disc-mark {
+  flex: 0 0 auto; padding: 2px 8px; border: 1px solid var(--accent); border-radius: 6px;
+  color: var(--text); font-size: calc(11px * var(--ui-chrome, 1)); font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
+}
+
+/* On a phone the section is the DISCS tab (album-phone.css says what the other tabs show). */
+@media (max-width: 719px) {
+  .modal:not(.np-mode)[data-album-tab="discs"] .track-list-wrap,
+  .modal:not(.np-mode)[data-album-tab="discs"] .modal-aside > :not(.discs-section) { display: none; }
+  .modal:not(.np-mode)[data-album-tab="discs"] .discs-section { margin-top: 6px; }
+  .modal:not(.np-mode)[data-album-tab="discs"] .discs-section > .section-label { display: none; }
+  .modal:not(.np-mode):not([data-album-tab="discs"]) .modal-aside > .discs-section { display: none; }
+}
+/* Three columns (album-view-landscape.md): the foot of the left column, before Versions. */
+@media (orientation: landscape) and (min-width: 1000px) and (min-height: 600px) {
+  .modal:not(.np-mode) .modal-aside .discs-section { grid-column: 1; grid-row: 10; }
+}
+
+/* A disc's own page: "Disc 1 of Box of Fire" under the artist, the artist line's own last line, as a version's line. */
+#modal-subtitle[data-disc]::after {
+  content: attr(data-disc); display: block; margin-top: 4px;
+  color: var(--text-dim); font-size: calc(13px * var(--ui-text, 1)); overflow-wrap: anywhere;
+}

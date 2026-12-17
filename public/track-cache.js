@@ -24,13 +24,14 @@
   const PREFIX = "rra-tracks:", INDEX = "rra-tracks-index", ROOM = 300, BUDGET = 1000000, MAX_ONE = 50000;
 
   /**
-   * @typedef {{ title?: string, subtitle?: string, image_key?: string | null, version?: string }} Id  the album as it was opened
-   *   (a version's page, 2.1.2-t11, by its version too: an album's own key is as it was)
+   * @typedef {{ title?: string, subtitle?: string, image_key?: string | null, version?: string, disc?: number }} Id  the album as it
+   *   was opened (a version's page, 2.1.2-t11, by its version too, and a box set's disc's by its disc, box-sets.md §4: an
+   *   album's own key is as it was)
    * @typedef {[string, number]} Named  an entry's key and its size in characters
    */
 
   /** @param {Id} id */
-  const keyOf = (id) => (id && id.title ? JSON.stringify([String(id.title), String(id.subtitle || ""), String(id.image_key || "")].concat(id.version ? [String(id.version)] : [])) : "");
+  const keyOf = (id) => (id && id.title ? JSON.stringify([String(id.title), String(id.subtitle || ""), String(id.image_key || "")].concat(id.version ? [String(id.version)] : [], id.disc ? ["disc", String(id.disc)] : [])) : "");
 
   /** @returns {Storage | null} */
   function store() {

@@ -449,7 +449,10 @@
   /** @param {Array<{ title: string, seconds: number }>} tracks */
   function paint(tracks) {
     const rows = [...list.querySelectorAll("li.t-row")];
-    const secs = T.match(rows.map((li) => { const t = li.querySelector(".t-title"); return t ? t.textContent || "" : ""; }), tracks);
+    // A box set's disc's page: matched in the box's whole list, so a title on two discs is each disc's own (box-sets.md §4).
+    const disc = W.RouenAlbumDiscs ? W.RouenAlbumDiscs.times(W.__currentAlbum, tracks) : null;
+    const secs = disc && disc.length === rows.length ? disc
+      : T.match(rows.map((li) => { const t = li.querySelector(".t-title"); return t ? t.textContent || "" : ""; }), tracks);
     rows.forEach((li, i) => {
       const old = li.querySelector(".t-len");
       if (old) old.remove();
@@ -475,9 +478,9 @@
   new MutationObserver(() => { show(); }).observe(list, { childList: true });
 })();
 
-// The playing track's disc (v1.9.72-t16), the album view on a phone (v2.0.3-t13), the signal path (t15), versions (t16), a version's page (2.1.2-t11): from here (index.html is at
+// The playing track's disc (v1.9.72-t16), the album view on a phone (v2.0.3-t13), the signal path (t15), versions (t16), a version's page (2.1.2-t11), a box set's discs (2.1.2): from here (index.html is at
 // its length baseline), beside this script wherever it was served from (a test's copy rewrites the page's "/").
 (function loadNowDisc() {
   const here = document.currentScript && /** @type {HTMLScriptElement} */ (document.currentScript).src;
-  for (const f of ["now-disc.js", "album-phone.js", "signal-path.js", "album-versions.js", "album-version-page.js", "album-play.js", "album-extra.js", "album-booklet.js"]) document.body.appendChild(Object.assign(document.createElement("script"), { src: here ? new URL(f, here).href : "/" + f, async: false }));
+  for (const f of ["now-disc.js", "album-phone.js", "signal-path.js", "album-versions.js", "album-version-page.js", "album-discs.js", "album-play.js", "album-extra.js", "album-booklet.js"]) document.body.appendChild(Object.assign(document.createElement("script"), { src: here ? new URL(f, here).href : "/" + f, async: false }));
 })();

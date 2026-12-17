@@ -84,23 +84,26 @@
   share.after(btn);
 
   /**
-   * The album open: its title and artist, as the page asks every album read. None on a version's page (2.1.2-t11,
-   * album-version-page.js): the folder found by its title and artist is the album's, not that copy's.
+   * The album open: its title and artist, as the page asks every album read, and on a box set's page or a disc's the
+   * part of its files that is theirs (box=1, disc=N: album-discs.js, box-sets.md §5.2). None on a version's page
+   * (2.1.2-t11, album-version-page.js): the folder found by its title and artist is the album's, not that copy's.
+   * @returns {Record<string, string> | null}
    */
   function albumNow() {
     const a = W.__currentAlbum;
-    return a && a.title && !a.version ? { title: String(a.title), artist: String(a.subtitle || "").trim() } : null;
+    if (!a || !a.title || a.version) return null;
+    return Object.assign({ title: String(a.title), artist: String(a.subtitle || "").trim() }, W.RouenAlbumDiscs ? W.RouenAlbumDiscs.files(a) : {});
   }
   const open = () => !modal.classList.contains("hidden") && !modal.classList.contains("np-mode");
   /** @typedef {{ id: string, name: string, kind: string, show: string }} Item  show: "file" or "jpeg", a picture's (§3.1) */
   /** @type {Item[]} */
   let items = [];
-  /** @type {{ title: string, artist: string } | null} */
+  /** @type {Record<string, string> | null} */
   let album = null;
   let seq = 0, shownFor = "";
   const ROUTE = { thumb: "/api/album/file/thumb?", file: "/api/album/file?", view: "/api/album/file/view?" };
   /** Its thumbnail, the file itself, or the server's JPEG of it. @param {Item} it @param {"thumb" | "file" | "view"} as */
-  const urlOf = (it, as) => ROUTE[as] + new URLSearchParams({ title: album ? album.title : "", artist: album ? album.artist : "", id: it.id });
+  const urlOf = (it, as) => ROUTE[as] + new URLSearchParams(Object.assign({ title: "", artist: "" }, album, { id: it.id }));
 
   /** Nothing to show (none, or not yet). @param {string} state */
   function none(state) {
@@ -148,7 +151,7 @@
   async function load() {
     if (!open()) return;
     const a = albumNow();
-    const key = a ? JSON.stringify([a.title, a.artist]) : "";
+    const key = a ? JSON.stringify(a) : "";
     if (key === shownFor) return;
     shownFor = key;
     album = a;

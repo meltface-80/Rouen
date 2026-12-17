@@ -63,9 +63,13 @@
   .modal:not(.np-mode) .modal-actions { margin-bottom: 0; }
   /* The tabs. No ground of their own: what scrolls past the line under them is clipped (album-phone.js). */
   .modal:not(.np-mode) .album-tabs {
-    display: flex; justify-content: center; gap: 18px;
+    /* Centred while the tabs fit; from the first tab, scrolling sideways, once they don't (a box set's on a narrow
+       phone): a centred bar that overflows cuts its start off out of reach (box-sets.md §3). No side padding: centred,
+       a few tabs are clear of Back and Share anyway, and five on a phone take the room evenly, as before; padding
+       would start them from the first tab while they still fit the screen and push the last off it. */
+    display: flex; justify-content: safe center; gap: 18px;
     position: sticky; top: env(safe-area-inset-top); z-index: 1;
-    margin: 18px -18px 0; padding: 0 44px;
+    margin: 18px -18px 0; padding: 0;
     border-bottom: 1px solid var(--border);
     overflow-x: auto; scrollbar-width: none;
   }

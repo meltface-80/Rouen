@@ -32,7 +32,7 @@ button.version-row:focus-visible { outline: 2px solid var(--accent); outline-off
 }
 /* Three columns (album-view-landscape.md): the foot of the left column, its rows placed one by one there. */
 @media (orientation: landscape) and (min-width: 1000px) and (min-height: 600px) {
-  .modal:not(.np-mode) .modal-aside .versions-section { grid-column: 1; grid-row: 10; }
+  .modal:not(.np-mode) .modal-aside .versions-section { grid-column: 1; grid-row: 11; }
 }
 
 /* A version's own page (2.1.2-t11): its name and line under the artist, the artist line's own last line, so it stays

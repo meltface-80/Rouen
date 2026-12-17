@@ -41,9 +41,10 @@
   sec.appendChild(el("h3", "section-label", "Versions"));
   const list = el("div", "versions-list");
   sec.appendChild(list);
-  /** Placed after the credits (made by album-credits.js when first needed), else at the column's head. */
+  /** Placed after a box set's Discs (album-discs.js), else after the credits (made by album-credits.js when first needed), else at the column's head. */
   function place() {
-    const credits = document.getElementById("album-credits");
+    const discs = document.getElementById("album-discs");
+    const credits = discs && discs.parentNode === aside ? discs : document.getElementById("album-credits");
     if (credits && credits.parentNode === aside) { if (credits.nextSibling !== sec) credits.after(sec); }
     else if (sec.parentNode !== aside) aside.insertBefore(sec, aside.firstChild);
   }

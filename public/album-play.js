@@ -8,6 +8,10 @@
  * A version's page (2.1.2-t11, dev/design/album-versions.md §3.3) plays that version: its copy by Roon's object
  * (album-version-page.js; /api/album/version-play and version-track-play), not the album of the same title and artist.
  *
+ * A box set's disc's page (dev/design/box-sets.md §4, album-discs.js) is the box's album: its Play Now, Queue, Play
+ * Next and Shuffle send the disc's tracks as tracks picked are sent (Shuffle in a random order), its Radio the box's,
+ * and a row's track is the box's track at its place there.
+ *
  *   RouenAlbumPlay.album(ctx, kind, btn)                       the whole album
  *   RouenAlbumPlay.track(ctx, kind, btn, track, index, done)   one track; done() once it was sent
  *   RouenAlbumPlay.tracks(ctx, kind, picks, done)              the tracks picked, in the album's order; done() once any went
@@ -32,8 +36,10 @@
   /** One track sent: the version's copy's, or the album's by its place and identity. @param {Ctx} ctx @param {any} album */
   function sendTrack(ctx, album, kind, /** @type {number} */ index, /** @type {string} */ title, /** @type {string} */ zone) {
     if (album.version) return W.RouenVersionPage.track(album, kind, index, title, zone);
+    const at = album.disc && W.RouenAlbumDiscs ? W.RouenAlbumDiscs.index(album, index) : index;
+    if (typeof at !== "number") return Promise.reject(new Error("This disc's tracks are still loading"));
     return post("/api/play-track", Object.assign({
-      offset: album.offset, track: index, title, zone_or_output_id: zone, kind,
+      offset: album.offset, track: at, title, zone_or_output_id: zone, kind,
       // The album's own identity, so a drifted offset is relocated rather than playing whatever record now sits there.
       album_title: album.title || "", album_subtitle: album.subtitle || "",
     }, filterOf(ctx.filter())));
@@ -44,6 +50,7 @@
     const a = ctx.album(), zone = ctx.zone();
     if (!a) return;
     if (!zone) { ctx.toast("Pick a zone first", "error"); return; }
+    if (a.disc && kind !== "radio") { await disc(ctx, a, kind, btn); return; }
     const orig = btn.textContent;
     btn.disabled = true; btn.textContent = "…";
     try {
@@ -91,15 +98,39 @@
   }
 
   /**
+   * A disc's page's whole-album plays (box-sets.md §4): the disc's tracks, in order, or for Shuffle in a random one.
+   * @param {Ctx} ctx @param {any} a @param {string} kind @param {HTMLButtonElement} btn
+   */
+  async function disc(ctx, a, kind, btn) {
+    const rows = W.RouenAlbumDiscs ? W.RouenAlbumDiscs.rows(a) : null;
+    if (!rows) { ctx.toast("This disc's tracks are still loading", "error"); return; }
+    if (kind === "shuffle") {
+      for (let i = rows.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [rows[i], rows[j]] = [rows[j], rows[i]]; }
+    }
+    const orig = btn.textContent;
+    btn.disabled = true; btn.textContent = "…";
+    try { await send(ctx, kind === "shuffle" ? "play_now" : kind, rows, () => {}); }
+    finally { btn.disabled = false; btn.textContent = orig; }
+  }
+
+  /**
    * The tracks picked, in the ALBUM's order, not the order they were tapped. One at a time on purpose: there is no batch
    * form, and sent together they would land in any order.
    * @param {Ctx} ctx @param {string} kind @param {Array<{ index: number, title: string }>} picked @param {() => void} done
    */
   async function tracks(ctx, kind, picked, done) {
+    await send(ctx, kind, picked.slice().sort((x, y) => x.index - y.index), done);
+  }
+
+  /**
+   * Tracks sent one at a time in the order given: the first as asked, the rest queued after it (Play next: each in
+   * turn, so in that order).
+   * @param {Ctx} ctx @param {string} kind @param {Array<{ index: number, title: string }>} picks @param {() => void} done
+   */
+  async function send(ctx, kind, picks, done) {
     const zone = ctx.zone(), a = ctx.album();
     if (!zone) { ctx.toast("Pick a zone first", "error"); return; }
     if (!a) { ctx.toast("No album open", "error"); return; }
-    const picks = picked.slice().sort((x, y) => x.index - y.index);
     if (!picks.length) return;
     // Play next, several at once (Mandarin v0.6.22): each goes in straight after the track playing, so in front of the
     // one sent before it. Sent last to first, they end up in album order (lib/queue-history.js playNextSendOrder).
