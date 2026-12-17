@@ -83,10 +83,13 @@
   btn.addEventListener("click", () => { view(0, btn); });
   share.after(btn);
 
-  /** The album open: its title and artist, as the page asks every album read. */
+  /**
+   * The album open: its title and artist, as the page asks every album read. None on a version's page (2.1.2-t11,
+   * album-version-page.js): the folder found by its title and artist is the album's, not that copy's.
+   */
   function albumNow() {
     const a = W.__currentAlbum;
-    return a && a.title ? { title: String(a.title), artist: String(a.subtitle || "").trim() } : null;
+    return a && a.title && !a.version ? { title: String(a.title), artist: String(a.subtitle || "").trim() } : null;
   }
   const open = () => !modal.classList.contains("hidden") && !modal.classList.contains("np-mode");
   /** @typedef {{ id: string, name: string, kind: string, show: string }} Item  show: "file" or "jpeg", a picture's (§3.1) */

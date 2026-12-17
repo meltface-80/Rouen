@@ -443,8 +443,8 @@
   const list = document.getElementById("modal-tracks"), modal = document.getElementById("album-modal");
   const T = W.RouenTrackTimes;
   if (!list || !modal || !T) return;
-  /** @param {any} album */
-  const keyOf = (album) => (album && album.title ? JSON.stringify([album.title, album.subtitle || ""]) : "");
+  /** A version's page is not its album's (2.1.2-t11): the album's lengths, still coming, are never painted on it. @param {any} album */
+  const keyOf = (album) => (album && album.title ? JSON.stringify([album.title, album.subtitle || "", album.version ? String(album.version.id) : ""]) : "");
 
   /** @param {Array<{ title: string, seconds: number }>} tracks */
   function paint(tracks) {
@@ -467,15 +467,17 @@
     if (!key) return;
     // painted on whichever opening of this album is on screen when they come (a new object for the same album included)
     const current = () => keyOf(W.__currentAlbum) === key && !modal.classList.contains("hidden");
+    // A version's page (2.1.2-t11): its own tracks' lengths, from its page, never the album's.
+    if (album.version) { if (W.RouenVersionPage) W.RouenVersionPage.times(album, (/** @type {any[]} */ tracks) => { if (W.__currentAlbum === album && current()) paint(tracks); }); return; }
     T.want(album.title, album.subtitle || "", (/** @type {any[]} */ tracks) => { if (current()) paint(tracks); }, current);
   }
   // The rows are drawn (and drawn again) by app.js: each time, their lengths follow.
   new MutationObserver(() => { show(); }).observe(list, { childList: true });
 })();
 
-// The playing track's disc (v1.9.72-t16), the album view on a phone (v2.0.3-t13), the signal path (t15), versions (t16): from here (index.html is at
+// The playing track's disc (v1.9.72-t16), the album view on a phone (v2.0.3-t13), the signal path (t15), versions (t16), a version's page (2.1.2-t11): from here (index.html is at
 // its length baseline), beside this script wherever it was served from (a test's copy rewrites the page's "/").
 (function loadNowDisc() {
   const here = document.currentScript && /** @type {HTMLScriptElement} */ (document.currentScript).src;
-  for (const f of ["now-disc.js", "album-phone.js", "signal-path.js", "album-versions.js", "album-extra.js", "album-booklet.js"]) document.body.appendChild(Object.assign(document.createElement("script"), { src: here ? new URL(f, here).href : "/" + f, async: false }));
+  for (const f of ["now-disc.js", "album-phone.js", "signal-path.js", "album-versions.js", "album-version-page.js", "album-play.js", "album-extra.js", "album-booklet.js"]) document.body.appendChild(Object.assign(document.createElement("script"), { src: here ? new URL(f, here).href : "/" + f, async: false }));
 })();

@@ -60,6 +60,7 @@ function rig(o = {}) {
       call: async (oid, sig, args) => {
         calls.push({ oid: String(oid), sig, args });
         if (o.refuse) return { success: false, status: "InvalidArguments" };
+        if (o.unanswered) throw new Error("the Core did not answer call 9 within 10000 ms");
         // A copy hidden as a duplicate (o.hiddenCopy): Roon's plain read leaves its tracks out, all of them hidden.
         if (o.hiddenCopy && sig === SIG.albumTrackLites) return { success: true, status: "Success", payload: Buffer.from([0]) };
         if (o.refuseHidden && sig === SIG.albumTrackLitesIncludingHidden) return { success: false, status: "MethodNotFound" };
@@ -197,19 +198,17 @@ test("v1.9.71-t1: the album index follows what the connection was sent as it gro
 
 test("2.0.3-t21, THE bug (the owner's screenshot, 2026-11-10 11:16): a copy hidden as a duplicate gives its tracks", async () => {
   // The 1973 copy of The Dark Side of the Moon, a duplicate of the 50th Anniversary: its sheet said "Your server gave no
-  // tracks for this album." GetAlbumTrackLites leaves hidden tracks out, and a duplicate's are all hidden; a version's
-  // tracks are read with GetAlbumTrackLitesIncludingHidden, the same argument (the copy by its object id).
+  // tracks for this album." GetAlbumTrackLites leaves hidden tracks out, and a duplicate's are all hidden; the tracks are
+  // read with GetAlbumTrackLitesIncludingHidden, the same argument (the album by its object id). A version's page reads
+  // its Album since 2.1.2-t11 (version-page.js); since 2.0.10-t6 (native-remote.md §19.6) an album's page's lengths are
+  // read this way, its page showing hidden tracks.
   const { times, calls } = rig({ hiddenCopy: true });
-  const got = await times.byOid("220281");
+  const got = await times.album("Morph the Cat", "Donald Fagen");
   assert.equal(got.read, true, JSON.stringify(got));
   assert.equal(got.tracks.length, 4);
   assert.deepEqual(calls.map((c) => [c.oid, c.sig]), [["3", SIG.albumTrackLitesIncludingHidden]]);
-  assert.deepEqual(calls[0].args, ref(220281n));
+  assert.deepEqual(calls[0].args, ref(406162n));
   assert.ok(ALLOWED.has(SIG.albumTrackLitesIncludingHidden));
-  // Since 2.0.10-t6 (native-remote.md §19.6) the album page's tracks are read the same way: its page shows hidden ones.
-  const page = rig();
-  await page.times.album("Morph the Cat", "Donald Fagen");
-  assert.deepEqual(page.calls.map((c) => c.sig), [SIG.albumTrackLitesIncludingHidden]);
   const old = rig({ refuseHidden: true });
   assert.equal((await old.times.album("Morph the Cat", "Donald Fagen")).read, true, "a server refusing it: the plain read");
   assert.deepEqual(old.calls.map((c) => c.sig), [SIG.albumTrackLitesIncludingHidden, SIG.albumTrackLites]);
@@ -218,15 +217,23 @@ test("2.0.3-t21, THE bug (the owner's screenshot, 2026-11-10 11:16): a copy hidd
 
 test("2.0.3-t21, the review: a server that refuses the IncludingHidden read is asked the plain one, and the log says so", async () => {
   const { times, calls, logged } = rig({ refuseHidden: true });
-  const got = await times.byOid("226343");
+  const got = await times.album("Morph the Cat", "Donald Fagen");
   assert.equal(got.read, true, JSON.stringify(got));
-  assert.equal(got.tracks.length, 4, "a visible copy's tracks, as t16 read them");
+  assert.equal(got.tracks.length, 4, "a visible album's tracks, as t16 read them");
   assert.deepEqual(calls.map((c) => c.sig), [SIG.albumTrackLitesIncludingHidden, SIG.albumTrackLites]);
-  assert.deepEqual(calls.map((c) => c.args), [ref(226343n), ref(226343n)]);
+  assert.deepEqual(calls.map((c) => c.args), [ref(406162n), ref(406162n)]);
   assert.match(logged.join("\n"), /GetAlbumTrackLitesIncludingHidden refused \("MethodNotFound"\); asking the plain read/);
   // Both refused: the second's refusal said, nothing more asked.
   const both = rig({ refuse: true });
-  const none = await both.times.byOid("226343");
+  const none = await both.times.album("Morph the Cat", "Donald Fagen");
   assert.equal(none.read, false);
   assert.equal(both.calls.length, 2);
+});
+
+test("2.1.2-t11 (#133, the owner's log of 2026-12-16 22:22): a read the server doesn't answer in time is 'not yet', never thrown", async () => {
+  // The call's time limit throws (remoting.js request): an album's lengths not yet, and the page asks again.
+  const { times } = rig({ unanswered: true });
+  const got = await times.album("Morph the Cat", "Donald Fagen");
+  assert.deepEqual([got.read, got.wait], [false, true]);
+  assert.match(got.why, /didn't answer in time/);
 });

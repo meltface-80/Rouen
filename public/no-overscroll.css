@@ -16,7 +16,7 @@
  */
 /* .modal-body (2.1.2-t1) is the album page's own scroller, its left column in three columns: it said nothing (auto), so
    the left column bounced on an iPad while the middle and the right, named below, did not. */
-.vs-card, .sp-card, .random-pick-box, .tm-genres-list, .q-list, html.shelf-rows .rows, .modal-body { overscroll-behavior: none !important; }
+.sp-card, .random-pick-box, .tm-genres-list, .q-list, html.shelf-rows .rows, .modal-body { overscroll-behavior: none !important; }
 @media (orientation: landscape) and (min-width: 1000px) and (min-height: 600px) {
   .modal:not(.np-mode) #album-bio-section, .modal:not(.np-mode) .track-list-wrap { overscroll-behavior: none !important; }
 }

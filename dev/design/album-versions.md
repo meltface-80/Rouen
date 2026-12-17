@@ -2,7 +2,8 @@
 
 Read before working on the album view's Versions: what Roon sends of an album's other versions (`native-remote.md`
 §16.7, the reads that found it), how Rouen reads them (`lib/roon-direct/versions.js`), how the album view shows them
-(`public/album-versions.js`), and how a version is made the default one (§6, a write to the library, not yet built).
+(`public/album-versions.js`) and opens each as an album page of its own (§3.3, `public/album-version-page.js`), and how
+a version is made the default one (§6, a write to the library, not yet built).
 
 ## 1. The request
 
@@ -14,6 +15,10 @@ code". Asked how, 2026-11-10, the owner chose:
 - **"Tracks + Make main"**: a tap on a copy hidden as a duplicate opens that copy's tracks, playable, with "Make this
   the default version" (called the main version until 2026-11-10, §6.2). The button waits for the hand-tried write
   (§6); t16 lists, opens and plays.
+
+The owner, 2026-12-16 (#133): "Versions seems to be failing to open and have never opened correctly anyway. They must
+open the proper album view screens. All screen types and sizes." Since 2.1.2-t11 a version opens as an album page, the
+album view itself, in place of the sheet it opened before (§3.3).
 
 ## 2. What Roon sends (the owner's reads of 2026-11-10, t13's probe)
 
@@ -57,9 +62,48 @@ In Roon's order, the library's group first, then the library's other releases, t
   carries no mark (the owner, 2026-11-10: "No need to show hidden or anything similar"): to Rouen's reader it is a
   version like any other, and Roon's word for it, hidden, says nothing they need.
 
-A tap on any other row opens its sheet (§3.3); the one opened does nothing.
+A tap on any other row opens its page (§3.3); the one open does nothing. On a version's page the version open is the
+one marked, and the album's own row opens the album again.
 
-### 3.3 A version's sheet
+### 3.3 A version's page
+
+Since 2.1.2-t11 (#133, §1) a version opens as the album view opens any album, over the page it was tapped on: on a
+phone its tabs, on Tracks; from 720px up its columns, two or three as `album-view-landscape.md` places them.
+
+- **The version's own**: its title, artist and cover as the copy's `Album` says them, read with `Library::GetAlbum` on
+  the copy's `AlbumLite` by its object (§4); its tracks, every one, hidden ones too, as `album-page.js` shows an
+  album's (`native-remote.md` §19.6), with their lengths from the same `Album`; its name and line, as its row says
+  them, as the last line under the artist. Its plays play the copy: Play Now and Queue, the ⋯'s Play Next, Shuffle and
+  Radio (`PlayAlbum` by the copy's object, as t16 played it; Radio by `PlaySwim`, as a service's album page starts
+  one), and a track's Play now, Play next and Queue, one or several selected (`Transport::PlayTrack` on that copy's
+  `Track`, as an album page's track plays).
+- **The album's**: Credits and About (the review) are the album's, asked by its title and artist as on its own page;
+  Versions is the album's list.
+- **Not on a version's page**: the heart, Listen later, Download to this phone and Extra, and for its tracks selected,
+  Add to playlist and their hearts. Each acts on what the title and artist find (the album's heart, its place on
+  Listen later, its folder's files, the album's tracks at those places), not on the copy; a copy's own are not built
+  (§7). Whether any of them should be shown, acting on the album or on the copy, is open with the owner (2026-12-17).
+- **Back**: to the album, from a version opened on the album's page or on another version's page (no chain of
+  versions); the album's own Back is as it was. The album opened again, by Back or by its row in Versions, is opened in
+  the list it was first opened from (its source, zone and filter: `app.js`'s `__openAlbum.opened()`), never the whole
+  library's in its place: two copies of one title and artist in the library could be swapped at that place.
+- **Not yet**: while the server can't answer (native mode connecting, the connection being checked, a library read
+  holding the turn, `GetAlbum` unanswered within its time), the page shows Loading… and asks again every 4 seconds,
+  four times, while it is still open; then it says why (`unanswered.js` `readThrew`: "in time" only for a call
+  unanswered in time). Never a 500 with the bare error: the owner's log of
+  2026-12-16 22:22 had `GetAlbum` unanswered while the server was slow, the call's time limit threw, and the sheet
+  showed "the Core did not answer call N within M ms". The album's versions list, read the same way, says "not yet"
+  too.
+- **Kept**: its rows are kept on the device as an album's are (`device-cache.md` §3.1), by the version as well, so a
+  version's page never shows the album's rows or another version's while its own come, nor the album's lengths still
+  coming when the version opened (`album-view.js` keys them by the version too). On the server the copy's
+  `Album` is kept a connection (the last 20), and its page made afresh from it, as `album-page.js` keeps an album's.
+
+Until 2.1.2-t10 a tap opened a sheet over the album view: the version's name and line, Play and Shuffle, and its
+tracks read with `GetAlbumTrackLitesIncludingHidden` (2.0.3-t21; `GetAlbumTrackLites` before, which leaves a duplicate's
+hidden tracks out). It never opened a page, and a slow server showed its error bare.
+
+The sheet's account, kept for the record:
 
 A sheet over the album view (from the bottom on a phone, centred above 720px, as the signal path's card): its name and
 line as the row says them, **Play** and **Shuffle**, then its tracks (number, title, length) read from the server
@@ -87,15 +131,36 @@ versions come late (§2).
   per connection so an album is asked once (until it is complete). Nothing is let go from the graph (the review:
   what arrives while the call is out is not all the answer's, and a hidden copy let go would stall the next library
   read that names it once it is made the default one); `noRoom` bounds it. A library copy the library read already let go
-  is said from what that read kept of it. `tracks(title, artist, id)` and `play(title, artist, id, zoneId, shuffle)`
-  find the copy by its id from that read: a copy the answer brought by its `LibraryAlbumId` or `RoonReleaseId`, one
-  only the library read saw by its object on this connection (asked again on a new one). Read only, but for the play.
-- Routes (`lib/routes/album-versions.js`): `GET /api/album/versions?title=&artist=`, `GET
-  /api/album/version-tracks?title=&artist=&id=`, `POST /api/album/version-play {title, artist, id, zone_id, shuffle}`.
-- `public/album-versions.js` and `.css` (new), loaded by `album-view.js`; `album-phone.js` gains the tab.
+  is said from what that read kept of it. `versionIn(title, artist, id)` finds the copy by its id from that read: a
+  copy the answer brought by its `LibraryAlbumId` or `RoonReleaseId`, one only the library read saw by its object on
+  this connection (asked again on a new one). A `GetAlbum` that throws (unanswered within its time, its connection
+  closed) is "not yet" (2.1.2-t11), never thrown; so is an album's track lengths' read, without the plain read in its
+  place, since a throw is no refusal and that read leaves hidden tracks out. `stage1.js` hands `versionPage` to the
+  routes (a test reads every `stage1.X` that `route.js` mounts and finds each on a real `stage1`).
+- `lib/roon-direct/version-page.js` (2.1.2-t11): `read(title, artist, id)` — the copy found (`versionIn`), then
+  `GetAlbum` on its `AlbumLite` by its object, in the connection's turn and waited for outside it: a library copy as
+  `album-page.js` asks for an album, a streaming copy as `streaming-album.js` asks for one (its time 20 seconds, not
+  marked late: the server asks the service). Its page made from the `Album` as an album's is (`pageOf`). `play(title,
+  artist, id, zoneId, kind)` plays the copy by its object (`play.js` `streamed`, `PlayAlbum` with the play's priority,
+  or `PlaySwim` for radio); `track(..., index, trackTitle, ...)` plays the page's track at that place, when its title
+  is the one asked for (`playlistTrack`, `PlayTrack`), else nothing ("open it again"). As the device's Roon profile,
+  as every play (`profiles.md` §13.2).
+- Routes (`lib/routes/album-versions.js`): `GET /api/album/versions?title=&artist=`; `GET
+  /api/album/version-page?title=&artist=&id=` (answers as `/api/album` does: `album`, `tracks`, `discs`, `actions`, and
+  `version`; 503 `pending` while not yet, 404 when there is none); `POST /api/album/version-play {title, artist, id,
+  zone_id, kind}`; `POST /api/album/version-track-play {title, artist, id, track, track_title, zone_id, kind}`.
+  `version-tracks` and the sheet went in 2.1.2-t11.
+- `public/album-versions.js` and `.css`, loaded by `album-view.js`; `album-phone.js` gains the tab.
+  `public/album-version-page.js` (2.1.2-t11) opens a version's page and answers `app.js` for it: its page, its plays,
+  its line, its lengths; `public/album-play.js` (moved out of `app.js` in 2.1.2-t11) sends the album view's plays,
+  a version's to its routes.
 - New on the allowlist (`roon-native.md` §4), 2.0.3-t21: `Library::GetAlbumTrackLitesIncludingHidden(AlbumBase)`, a
-  version's tracks (§3.3); the catalogue's, not yet run on a server, its argument and answer read as those of
-  `GetAlbumTrackLites` (proven). Refused, the plain read is asked instead and the log says so.
+  version's tracks on its sheet (§3.3, until 2.1.2-t11; an album's track lengths still read it, `track-times.js`); the
+  catalogue's, its argument and answer read as those of `GetAlbumTrackLites` (proven). Refused, the plain read is
+  asked instead and the log says so.
+- 2.1.2-t11, nothing new on the allowlist: `GetAlbum` (proven, §16.6) on a copy's `AlbumLite`, the argument type it
+  takes, as `album-page.js` and `streaming-album.js` send it; `PlayTrack` (proven) on the copy's `Track`; `PlaySwim`
+  (proven) for its radio.
 - New on the allowlist (`roon-native.md` §4), t16: `Transport::PlayAlbum(Zone, Sooid, PlayParameters, AlbumBase, bool
   favoritesonly, bool includehidden, ResultCallback<PlayFeedback>)` — upstream's generated client's, heard playing;
   its arguments read as `PlayPlaylist`'s, proven (§12.4): the Zone by its object, the profile's id, PlayParameters
@@ -126,7 +191,7 @@ throughout). Undone exactly by making the 50th Anniversary the default again.
 
 - **Swap the default version.** "None of the versions should be hidden for a start. Swapping the default version is
   needed." Asked again, plainly: no "Hidden" or anything like it is shown (§3.2), and each version shows its tracks and
-  plays from its sheet (§3.3).
+  plays from its sheet (§3.3; its own page since 2.1.2-t11).
 - **Every other copy follows the new default**, as Roon holds them now: each names the default directly.
 - **No "Are you sure?"**: the old default stays in the list, and making it the default again undoes it.
 - **The trial**: the 1973 96/24 copy made the default, checked in Roon by the owner, then the 50th Anniversary made the
@@ -157,12 +222,12 @@ call is waited for 15 s at most and said unanswered after; nothing is sent after
 read gives it, a copy of the library's group only. Without `confirm` it sends nothing and says what it would send. It
 answers with each call's result and a fresh §5 read of every copy's `DuplicateOf` after, so the owner's check in Roon
 and Rouen's read are compared. Only then does the button ship: **Make this the default version** on a version's
-sheet, for a copy of the library's group other than the one shown; never for a streaming release or the library's
+page, for a copy of the library's group other than the one shown; never for a streaming release or the library's
 other releases (§7).
 
 ## 7. Not in this build
 
 - Make this the default version (§6): the trial first, then the button.
-- A track of a version played on its own, or added to the queue: its sheet plays the whole copy.
+- A version's own heart, Listen later, download and Extra (§3.3): the ones there are the album's.
 - Adding a streaming version to the library from here.
 - The Shelf's album view.

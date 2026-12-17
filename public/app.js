@@ -3037,7 +3037,7 @@
       })));
       return;
     }
-    if (!currentAlbum) { showToast("No album open", "error"); return; }
+    if (!currentAlbum || currentAlbum.version) { showToast(currentAlbum ? "A version's tracks can't be added to a playlist" : "No album open", "error"); return; }
     const picks = trackSelected.slice().sort((a, b) => a.index - b.index);
     if (!picks.length) return;
     const entries = picks.map(p => ({
@@ -5540,9 +5540,9 @@
     const noun = kind === "tracks" ? "track" : "album";
     if (selMenuTitle) selMenuTitle.textContent = `${n} ${noun}${n === 1 ? "" : "s"} selected`;
     const addItem = selMenu && selMenu.querySelector('[data-sel-act="add"]');
-    // Albums are allowed. Adding one stores its tracks, which means reading the
-    // album on the Core first — see /api/user-playlists/add-albums.
-    if (addItem) addItem.classList.remove("hidden");
+    // Albums are allowed (/api/user-playlists/add-albums reads each on the Core). A version's tracks are not (2.1.2-t11,
+    // album-versions.md §3.3): the add names the album, so it would add the album's tracks, not that copy's.
+    if (addItem) addItem.classList.toggle("hidden", kind === "tracks" && !!(currentAlbum && currentAlbum.version));
     // Listen later is for albums; a track cannot be put aside on its own.
     const laterItem = selMenu && selMenu.querySelector('[data-sel-act="later"]');
     if (laterItem) laterItem.classList.toggle("hidden", kind !== "albums");
@@ -5975,10 +5975,10 @@
     } else {
       npReturn = null;
     }
-    // A suggestion opened from the share card over Now playing or an album (streaming.js find, 2.0.6-t14): its Back goes
-    // back there. Any other open forgets it.
-    albumBack = opts.back && currentAlbum && !modal.classList.contains("hidden")
-      ? { album: currentAlbum, opts: { source: currentSource, zoneId: currentSourceZoneId, filter: currentDetailFilter } } : null;
+    // A suggestion opened from the share card over Now playing or an album (streaming.js find, 2.0.6-t14), or a version's
+    // page (2.1.2-t11): its Back goes back there, or to the page `back` names. Any other open forgets it.
+    albumBack = opts.back && currentAlbum && !modal.classList.contains("hidden") ? (typeof opts.back === "object" ? opts.back
+      : { album: currentAlbum, opts: { source: currentSource, zoneId: currentSourceZoneId, filter: currentDetailFilter } }) : null;
     // Album select mode and track select mode both drive the one top-bar menu,
     // so they must never be live together. Opening an album ends the grid
     // selection rather than leaving a count behind that the menu would then
@@ -6739,7 +6739,11 @@
     // instead of returning whatever album now sits at that position.
     const idQS = `&title=${encodeURIComponent(album.title || "")}` +
                  `&subtitle=${encodeURIComponent(album.subtitle || "")}`;
-    const r = await fetch(`/api/album?offset=${album.offset}${idQS}${filterQSOf(currentDetailFilter)}`);
+    // A version's page (2.1.2-t11) is its own route's (album-version-page.js), asked again while not yet.
+    const VP = window.RouenVersionPage;
+    const r = !album.version ? await fetch(`/api/album?offset=${album.offset}${idQS}${filterQSOf(currentDetailFilter)}`)
+      : VP ? await VP.detail(album) : null;
+    if (!r) throw new Error("Rouen is still starting: open this version again.");
     if (!r.ok) {
       // Gone, or not what was asked for: its kept list is forgotten, whichever album is open by now (device-cache.md §3.1).
       if (r.status === 404 || r.status === 409) window.RouenAlbumTracks.forget(album);
@@ -6772,7 +6776,7 @@
       const expectedNorm = currentAlbum ? (currentAlbum.title || "").toLowerCase().trim() : "";
       const returnedNorm = (j.album.title || "").toLowerCase().trim();
       // A suggestion opened by its name (2.0.6-t14) takes Roon's: the record Roon found, its tracks and its play.
-      if (!expectedNorm || returnedNorm === expectedNorm || album.suggested) {
+      if (!expectedNorm || returnedNorm === expectedNorm || album.suggested || album.version) {
         modalTitle.textContent = j.album.title;
       }
     }
@@ -6784,8 +6788,10 @@
     }
 
     // The action row and its heart: public/album-actions.js (v1.9.27).
+    // A version's page: no heart, Listen later or download, which would act on the album, not this copy (2.1.2-t11).
+    const own = !album.version;
     const playable = window.RouenAlbumActions.build({ row: modalActs, answer: j, album, invoke, setListenLater,
-      toast: showToast, buildOverflowMenu });
+      toast: showToast, buildOverflowMenu, heart: own, listenLater: own, download: own });
     if (!playable) {
       // "No playback actions available" was true and useless — it described
       // our own empty array rather than anything the user could act on. When
@@ -6877,68 +6883,10 @@
     refreshSelectMenu("tracks", trackSelected.length);
   }
 
-  // Play or queue the selected tracks, in the order they appear on the ALBUM —
-  // not the order they were tapped. Someone ticking four tracks expects the
-  // record's running order, not a record of their own clicking.
-  //
-  // These go one at a time on purpose: /api/play-track has no batch form, and
-  // firing them in parallel would interleave into an arbitrary queue order.
-  async function invokeTrackMulti(kind) {
-    const zone = selectedZoneId;
-    if (!zone) { showToast("Pick a zone first", "error"); return; }
-    if (!currentAlbum) { showToast("No album open", "error"); return; }
-    const picks = trackSelected.slice().sort((a, b) => a.index - b.index);
-    if (!picks.length) return;
-    // Play next, several at once (Mandarin v0.6.22): every one goes in
-    // straight after the track playing, so each lands IN FRONT of the one sent
-    // before it. Sent last to first, they end up in album order — the same
-    // assumption lib/queue-history.js's playNextSendOrder names.
-    if (kind === "play_next") picks.reverse();
-
-    let queued = 0, failed = 0, firstError = "";
-    for (let i = 0; i < picks.length; i++) {
-      const p = picks[i];
-      if (picks.length > 3) showToast(`Adding track ${i + 1} of ${picks.length}…`);
-      try {
-        const r = await fetch("/api/play-track", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            offset: currentAlbum.offset,
-            track: p.index,
-            title: p.title,
-            zone_or_output_id: zone,
-            // Only the FIRST track honours Play now; the rest queue behind it.
-            // Sending play_now for each would leave the last track playing
-            // alone, having wiped the ones before it. Play next is every one,
-            // last to first (above).
-            kind: (kind === "play_next" || i === 0 ? kind : "queue"),
-            album_title: currentAlbum.title || "",
-            album_subtitle: currentAlbum.subtitle || "",
-            filter_type:   currentDetailFilter ? currentDetailFilter.type   : "",
-            filter_value:  currentDetailFilter ? currentDetailFilter.value  : "",
-            filter_parent: currentDetailFilter && currentDetailFilter.parent ? currentDetailFilter.parent : ""
-          })
-        });
-        const j = await r.json().catch(() => ({}));
-        if (!r.ok) { failed++; if (!firstError) firstError = j.error || `HTTP ${r.status}`; }
-        else queued++;
-      } catch (e) {
-        failed++;
-        if (!firstError) firstError = "Couldn't reach the extension";
-      }
-    }
-
-    if (!queued) {
-      showToast(firstError || "Roon refused those tracks", "error", TOAST_REPORT_MS);
-      return;
-    }
-    const verb = kind === "queue" ? "Queued" : kind === "play_next" ? "Playing next:" : "Playing";
-    let msg = `${verb} ${queued} track${queued === 1 ? "" : "s"}`;
-    if (failed) msg += ` (${failed} failed: ${firstError})`;
-    showToast(msg, failed ? "error" : null, TOAST_REPORT_MS);
-    exitTrackSelectMode();
-  }
+  // What the album view's plays send: public/album-play.js (2.1.2-t11), a version's page's included.
+  const albumPlay = { zone: () => selectedZoneId, album: () => currentAlbum, filter: () => currentDetailFilter,
+    toast: showToast, zoneName: (id) => zoneName(id), reportMs: TOAST_REPORT_MS };
+  const invokeTrackMulti = (kind) => window.RouenAlbumPlay.tracks(albumPlay, kind, trackSelected, exitTrackSelectMode);
 
   // Expand/collapse the per-track action row. Only one row is open at a time.
   function closeTrackRow(li) {
@@ -6971,44 +6919,7 @@
     li.appendChild(row);
   }
 
-  // Mirrors invoke() for a single track (same zone + filter handling).
-  async function invokeTrack(kind, btn, track, index, li) {
-    if (!currentAlbum) return;
-    if (!selectedZoneId) { showToast("Pick a zone first", "error"); return; }
-    const orig = btn.textContent;
-    btn.disabled = true; btn.textContent = "…";
-    try {
-      const r = await fetch("/api/play-track", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          offset: currentAlbum.offset,
-          track:  index,
-          title:  track.title || "",
-          zone_or_output_id: selectedZoneId,
-          kind,
-          // The album's own identity, so a drifted offset is relocated rather
-          // than playing whatever record now sits at that position.
-          album_title:    currentAlbum.title || "",
-          album_subtitle: currentAlbum.subtitle || "",
-          filter_type:   currentDetailFilter ? currentDetailFilter.type   : "",
-          filter_value:  currentDetailFilter ? currentDetailFilter.value  : "",
-          filter_parent: currentDetailFilter && currentDetailFilter.parent ? currentDetailFilter.parent : ""
-        })
-      });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
-      // Said in the app's own words for what was asked (Roon's own titles —
-      // "Add Next" — read as a different thing from the button tapped).
-      const said = { play_now: "Playing", play_next: "Playing next", queue: "Queued" }[kind] || j.action || orig;
-      showToast(`${said}: ${track.title} → ${zoneName(selectedZoneId)}`);
-      // Success — collapse the action row; the user stays on the album.
-      closeTrackRow(li);
-    } catch (e) {
-      showToast(e.message, "error");
-      btn.disabled = false; btn.textContent = orig;
-    }
-  }
+  function invokeTrack(kind, btn, track, index, li) { return window.RouenAlbumPlay.track(albumPlay, kind, btn, track, index, () => closeTrackRow(li)); }
 
   async function fetchAlbumExtras(album) {
     if (!album) return;
@@ -7307,40 +7218,7 @@
   // A review's Show more: window.__setupBioToggle, album-view.js since v1.9.70-t10 (shared with the artist-albums
   // view, and checked again when the three columns come or go).
 
-  async function invoke(kind, btn) {
-    if (!currentAlbum) return;
-    if (!selectedZoneId) { showToast("Pick a zone first", "error"); return; }
-    const orig = btn.textContent;
-    btn.disabled = true; btn.textContent = "…";
-    try {
-      const r = await fetch("/api/play", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          offset: currentAlbum.offset,
-          // Identity travels with the play so a stale offset is relocated
-          // (or refused with a 409) server-side — never played blind.
-          title:    currentAlbum.title    || "",
-          subtitle: currentAlbum.subtitle || "", image_key: currentAlbum.image_key || null, // the cover, for This phone away (t38)
-          zone_or_output_id: selectedZoneId,
-          kind,
-          filter_type:   currentDetailFilter ? currentDetailFilter.type   : "",
-          filter_value:  currentDetailFilter ? currentDetailFilter.value  : "",
-          filter_parent: currentDetailFilter && currentDetailFilter.parent ? currentDetailFilter.parent : ""
-        })
-      });
-      const j = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
-      if (typeof j.offset === "number" && j.offset >= 0) currentAlbum.offset = j.offset;
-      const said = { play_now: "Playing", play_next: "Playing next", queue: "Queued", shuffle: "Shuffling", radio: "Starting radio" }[kind] || j.action || orig;
-      showToast(`${said} → ${zoneName(selectedZoneId)}`);
-      // Keep the album view open after playing so the user stays on the album.
-    } catch (e) {
-      showToast(e.message, "error");
-    } finally {
-      btn.disabled = false; btn.textContent = orig;
-    }
-  }
+  function invoke(kind, btn) { return window.RouenAlbumPlay.album(albumPlay, kind, btn); }
 
   function zoneName(id) {
     const z = zones.find(z => z.zone_id === id);
@@ -8649,7 +8527,7 @@
     });
   }
 
-  window.__openAlbum = openAlbum;
+  window.__openAlbum = Object.assign(openAlbum, { opened: () => ({ source: currentSource, zoneId: currentSourceZoneId, filter: currentDetailFilter }) });
   // The Home Screen settings page renders its list from these, so the row
   // vocabulary has exactly one definition (HOME_ROWS) and the settings list
   // cannot describe a row that does not exist.

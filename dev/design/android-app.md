@@ -1638,7 +1638,8 @@ for Android and Rouen Lite).
 **One press closes one thing: the top one.** The page answers a press (`public/app-back.js`, `window.RouenBack.back()`,
 "closed" or "none") by closing exactly one layer, the topmost open, in this order:
 
-1. what sits over everything: the signal path card, the album's versions sheet;
+1. what sits over everything: the signal path card, the booklet, Extra's viewer (the album's versions sheet until
+   2.1.2-t11, when a version became a page of its own, `album-versions.md` §3.3);
 2. a dialog: a confirmation (answered No), the random pick, Why these picks, Tune, a Time Machine preset's name (each
    cancelled), the profile picker;
 3. the side menu;
