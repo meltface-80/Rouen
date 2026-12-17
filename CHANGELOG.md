@@ -6,6 +6,24 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.1.4-t1] — 2026-12-17
+
+### Fixed
+- **On a Mac's Docker install, no Extra, and a box set's small disc covers that opened nothing**: what a Windows user
+  had until 2.1.3-t5, on the same user's Mac (dev/design/music-folder.md). Docker gives Rouen the music folder in its
+  command (`-v <folder>:/music:ro`), and the install page wrote that line wrong whenever its box was left empty: an
+  example path went in (`/Users/yourusername/Music` on a Mac), and a path that wasn't whole went in as typed. Docker
+  refuses a folder that isn't on the computer or makes it, empty, and takes a bare name as an empty volume, so `/music`
+  could hold nothing, and Extra, a box set's disc pictures, waveforms of your files and labels from their tags were off
+  with nothing said; the page also called the folder optional, for labels alone. The class of error: a folder the
+  features need, given wrong, and nothing in Rouen saying so. Now **Setup → Music folder is there on Docker too**, to
+  read: it says whether `/music` is there, empty, or how many albums Rouen found in it, and where the docker command
+  gives the folder. With the folder there it says the albums found on Windows too. The install page puts no example
+  path in the command: with none typed, or one not whole, the command carries `<PATH_TO_YOUR_MUSIC>`, which Docker
+  refuses at once, and the page says why under the box and where a Mac or a NAS folder's path is found; its note says
+  what the folder is for, in all nine languages (on the site when `dev` next reaches `main`). The gate: unit tests of
+  the page's answer on Docker and of the install page's command, and a page test of Docker's Setup → Music folder.
+
 ## [2.1.3] — 2026-12-17
 
 Favourites on Home, every album of two or more discs as a box set, and the music folder on Windows.

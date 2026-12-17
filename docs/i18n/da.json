@@ -143,7 +143,7 @@
  "k134": "Adressen på maskinen der kører Roon Server — find den i Roon → Settings → General.",
  "k135": "App-port på denne Mac",
  "k136": "Porten du åbner i din browser.",
- "k137": "Valgfri. Hvis denne maskine kan se dine musikfiler, læser pladeselskabs-\n                     scanningen også label-tags direkte fra dem — den mest nøjagtige kilde.\n                     Monteret skrivebeskyttet (<code>:ro</code>); appen skriver aldrig til den. Slå fra\n                     for Qobuz/TIDAL-kun-biblioteker.",
+ "k137": "Mappen Roon overvåger, til et albums Extra (hæfte, scanninger og billeder), en boks' diskbilleder, bølgeformer af dine egne filer, mærket for lokale filer og pladeselskaber fra filernes tags: uden den er de alle slået fra. Monteret skrivebeskyttet (<code>:ro</code>); appen skriver aldrig til den. Slå kun fra for et bibliotek med kun Qobuz/TIDAL.",
  "k138": "Sti til din musik på denne maskine",
  "k139": "Tidszone",
  "k140": "En container kører på UTC med mindre andet er sagt, hvilket flytter\n              <b>Album of the day</b> (den skifter ved den forkerte midnat, og det gør\n              &ldquo;already played today&rdquo;-tjekket der skjuler den også) og timen\n              <b>Smart Picks</b> skifter. Vinduerne <b>not played in 6 months</b> og\n              <b>12 months</b> tæller forløbet tid, ikke kalenderdage, så de læser\n              det samme i enhver zone. Forudfyldt fra denne browser.",
