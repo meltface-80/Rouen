@@ -305,8 +305,8 @@ test("a live album plays and opens before the read, as a playlist does: native m
   // The page: past native mode's say and the list's, GetAlbum asked of the server (here, which doesn't answer).
   const page = { s: { graph: new ObjectGraph(), root: { library: { oid: 5n } }, g: { uncertain: () => "", call: async () => { throw new Error("no answer"); } } }, native: null };
   const pageDeps = { link: { session: () => page.s }, inTurn: (fn) => fn(), off: () => "Your library hasn't been read yet.", sentOff: () => page.native, inForce: () => null };
-  assert.deepEqual(await createAlbumPage(Object.assign({ sent: () => true }, pageDeps)).read(album), { why: "Your server didn't answer for the album (no answer)." },
-    "THE one: the live wall's album opened only once the library was read");
+  assert.deepEqual(await createAlbumPage(Object.assign({ sent: () => true }, pageDeps)).read(album), { why: "Your server didn't answer for the album (no answer).", wait: true },
+    "THE one: the live wall's album opened only once the library was read (unanswered passes: #134)");
   page.native = "Native mode is off.";
   assert.deepEqual(await createAlbumPage(Object.assign({ sent: () => true }, pageDeps)).read(album), { why: "Native mode is off." });
   assert.deepEqual(await createAlbumPage(Object.assign({ sent: () => false }, pageDeps)).read(album), { why: "Your library hasn't been read yet." });

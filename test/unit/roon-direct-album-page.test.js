@@ -55,12 +55,14 @@ function rig(o = {}) {
       call: async (oid, sig, args) => {
         calls.push({ oid: String(oid), sig, args });
         if (o.refused) return { success: false, status: "NotFound" };
+        if (o.threw) throw new Error("the Core did not answer call 5 within 15000 ms");
         if (o.late && !o.never) setTimeout(() => animals(graph, o), 30);
         return { success: true, status: "Success", payload: new BinaryWriter().long(900n).toBuffer() };
       } } };
+  if (o.full) graph.maxObjects = graph.objects.size + 1;
   let turns = o.held || Promise.resolve();
   const inTurn = (fn) => { const t = turns.then(fn); turns = t.catch(() => {}); return t; };
-  const page = createAlbumPage({ link: { session: () => (o.noSession ? null : s) }, inTurn, off: () => o.off || null,
+  const page = createAlbumPage({ link: { session: () => (o.noSession ? null : s) }, inTurn, off: () => o.off || null, on: () => !!o.on,
     inForce: () => albums, log: (l) => lines.push(l), waitMs: o.waitMs, answerMs: o.answerMs ?? 200 });
   /** Every turn from now held (a library read that doesn't end). */
   const hold = () => { turns = new Promise(() => {}); };
@@ -100,11 +102,11 @@ test("what comes late is waited for; what never comes, or can't be asked, says w
   const late = rig({ late: true });
   assert.ok("page" in await late.page.read(late.albums[0]), "the Album and its tracks pushed after the answer");
   const never = rig({ late: true, never: true, answerMs: 10 });
-  assert.deepEqual(await never.page.read(never.albums[0]), { why: "Your server's album hadn't arrived." });
+  assert.deepEqual(await never.page.read(never.albums[0]), { why: "Your server's album hadn't arrived.", wait: true });
   const noArtist = rig();
   noArtist.graph.objects.delete("3004");
   const r = await noArtist.page.read(noArtist.albums[0]);
-  assert.deepEqual(r, { why: "Your server's album came without all its tracks and their artists." });
+  assert.deepEqual(r, { why: "Your server's album came without all its tracks and their artists.", wait: true });
   const nameless = rig();
   delete nameless.graph.get(3002n).fields[k("PerformerLite", "Name")];
   assert.ok("why" in await nameless.page.read(nameless.albums[0]), "an artist pushed without its name is not left out");
@@ -175,4 +177,21 @@ test("the last KEEP albums are kept, the one opened latest last", async () => {
   assert.equal(x.calls.length, KEEP + 1, "the album opened again was kept");
   await x.page.read(x.albums[1]);
   assert.equal(x.calls.length, KEEP + 2, "the least lately opened was let go");
+});
+
+// #134 (2.1.2): what passes is said as "not yet" (wait), which /api/album asks the page to ask again on when the
+// official way can't give the page either; what lasts is not, and goes the official way's as before (lib/album-page.js).
+test("#134: a passing why says wait; a lasting one doesn't", async () => {
+  const held = new Promise(() => {});
+  const cases = [[{ off: "Your library hasn't been read yet.", on: true }, true], [{ off: "Native mode is off." }, false],
+    [{ noSession: true }, true], [{ uncertain: "x" }, true], [{ threw: true }, true], [{ held, waitMs: 20 }, true],
+    [{ late: true, never: true, answerMs: 10 }, true], [{ refused: true }, false], [{ full: true }, false]];
+  for (const [o, wait] of cases) {
+    const x = rig(o);
+    const got = await x.page.read(x.albums[0]);
+    assert.equal("why" in got && !!got.wait, wait, JSON.stringify(Object.assign({}, o, { held: !!o.held })) + " → " + JSON.stringify(got));
+  }
+  const x = rig();
+  const notIn = await x.page.read({ oid: "227007", title: "Animals" });
+  assert.equal(!!notIn.wait, false, "an album not in the library as read");
 });

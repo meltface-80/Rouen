@@ -178,3 +178,18 @@ test("the link: refused at once, or three openings in a row that reached the ser
   assert.equal(openingFault("call 3 failed: the connection closed"), "failed", "the root service closed on: the path closed");
   assert.equal(openingFault("the Core did not answer call 2 within 10000 ms"), "failed");
 });
+
+// #134 (2.1.2): an album page's why carries wait only while it passes. Native mode on and its library not read yet
+// passes; suspended, it lasts until tried again (the album page's `on`, wired in services.js). Broken once (no `on`).
+test("#134: the album page waits while native mode is on and not ready, not while it is suspended", async () => {
+  const w = rig();
+  w.s.paired();
+  const blue = { oid: "7", title: "Blue" };
+  assert.deepEqual(await w.s.albumPage.read(blue), { why: "Your library hasn't been read yet.", wait: true });
+  w.result = { ok: false, why: "a page the server would not send" };
+  for (const gen of [1, 2, 3]) await session(w, gen);
+  assert.ok(w.s.status().suspended);
+  const r = await w.s.albumPage.read(blue);
+  assert.match(String(/** @type {any} */ (r).why), /^Native mode isn't in use: three reads/);
+  assert.equal("wait" in r, false, "suspended: the official way's words, not asked again");
+});

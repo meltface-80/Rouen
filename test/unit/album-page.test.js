@@ -30,7 +30,7 @@ function rig(o = {}) {
   const reader = o.noPage ? null : { async read(album) {
     reads.push(album);
     if (o.readThrew) throw new TypeError("graph gone");
-    return o.why ? { why: o.why } : { page: o.page || PAGE };
+    return o.why ? (o.wait ? { why: o.why, wait: true } : { why: o.why }) : { page: o.page || PAGE };
   } };
   const player = o.noPlay ? null : { async track(album, track, zoneId, kind) {
     plays.push({ album, track: track.oid, zoneId, kind });
@@ -38,7 +38,11 @@ function rig(o = {}) {
     return o.played || { ok: true, invoked: { play_now: "Play Now", play_next: "Add Next", queue: "Queue" }[kind] };
   } };
   const page = createNativeAlbumPage({
-    official: async (...args) => { official.push(args); return { album: { title: "official" }, tracks: [], actions: [], offset: args[0] }; },
+    official: async (...args) => {
+      official.push(args);
+      if (o.officialThrew) throw Object.assign(new Error(o.officialThrew), o.stale ? { stale: true } : {});
+      return { album: { title: "official" }, tracks: [], actions: [], offset: args[0] };
+    },
     officialTrack: async (...args) => { officialTracks.push(args); return { invoked: "official", track: args[2] }; },
     page: () => reader, play: () => player, recordAt, normalize: (s) => s.toLowerCase().replace(/[^a-z0-9]/g, ""),
     remember: (...args) => { if (o.rememberThrew) throw new Error("db closed"); remembered.push(args); }, log: (l) => lines.push(l) });
@@ -166,4 +170,46 @@ test("2.0.10-t26 (§19.25): nativeAlbum: the server's tracks alone, nothing file
   assert.equal(await none.page.nativeAlbum(0, null, null), null);
   assert.equal(none.official.length, 0);
   assert.equal(await rig().page.nativeAlbum(2, null, null), null, "a record without the server's own album");
+});
+
+// #134 (the owner's log of 2026-12-16 22:18 and 22:22, no extension): native mode said "not yet" (a library read holding
+// the turn, the connection being checked), the official way was taken and threw "Not paired with a Roon Core yet", and
+// the page showed that, with no tracks. Not yet is said as not yet: native mode's own words, asked again.
+test("#134, THE one: native mode not yet and the official way failing too is 'not yet' in native mode's words", async () => {
+  const why = "The connection to your server is being checked.";
+  const w = rig({ why, wait: true, officialThrew: "Not paired with a Roon Core yet" });
+  await assert.rejects(w.page.openAlbum(0, null, { title: "Animals", subtitle: "Pink Floyd" }),
+    (e) => e.message === why && e.pending === true);
+  assert.equal(w.official.length, 1, "the official way was tried");
+  assert.ok(w.lines.some((l) => /official way failed too: Not paired with a Roon Core yet/.test(l)), w.lines.join("\n"));
+  const stale = rig({ why, wait: true, officialThrew: "moved", stale: true });
+  await assert.rejects(stale.page.openAlbum(0, null, null), (e) => e.stale === true && !e.pending && e.message === "moved");
+  const off = rig({ noPage: true, officialThrew: "Not paired with a Roon Core yet" });
+  await assert.rejects(off.page.openAlbum(0, null, null), (e) => !e.pending && e.message === "Not paired with a Roon Core yet",
+    "native mode off altogether: the official way's own words, as before");
+  const lasting = rig({ why: "Native mode is off.", officialThrew: "Not paired with a Roon Core yet" });
+  await assert.rejects(lasting.page.openAlbum(0, null, null), (e) => !e.pending && e.message === "Not paired with a Roon Core yet",
+    "a why that lasts (off, refused, not in the library): asking again would not change it; the official way's own words");
+  const threw = rig({ readThrew: true, officialThrew: "Not paired with a Roon Core yet" });
+  await assert.rejects(threw.page.openAlbum(0, null, null), (e) => !e.pending, "the reader throwing is no passing why");
+  const ok = rig({ why, wait: true });
+  assert.equal((await ok.page.openAlbum(0, null, null)).album.title, "official", "the official way answering: its page, as before");
+});
+
+test("#134: /api/album says not yet as a 503 the page asks again on, before it reaches your server too", async () => {
+  let handler = null;
+  const call = async (query) => {
+    let status = 200, body = null;
+    await handler({ query }, { status(c) { status = c; return this; }, json(b) { body = b; return this; } });
+    return { status, body };
+  };
+  mountAlbum({ get: (p, h) => { handler = h; } }, { connected: () => true, parseFilter: () => null,
+    openAlbum: async () => { throw Object.assign(new Error("Your server was busy (a library read) for longer than a page waits."), { pending: true }); },
+    withSource: (a) => a, splitCredit: () => [], onListenLater: () => false });
+  assert.deepEqual(await call({ offset: "1" }), { status: 503,
+    body: { error: "Your server was busy (a library read) for longer than a page waits.", pending: true } });
+  mountAlbum({ get: (p, h) => { handler = h; } }, { connected: () => false, parseFilter: () => null, openAlbum: async () => ({}),
+    withSource: (a) => a, splitCredit: () => [], onListenLater: () => false });
+  assert.deepEqual(await call({ offset: "1" }), { status: 503, body: { error: "Not paired with Roon Core yet", pending: true } },
+    "the words lib/roon-direct/unpaired.js readingWords turns into 'Reading your library…' while it is read");
 });
