@@ -21,6 +21,7 @@
     extraMounts:document.getElementById("extra-mounts"),
     addMount:   document.getElementById("add-mount"),
     mountHint:  document.getElementById("mount-hint"),
+    pathHint:   document.getElementById("path-hint"),
     tzone:      document.getElementById("tzone"),
     discogskey: document.getElementById("discogskey"),
     fanartkey:  document.getElementById("fanartkey"),
@@ -58,10 +59,20 @@
     var v = val(els.appport, "3399").replace(/[^0-9]/g, "");
     return v === "" ? "3399" : v;
   }
+  // The music folder as typed, or a marker Docker refuses (2.1.4-t1). An example path in its place
+  // (/Users/yourusername/Music until then) made a command that looked finished: Docker either refuses a
+  // folder that isn't on the computer or makes it, empty, and a bare name ("Music") is taken as a volume
+  // of that name, empty too. Either way /music held nothing, and an album's Extra, a box set's disc
+  // pictures, waveforms and labels from the files were off with nothing said. The marker stops the
+  // command at once, with Docker's own "use absolute path".
+  var NO_PATH = "<PATH_TO_YOUR_MUSIC>";
+  // A path Docker reads as a folder: from the top of the disk (/srv/music), from the home folder (~/Music:
+  // Compose reads ~, and the run command gives it as $HOME, since a quoted ~ is not read), from where the
+  // command runs (./Music, Docker 23 and later, and Compose), or a drive on Docker Desktop for Windows (C:\Music).
+  function whole(v) { return /^(\/|~(\/|$)|\.\.?\/|[A-Za-z]:[\\\/])/.test(v); }
   function pathVal() {
     var v = els.musicpath.value.trim();
-    if (v !== "") return v;
-    return state.mode === "macos" ? "/Users/yourusername/Music" : "/your/path/to/Music";
+    return whole(v) ? v : NO_PATH;
   }
 
   // Every music folder the user has entered, first field plus any extras.
@@ -69,7 +80,7 @@
     var out = [pathVal()];
     Array.prototype.forEach.call(els.extraMounts.querySelectorAll("input"), function (i) {
       var v = i.value.trim();
-      if (v !== "") out.push(v);
+      if (v !== "") out.push(whole(v) ? v : NO_PATH);
     });
     return out;
   }
@@ -145,6 +156,34 @@
       "Settings &rarr; <b>Label from folder depth</b> counts from <code>/music</code>, so with " +
       "several folders every depth goes up by one — level 1 is the name above, not your own " +
       "top folder.";
+  }
+
+  // A -v value, quoted. A home folder's ~ is not read inside quotes, so it goes as $HOME, which is.
+  function volArg(m) {
+    var spec = m.host + ":" + m.guest + ":ro";
+    return /^~(\/|$)/.test(m.host) ? '"$HOME' + shq(spec.slice(1)).slice(1) : shq(spec);
+  }
+
+  // Under the music folder: where to find its path, and what is wrong with the one typed, since the
+  // command carries the marker until it is whole.
+  function renderPathHint() {
+    if (!els.pathHint) return;
+    if (!els.mount.checked) { els.pathHint.innerHTML = ""; return; }
+    var v = els.musicpath.value.trim();
+    var extraBad = Array.prototype.some.call(els.extraMounts.querySelectorAll("input"), function (i) {
+      var x = i.value.trim();
+      return x !== "" && !whole(x);
+    });
+    var bad = v === "" ? "Type the folder your music is in: the command won't run without it."
+      : !whole(v) ? "Give the whole path, starting with <code>/</code> (or <code>~/</code> for your home folder)."
+      : extraBad ? "A folder below isn't a whole path, starting with <code>/</code>."
+      : "";
+    var where = state.mode === "macos"
+      ? "The folder as Finder shows it, such as <code>/Users/yourname/Music</code>. On a NAS: connect to it in " +
+        "Finder first, then <code>/Volumes/</code> and its name."
+      : "Such as <code>/srv/music</code>. On a NAS or network share: mount it on this machine first, then " +
+        "give where it is mounted.";
+    els.pathHint.innerHTML = (bad ? "<b class=\"warn\">" + bad + "</b> " : "") + where;   // the page's own words, none typed
   }
 
   // A key that had characters removed is a key that will not work, so say so
@@ -224,7 +263,7 @@
     cmd.push("  -v musicd-remote-data:/app/data \\");
     if (els.mount.checked) {
       mountPairs().forEach(function (m) {
-        cmd.push("  -v " + shq(m.host + ":" + m.guest + ":ro") + " \\");
+        cmd.push("  -v " + volArg(m) + " \\");
       });
     }
     cmd.push("  " + IMAGE);
@@ -305,6 +344,7 @@
     }).join("\n");
 
     renderMountHint();
+    renderPathHint();
     renderKeysHint();
     els.modeNote.innerHTML = NOTES[state.mode];
 
@@ -348,7 +388,7 @@
     var mac = mode === "macos";
     els.fCoreip.classList.toggle("hidden", !mac);
     els.fAppport.classList.toggle("hidden", !mac);
-    els.musicpath.placeholder = mac ? "/Users/yourusername/Music" : "/your/path/to/Music";
+    els.musicpath.placeholder = mac ? "/Users/yourname/Music" : "/your/path/to/Music";
     render();
   }
 

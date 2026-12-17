@@ -143,7 +143,7 @@
  "k134": "La dirección de la máquina que ejecuta Roon Server: encuéntrala en Roon → Settings → General.",
  "k135": "Puerto de la app en este Mac",
  "k136": "El puerto que abrirás en tu navegador.",
- "k137": "Opcional. Si esta máquina puede ver tus archivos de música, el escaneo de\n                     sellos también lee las etiquetas de sello directamente de ellos: la fuente más precisa.\n                     Se monta en solo lectura (<code>:ro</code>); la app nunca escribe en él. Desactívalo\n                     para bibliotecas de solo Qobuz/TIDAL.",
+ "k137": "La carpeta que vigila Roon, para el Extra de un álbum (su libreto, escaneos e imágenes), las imágenes de los discos de una caja, las formas de onda de tus propios archivos, la insignia de archivos locales y los sellos discográficos de las etiquetas de los archivos: sin ella todo eso queda desactivado. Montada en solo lectura (<code>:ro</code>); la aplicación nunca escribe en ella. Desactívalo solo para una biblioteca únicamente de Qobuz/TIDAL.",
  "k138": "Ruta a tu música en esta máquina",
  "k139": "Zona horaria",
  "k140": "Un contenedor funciona en UTC salvo que se le indique otra cosa, lo que desplaza\n              <b>Album of the day</b> (cambia en la medianoche equivocada, y también lo hace la\n              comprobación de &ldquo;ya reproducido hoy&rdquo; que lo oculta) y la hora a la que\n              cambian los <b>Smart Picks</b>. Las ventanas de <b>not played in 6 months</b> y\n              <b>12 months</b> cuentan el tiempo transcurrido, no días de calendario, así que se leen\n              igual en cualquier zona. Rellenado previamente desde este navegador.",

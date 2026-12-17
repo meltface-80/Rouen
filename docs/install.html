@@ -73,16 +73,17 @@
               <input type="checkbox" id="mount" checked>
               <div>
                 <div class="t-title">Mount local music library (read-only)</div>
-                <div data-i18n="k137" class="t-sub">Optional. If this machine can see your music files, the label
-                     scan also reads label tags straight from them — the most accurate source.
-                     Mounted read-only (<code>:ro</code>); the app never writes to it. Turn off
-                     for Qobuz/TIDAL-only libraries.</div>
+                <div data-i18n="k137" class="t-sub">The folder Roon watches, for an album's Extra (its booklet, scans
+                     and pictures), a box set's disc pictures, waveforms of your own files, the local-files badge
+                     and record labels from the files' tags: without it they are all off. Mounted read-only
+                     (<code>:ro</code>); the app never writes to it. Turn off only for a Qobuz/TIDAL-only library.</div>
               </div>
             </label>
             <div class="subfields" id="mount-fields">
               <div class="field">
                 <label data-i18n="k138" for="musicpath">Path to your music on this machine</label>
                 <input type="text" id="musicpath" value="" placeholder="/your/path/to/Music" spellcheck="false">
+                <div class="hint" id="path-hint"></div>
               </div>
               <!-- Extra folders. The app scans ONE root (/music) and recurses, so a
                    second mount has to land INSIDE it — /music2 would never be looked

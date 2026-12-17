@@ -143,7 +143,7 @@
  "k134": "L'indirizzo della macchina che esegue Roon Server — trovalo in Roon → Settings → General.",
  "k135": "Porta dell'app su questo Mac",
  "k136": "La porta che aprirai nel tuo browser.",
- "k137": "Opzionale. Se questa macchina può vedere i tuoi file musicali, la scansione delle\n                     etichette legge anche i tag delle etichette direttamente da essi — la fonte più accurata.\n                     Montato in sola lettura (<code>:ro</code>); l'app non ci scrive mai. Disattiva\n                     per librerie solo Qobuz/TIDAL.",
+ "k137": "La cartella che Roon controlla, per l'Extra di un album (libretto, scansioni e immagini), le immagini dei dischi di un cofanetto, le forme d'onda dei tuoi file, il badge dei file locali e le etichette discografiche dai tag dei file: senza di essa sono tutti disattivati. Montata in sola lettura (<code>:ro</code>); l'app non vi scrive mai. Disattivalo solo per una libreria soltanto Qobuz/TIDAL.",
  "k138": "Percorso della tua musica su questa macchina",
  "k139": "Fuso orario",
  "k140": "Un container gira su UTC se non specificato diversamente, il che sposta\n              <b>Album of the day</b> (cambia alla mezzanotte sbagliata, e così pure il\n              controllo &ldquo;already played today&rdquo; che lo nasconde) e l'ora in cui\n              le <b>Smart Picks</b> cambiano. Le finestre <b>not played in 6 months</b> e\n              <b>12 months</b> contano il tempo trascorso, non i giorni di calendario, quindi risultano\n              uguali in qualsiasi fuso. Precompilato da questo browser.",
