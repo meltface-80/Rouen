@@ -213,6 +213,17 @@ source that contributed a fact. A tie within a source keeps the first writer; a 
     its ten-minute timer on the same one;
   - a whole pass stands twelve hours whichever connection asks (until now: a new walk on every connection, which a
     pass across several connections would make a walk without end);
+  - since 2.1.2-t9 it stands across a restart too: the whole pass's time is kept in `data/roon-walk.json`, beside the
+    saved sources (`file-cache.js` `sibling`), with the pass's summary, the Core it was walked on and a digest of the
+    code that read it (`edit-facts.js` `savedFor`, `READER`: this file, `edit-info.js`, `release-facts.js`), and read at
+    the walk's first start, when the Core is known. Another Core's, another code's (an update that changed how Roon's
+    values are read walks again at once), a time in the future, unreadable or twelve hours old walks as before. The
+    summary comes back as the walk's last, so the board says the values were read and the label scan's outside passes
+    don't wait six hours for a walk that won't run (`labels/roon-wait.js`). Not covered: Roon's layer itself lost while
+    the file stays (`labels.db` deleted by hand, or a database that couldn't open and kept it in memory); its values
+    come back with the next whole pass, at most twelve hours on. Until then each restart began a whole pass again (the owner restarted eleven
+    times on 2026-12-16: some 260 calls and a library read on each of about three connections of its own, twenty
+    minutes of work each time, for a server that was already slow). A pass cut short keeps no time;
   - the board says it in grey, not red: read for so many albums so far, the rest on the next connection.
   Letting the walk's own objects go to read more a connection would lose a performer's name the album page's credits
   read from the graph (credits.js) on that connection, so it is not done: which objects an answer brings is not yet

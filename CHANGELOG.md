@@ -6,6 +6,19 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.1.2-t9] — 2026-12-16
+
+### Fixed
+- **A restart no longer reads Roon's catalogue facts for the whole library again.** After each library read Rouen
+  walks every album's catalogue number, kinds and labels as Roon holds them (some 260 calls and a library read on each
+  of about three connections of its own, twenty minutes of work), then waits twelve hours. That wait was kept only in
+  memory, so every restart walked the whole library again: eleven times on 2026-12-16, on a server that was already
+  slow. Class of error: a schedule that must outlive the process kept only in the process. The last whole pass's time
+  is now kept in `data/roon-walk.json`, beside the saved sources, for the Roon server it was walked on and the code that
+  read it; another server's, an update that changes how the values are read, or a time that can't be read walks as
+  before. The board and the label scan see the kept pass as read. Design: `catalogue.md` §4. Gate:
+  `test/unit/roon-direct-edit-facts.test.js` (the restart, end to end) and `test/unit/roon-direct-walk-saved.test.js`.
+
 ## [2.1.2-t8] — 2026-12-16
 
 ### Fixed
