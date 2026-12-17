@@ -6,6 +6,18 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.1.3-t1] — 2026-12-17
+
+### Changed
+- **Every album of two or more discs opens as a box set does** (native mode; dev/design/box-sets.md §1, §2). The owner:
+  "2 disc sets, I want the same support there as well. So any album with 2 or more are to show like the work completed
+  for 2+ disc box sets". Until now only an album with at least one disc Roon names was a box set.
+  - A 2-CD album now has the Discs tab (from 720px up, the Discs section). Its tracks are split by disc, each with its
+    line, cover and play button, and each disc's tracks number from 1. A tap on a disc opens its own page, which plays
+    that disc and shows the Extra in its `CD1`/`Disc 2` folder.
+  - A disc Roon names nothing is "Disc 2" wherever its title shows, and its page shows the album's own review.
+  - An album of one disc, an album opened without native mode, and a streaming service's album are unchanged.
+
 ## [2.1.2] — 2026-12-17
 
 Box sets, an album's booklet and artwork, and fixes since v2.1.1.
