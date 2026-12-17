@@ -71,6 +71,7 @@ function rig(o = {}) {
         if (o.noObject) return { success: true, status: "Success", payload: Buffer.alloc(0) };
         const rid = next++;
         result(g, rid, typeof o.result === "function" ? o.result(calls.length) : o.result);
+        if (o.unloaded) g.objects.get(String(rid)).loaded = false;   // named, its members not yet pushed
         const payload = new BinaryWriter().long(o.rid ?? BigInt(rid)).toBuffer();
         return { success: true, status: "Success", payload: o.trailing ? Buffer.concat([payload, Buffer.from([0])]) : payload }; } } };
   if (o.full) g.maxObjects = g.objects.size + o.full;
@@ -286,4 +287,44 @@ test("the review's: seen says what the kept search showed at each place, for the
   const top = rig({ result: { top: ["TopLibraryAlbum", 300] } });
   await top.search.search("blue", [], 0, 60);
   assert.deepEqual(top.search.seen("blue", [["Blue", 0], ["Opening", 0]], -1), ["Joni Mitchell", null, null], "the top hit opens nothing here");
+});
+
+test("2.1.2-t17 held: a search of its own, read whatever its top hit, used while held, then let go; never one of the screen's five", async () => {
+  const albums = (graph, r) => { const v = r[k("UnifiedSearchResults", "Albums")]; const o = graph.get(BigInt(v.$ref)); return o ? o.fields.$items : undefined; };
+  const r = rig({ result: { top: ["TopComposer", 701] } });
+  let during = null;
+  const got = await r.search.held("symphony no 5 beethoven", albums, async (s, refs) => { during = r.disposed.length; return { s, refs }; });
+  assert.equal(got.value.s, r.s, "used on the search's connection");
+  assert.deepEqual(got.value.refs, [ref(300), ref(310)], "a composer's top hit leaves its Albums list readable");
+  assert.equal(during, 0, "held while used");
+  assert.deepEqual(r.disposed, [[9000n, SIG.searchDispose]], "then let go, once");
+  assert.equal(r.calls[0].sig, SIG.unifiedSearch);
+  assert.equal(r.calls[0].args, searchArgs(r.s.g, PID, "symphony no 5 beethoven", MAX_COUNT).toString("hex"), "sent as the screen's");
+  await r.search.held("symphony no 5 beethoven", albums, async () => 1);
+  assert.equal(r.calls.length, 2, "not kept: asked again");
+  const screen = rig();
+  await screen.search.search("blue", [], 0, 10);
+  for (let i = 0; i < 6; i++) await screen.search.held(`disc ${i}`, albums, async () => i);
+  await screen.search.search("blue", [], 0, 10);
+  assert.equal(screen.calls.filter((c) => c.args === searchArgs(screen.s.g, PID, "blue", MAX_COUNT).toString("hex")).length, 1,
+    "the screen's search still kept: six of these count for none of its five");
+  const never = rig();
+  assert.deepEqual(await never.search.held("x", () => undefined, async () => 1), { notSent: "Your server's search didn't all come within the wait." });
+  assert.equal(never.disposed.length, 1, "let go all the same");
+  const unloaded = rig({ unloaded: true });
+  assert.deepEqual(await unloaded.search.held("x", () => 1, async (s, v) => v), { notSent: "Your server's search didn't all come within the wait." },
+    "not read before its members have come");
+  const throws = rig();
+  await assert.rejects(throws.search.held("x", albums, async () => { throw new Error("boom"); }), /boom/);
+  assert.equal(throws.disposed.length, 1, "let go when its use throws");
+  const swapped = rig();
+  assert.deepEqual(await swapped.search.held("x", (g, f) => { swapped.swap(); return albums(g, f); }, async () => 1), { notSent: "The connection to your server changed." });
+  assert.equal(swapped.disposed.length, 1);
+  const off = rig({ off: "Native mode is off." });
+  assert.deepEqual(await off.search.held("x", albums, async () => 1), { notSent: "Native mode is off." });
+  assert.equal(off.calls.length, 0);
+  assert.deepEqual(await rig({ noLink: true }).search.held("x", albums, async () => 1), { notSent: "Rouen isn't connected to your server." });
+  const refused = rig({ refuse: true });
+  assert.match((await refused.search.held("x", albums, async () => 1)).notSent, /refused the search/);
+  assert.equal(refused.disposed.length, 0, "nothing held, nothing let go");
 });

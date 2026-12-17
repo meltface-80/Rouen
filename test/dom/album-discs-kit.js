@@ -6,7 +6,8 @@
 // drivers share. Moved out of album-discs.test.js unchanged in 2.1.2, but for the hooks the lines' test sets:
 // window.__tracks (the box's tracks, [title, disc] each), window.__secs(i) (a track's length), window.__boxFiles (the
 // box's own files and its discs' covers), window.__boxStatus (their answer's HTTP status: a 503 while set),
-// window.__discBox (the box's discs, each { n, title }) and window.__zone (the zone as Roon tells it, for what it plays).
+// window.__discBox (the box's discs, each { n, title }) and window.__zone (the zone as Roon tells it, for what it plays);
+// and window.__extras (each /api/album/extras asked) with window.__reviews (its review by the disc asked, "" for none, 2.1.2-t17).
 // ---------------------------------------------------------------------------
 
 const ZONE = { zone_id: "z1", display_name: "Living Room", state: "stopped", settings: { shuffle: false, loop: "disabled", auto_radio: false },
@@ -54,7 +55,9 @@ window.__installFetch(function (url, opts) {
     window.__played.push({ url: url.split("?")[0], body: JSON.parse(opts.body) }); return window.__json({ ok: true }); }
   if (url.indexOf("/api/album/versions") > -1) return window.__json({ status: "ok", complete: true, versions: [] });
   if (url.indexOf("/api/user-playlists") > -1) return window.__json({ playlists: [] });
-  if (url.indexOf("/api/album/extras") > -1) return window.__json({ album: {} });
+  if (url.indexOf("/api/album/extras") > -1) { window.__extras = (window.__extras || []).concat([url]);
+    var asked = new URLSearchParams(url.split("?")[1]).get("disc") || "";
+    return window.__json({ album: window.__reviews ? { description: window.__reviews[asked] || null, description_source: "TiVo" } : {} }); }
   if (url.indexOf("/api/hearts/tracks") > -1) { window.__hearted.push(JSON.parse(opts.body)); return window.__json({ ok: true }); }
   if (url.indexOf("/api/album/credits") > -1) { window.__credits.push(url); return window.__json({ credits: [{ name: "Steven Tyler", parts: ["Vocals"] }], status: "ok" }); }
   if (url.indexOf("/api/album/track-times") > -1) return window.__json({ status: "ok",

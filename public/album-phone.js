@@ -13,6 +13,9 @@
  * badge and from the tracks' lengths, so what the subtitle says and what the phone shows can never disagree.
  *
  *   RouenAlbumHead.extras(sub, extras, date, onLabel)  the extras appended to the subtitle (app.js)
+ *   RouenAlbumHead.date(s)  a release date as the page says it (app.js's renderExtras; moved out of app.js in 2.1.2-t17)
+ *   RouenAlbumHead.reread(album, isOpen)  the open album's date asked again when the release days move (app.js's onLive;
+ *                                         moved out with it, unchanged)
  *   RouenAlbumHead.tab(name)  "tracks" | "discs" | "credits" | "about" | "versions" | "extra": the tab shown (tests, and a new album: tracks)
  */
 (function albumPhone() {
@@ -40,7 +43,7 @@
     const add = (e) => { e.classList.add("modal-sub-extra"); box.appendChild(e); return e; };
     const sep = () => add(make("span", "modal-subtitle-year", " · "));
     const a = (extras && extras.album) || {};
-    // modal-release-date: the one span app.js's refreshModalReleaseDate() may rewrite.
+    // modal-release-date: the one span reread() below may rewrite.
     if (date) add(make("span", "modal-subtitle-year modal-release-date", " · " + date));
     if (a.label) {
       sep();
@@ -57,8 +60,52 @@
     }
     onExtras();
   }
+  // "2026-09-25" as the device writes a date ("25 September 2026" or
+  // "September 25, 2026"), "2026-09" as a month, "2026" as it is. Read as UTC,
+  // because a bare date parsed in a timezone west of Greenwich is the evening
+  // before. "" for anything else.
+  /** @param {any} s */
+  function dateText(s) {
+    const m = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$/.exec(String(s || ""));
+    if (!m) return "";
+    if (!m[2]) return m[1];
+    /** @type {Intl.DateTimeFormatOptions} */
+    const opts = { year: "numeric", month: "long", timeZone: "UTC" };
+    if (m[3]) opts.day = "numeric";
+    const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, m[3] ? Number(m[3]) : 1));
+    // "2026-13-40" would roll over into another month rather than fail.
+    if (isNaN(d.getTime()) || d.getUTCMonth() !== Number(m[2]) - 1 ||
+        (m[3] && d.getUTCDate() !== Number(m[3]))) return m[1];
+    try { return d.toLocaleDateString(undefined, opts); }
+    catch (e) { return m[1]; /* no Intl on this device: the year is still right */ }
+  }
+
+  // The open album's date, re-read when the release days move (v1.8.65). The
+  // page waits 1.5 s for a day lookup and shows the year if it is not back by
+  // then; this is how the day reaches the page once it lands, instead of on
+  // the next visit. Only ever rewrites the date renderExtras drew — never adds
+  // one (renderExtras may still be about to), and never replaces a date with
+  // nothing.
+  /** @param {any} album @param {(album: any) => boolean} isOpen  whether it is still the album open */
+  async function reread(album, isOpen) {
+    if (!album || !sub || !sub.querySelector(".modal-release-date")) return;
+    try {
+      const params = new URLSearchParams({ title: album.title || "", artist: album.subtitle || "" });
+      const r = await fetch("/api/album/release-date?" + params);
+      if (!r.ok) return;
+      const j = await r.json();
+      if (!isOpen(album)) return;
+      const text = dateText(j && j.release_date);
+      const el = sub.querySelector(".modal-release-date");
+      if (el && text && el.textContent !== " · " + text) el.textContent = " · " + text;
+    } catch (e) {
+      // Offline, or the server restarting: the date shown stays, and the next
+      // change asks again.
+    }
+  }
+
   // The subtitle's extras on every screen, whatever else is missing (the review: else app.js lost them silently).
-  W.RouenAlbumHead = { extras, tab: () => {} };
+  W.RouenAlbumHead = { extras, date: dateText, reread, tab: () => {} };
 
   const title = document.getElementById("modal-title");
   if (!modal || !body || !art || !aside || !sub || !tracks || !title) return;
@@ -297,5 +344,5 @@
   new MutationObserver(repaint).observe(document.body, { attributes: true, attributeFilter: ["class"] });
   tab("tracks");
 
-  W.RouenAlbumHead = { extras, tab };
+  W.RouenAlbumHead = { extras, date: dateText, reread, tab };
 })();

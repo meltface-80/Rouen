@@ -234,3 +234,29 @@ test("box sets: from 720px up a section of the side column after Credits; a disc
   assert.equal(r.noBox.credits, "7", "and the box's track count still known from that answer");
   assert.deepEqual(r.noBoxPlay.map((p) => [p[2], p[4]]), [[3, "play_now"], [4, "queue"]]);
 });
+
+// 2.1.2-t17 (box-sets.md §4.1; the owner, 2026-12-17: "can we see that albums review instead of the box sets"): a
+// disc's page asks for its extras with its own title beside the box's, and shows the review the answer gives; a disc
+// without a title of its own, and the box's page, ask as any album.
+const REVIEWS = LOOK + `
+  window.__reviews = { "": "The box's review.", "Get Your Wings": "Their second, and their breakthrough." };
+  function asked() { var u = window.__extras.slice(-1)[0]; var p = new URLSearchParams(u.split("?")[1]); return [p.get("title"), p.get("artist"), p.get("disc")]; }
+  function said() { return words($("#album-bio-text")); }
+  await open(${JSON.stringify(BOX)});
+  T("box", { asked: asked(), said: said() });
+  await disc(1);
+  T("named", { title: words($("#modal-title")), asked: asked(), said: said() });
+  await back();
+  await disc(2);
+  T("unnamed", { title: words($("#modal-title")), asked: asked(), said: said() });
+`;
+
+test("box sets: a disc's page shows the review of the album it is; an unnamed disc and the box, the box's (2.1.2-t17)", async (t) => {
+  if (!harness.available) { t.skip("no chromium binary available"); return; }
+  const r = harness.renderPage({ stub: STUB, driver: REVIEWS, name: "album-discs-review", windowSize: "390x844" });
+  harness.assertNoPageError(assert, r);
+  assert.deepEqual(r.box, { asked: ["Box of Fire", "Aerosmith", null], said: "The box's review." });
+  assert.deepEqual(r.named, { title: "Get Your Wings", asked: ["Box of Fire", "Aerosmith", "Get Your Wings"], said: "Their second, and their breakthrough." },
+    "the disc's own title beside the box's: the server reads the disc's review, else the box's");
+  assert.deepEqual(r.unnamed, { title: "Disc 3", asked: ["Box of Fire", "Aerosmith", null], said: "The box's review." }, "\"Disc 3\" is no album's title");
+});

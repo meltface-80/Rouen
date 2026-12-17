@@ -2792,6 +2792,13 @@ answer waits up to 6 seconds for it; a slower one is kept for the next open. A s
 neither asks nor waits. The `DataList` the answer named is released once waited for, come or not (roon-native.md §12).
 Read only, as `GetAlbum`. The wall display's album card does not ask for it (it reads the album's other facts alone).
 
+**A box set's disc (2.1.2-t17, `box-sets.md` §4.1).** A disc's page also asks for the review of the album the disc is.
+When the library has no album of that title and artist, `review.js` says so (`missing`), and `disc-review.js` looks for
+it with a search of its own (`streaming-search.js` `held`: the call the streaming screen sends, held while used, then
+let go, never one of the screen's five): the first album of its top albums and Albums list whose title and artist are
+the disc's, whatever else the top hit is; its review read as above, but for `GetAlbum`, which goes out as §19.13's
+(answered outside the turn within 20 seconds, not late: a streaming album). Nothing new is called; read only.
+
 **What is proven and what is not.** Proven here: the method's string and argument bytes against Roon's own client
 code, and the answer read by objects.js's own reader from bytes laid out as Roon's type directory declares them
 (`test/unit/roon-direct-review.test.js`). Not proven until the owner opens an album: that the owner's server answers

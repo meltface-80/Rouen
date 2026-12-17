@@ -98,6 +98,7 @@ columns. As a version's page (`album-versions.md` §3.3):
     Play next and Queue, one or several selected, Add to playlist and the track hearts are the box's tracks', as on
     the box's page.
   - Extra: the disc's folder (§5.2).
+  - **Review** (§4.1): the review of the album the disc is, Roon's, else the box's.
 - **The box's** (answer 4): the heart, Listen later and Radio act on the box, as on its page; Credits (asked with the
   box's track count, as they are kept for the box), About and Versions are the box's; **Discs** is the box's list, the open disc marked, and a tap on another disc opens that disc
   (Back still goes to the box: no chain of discs).
@@ -116,6 +117,40 @@ columns. As a version's page (`album-versions.md` §3.3):
   again, then the server's words.
 - **No discs in the answer** (the official way, native mode off for now): the disc's page keeps the tracks it was opened
   with, by their places in the box's list, and plays them as before; its Discs are gone until the box is read natively.
+
+### 4.1 A disc's own review
+
+The owner, 2026-12-17: "And when on an individual disc album view screen, can we see that albums review instead of
+the box sets. This is one thing Roon does not do." Their answers: the review is **Roon's, found by name**, and where
+none is found, **the box's**.
+
+- **The album a disc is**: the album titled as the disc, by the box's artist ("Get Your Wings" by Aerosmith for disc 2
+  of Box of Fire). The same title and artist as Rouen's album keys read them (`albumKeys`: case, accents and
+  punctuation aside), nothing more: "Get Your Wings (Remastered)" is not "Get Your Wings", and no nearest match is
+  taken.
+- **Found**, in this order:
+  1. the library's album of that title and artist: its review read as any album page's (`review.js`,
+     `native-remote.md` §16.8);
+  2. else a search of Roon's own, sent as the streaming screen's is (`streaming-search.js` `held`, the terms "title
+     artist", §19.18): its top albums, then its Albums list, whatever else its top hit is (a composer's or a work's
+     search, as a classical box's disc may give, still has its Albums list); the first album whose title and artist are
+     the disc's; its review read as a library album's: `GetAlbum` on that album, sent as a search's album page sends it
+     (§19.13: in the turn, answered outside it within 20 seconds, not late, since the server may ask its streaming
+     service and then holds the Album), then `GetLocalizedEntityText` with its `ExternalAlbumId` (the album's own id sent
+     as -1, which the server takes from the Sooid, §16.8).
+- **The box's review** when the disc has no title of its own ("Disc 3"), its title is the box's, no album of its title
+  and artist is found in either place, the album found has no review, or the search could not be sent (native mode
+  off or not connected, the graph without room: `find.js` `noRoom`).
+- **Shown** as any review is, under the same heading, with its own credit ("Stephen Thomas Erlewine · TiVo"); no
+  words say which album it is the review of.
+- **Where**: the album page asks for its extras with the disc's title beside the box's (`/api/album/extras`, `disc`);
+  the server asks for both reviews at once and shows the disc's when it has one, else the box's. The extras answer
+  waits for them as long as for any album's review (6 seconds); a disc's review that comes later is kept, and that
+  open shows the box's: the next open shows the disc's.
+- **Kept**: as any review, per connection: a review found or none, by the disc's title and artist. The search is its
+  own: held while its album's review is read, then let go (`Dispose`); it is neither kept nor one of the streaming
+  screen's five, so opening a box's discs never lets go of a search the streaming screen shows.
+- **Not asked** by the box's own page, the share card or the wall display: they show the box's.
 
 ## 5. The files
 

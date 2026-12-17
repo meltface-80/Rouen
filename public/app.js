@@ -6901,6 +6901,9 @@
       // the day up if it has only the year (the other callers do not wait).
       day:    "1"
     });
+    // A box set's disc's page: its own review, the album it is (box-sets.md §4.1).
+    const disc = window.RouenAlbumDiscs ? window.RouenAlbumDiscs.review(album) : "";
+    if (disc) params.set("disc", disc);
     const r = await fetch(`/api/album/extras?${params}`);
     if (!r.ok) return;
     const j = await r.json();
@@ -6909,50 +6912,13 @@
     renderExtras(j, album);
   }
 
-  // "2026-09-25" as the device writes a date ("25 September 2026" or
-  // "September 25, 2026"), "2026-09" as a month, "2026" as it is. Read as UTC,
-  // because a bare date parsed in a timezone west of Greenwich is the evening
-  // before. "" for anything else.
-  function formatReleaseDate(s) {
-    const m = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$/.exec(String(s || ""));
-    if (!m) return "";
-    if (!m[2]) return m[1];
-    const opts = { year: "numeric", month: "long", timeZone: "UTC" };
-    if (m[3]) opts.day = "numeric";
-    const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, m[3] ? Number(m[3]) : 1));
-    // "2026-13-40" would roll over into another month rather than fail.
-    if (isNaN(d.getTime()) || d.getUTCMonth() !== Number(m[2]) - 1 ||
-        (m[3] && d.getUTCDate() !== Number(m[3]))) return m[1];
-    try { return d.toLocaleDateString(undefined, opts); }
-    catch (e) { return m[1]; /* no Intl on this device: the year is still right */ }
-  }
-
-  // The open album's date, re-read when the release days move (v1.8.65). The
-  // page waits 1.5 s for a day lookup and shows the year if it is not back by
-  // then; this is how the day reaches the page once it lands, instead of on
-  // the next visit. Only ever rewrites the date renderExtras drew — never adds
-  // one (renderExtras may still be about to), and never replaces a date with
-  // nothing.
-  async function refreshModalReleaseDate(album) {
-    if (!album || !modalSub || !modalSub.querySelector(".modal-release-date")) return;
-    try {
-      const params = new URLSearchParams({ title: album.title || "", artist: album.subtitle || "" });
-      const r = await fetch("/api/album/release-date?" + params);
-      if (!r.ok) return;
-      const j = await r.json();
-      if (album !== currentAlbum) return;
-      const text = formatReleaseDate(j && j.release_date);
-      const el = modalSub.querySelector(".modal-release-date");
-      if (el && text && el.textContent !== " · " + text) el.textContent = " · " + text;
-    } catch (e) {
-      // Offline, or the server restarting: the date shown stays, and the next
-      // change asks again.
-    }
-  }
+  // The date as the page says it, and the open album's date re-read when the release days move: album-phone.js
+  // (RouenAlbumHead.date, .reread; moved out of here in 2.1.2-t17, unchanged).
+  const formatReleaseDate = (s) => (window.RouenAlbumHead ? window.RouenAlbumHead.date(s) : "");
   onLive((changed) => {
     if (!changed.has("dates") && !changed.has("library")) return;
     if (!modal || modal.classList.contains("hidden") || !currentAlbum) return;
-    refreshModalReleaseDate(currentAlbum);
+    if (window.RouenAlbumHead) window.RouenAlbumHead.reread(currentAlbum, (a) => a === currentAlbum);
   });
 
   function renderExtras(extras, album) {
