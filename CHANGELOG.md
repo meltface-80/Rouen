@@ -14,7 +14,9 @@ for wider testing, marked as pre-releases on GitHub.
   are shown, with its name and format under the artist. Play Now, Queue, Play Next, Shuffle and Radio play that copy,
   and so does each track's Play now, Play next and Queue, one track or several selected (a track of a version could
   not be played before). Credits, About and Versions are the album's. The heart, Listen later, Download to this phone
-  and Extra are left off a version's page: each would act on the album, not on that copy. Back returns to the album.
+  and Extra are left off a version's page, and Add to playlist for its tracks selected: each would act on the album,
+  not on that copy. Back returns to the album, in the list it was opened from (a genre's, say), so a library holding
+  two copies of one title can't swap them.
   The sheet a version opened before is gone (the owner: "They must open the proper album view screens").
 - The album page's play buttons moved out of `app.js` into a module of their own, unchanged for an album.
 
@@ -24,7 +26,9 @@ for wider testing, marked as pre-releases on GitHub.
   unanswered within its time, the call's limit threw, and nothing caught it, so the route answered 500 with the bare
   message and the sheet showed it. Class of error: a call's time limit thrown through a read that says "not yet" for
   every other wait. Now it is "not yet": the page shows Loading… and asks again, and the versions list and an album's
-  track lengths do the same. Unit tests make the server not answer each of the three reads.
+  track lengths do the same ("in time" said only when the call timed out). Unit tests make the server not answer each
+  of the three reads. A unit test now creates native mode as the server does and finds on it every service its routes
+  mount, so a service built and not passed on (the version page, in review) can't answer 500 again.
 
 ## [2.1.2-t10] — 2026-12-17
 

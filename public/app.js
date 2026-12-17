@@ -3037,7 +3037,7 @@
       })));
       return;
     }
-    if (!currentAlbum) { showToast("No album open", "error"); return; }
+    if (!currentAlbum || currentAlbum.version) { showToast(currentAlbum ? "A version's tracks can't be added to a playlist" : "No album open", "error"); return; }
     const picks = trackSelected.slice().sort((a, b) => a.index - b.index);
     if (!picks.length) return;
     const entries = picks.map(p => ({
@@ -5540,9 +5540,9 @@
     const noun = kind === "tracks" ? "track" : "album";
     if (selMenuTitle) selMenuTitle.textContent = `${n} ${noun}${n === 1 ? "" : "s"} selected`;
     const addItem = selMenu && selMenu.querySelector('[data-sel-act="add"]');
-    // Albums are allowed. Adding one stores its tracks, which means reading the
-    // album on the Core first — see /api/user-playlists/add-albums.
-    if (addItem) addItem.classList.remove("hidden");
+    // Albums are allowed (/api/user-playlists/add-albums reads each on the Core). A version's tracks are not (2.1.2-t11,
+    // album-versions.md §3.3): the add names the album, so it would add the album's tracks, not that copy's.
+    if (addItem) addItem.classList.toggle("hidden", kind === "tracks" && !!(currentAlbum && currentAlbum.version));
     // Listen later is for albums; a track cannot be put aside on its own.
     const laterItem = selMenu && selMenu.querySelector('[data-sel-act="later"]');
     if (laterItem) laterItem.classList.toggle("hidden", kind !== "albums");
@@ -8527,7 +8527,7 @@
     });
   }
 
-  window.__openAlbum = openAlbum;
+  window.__openAlbum = Object.assign(openAlbum, { opened: () => ({ source: currentSource, zoneId: currentSourceZoneId, filter: currentDetailFilter }) });
   // The Home Screen settings page renders its list from these, so the row
   // vocabulary has exactly one definition (HOME_ROWS) and the settings list
   // cannot describe a row that does not exist.

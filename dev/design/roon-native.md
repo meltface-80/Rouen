@@ -138,7 +138,9 @@ methods catalogued; typed wrappers generated for all of them.
   of tracks, a move of several) or the write before a read-back may already have been taken. So it never says "That
   didn't reach your server"; it says "That didn't finish (…), so Rouen can't tell whether your server did it. Look in
   Roon before trying again." Nothing is sent again. One helper says it (`lib/roon-direct/unanswered.js`); reads keep
-  their wording, since a read that threw changed nothing.
+  their wording, since a read that threw changed nothing. The reads that are "not yet" when a call threw (a version's
+  page and the versions list, an album's track lengths: 2.1.2-t11) say it with the same file's `readThrew`: "in time"
+  only for a call unanswered in time, "The read didn't finish" for a connection closed or too many calls waiting.
 - **A write tried by hand waits for a switch** (2.1.1-t9; gap 8 of the risk analysis of Rouen's writes, the owner,
   2026-12-15: "Switch, off after 1 h"). The links that try a write by hand are plain GET links: the profile probe
   (`/api/debug/roon-profile-probe?run=1`), the playlist-edit probe (`roon-playlist-edit?run=1`), the queue-edit probe

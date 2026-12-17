@@ -79,19 +79,24 @@ phone its tabs, on Tracks; from 720px up its columns, two or three as `album-vie
   `Track`, as an album page's track plays).
 - **The album's**: Credits and About (the review) are the album's, asked by its title and artist as on its own page;
   Versions is the album's list.
-- **Not on a version's page**: the heart, Listen later, Download to this phone and Extra. Each acts on what the title
-  and artist find (the album's heart, its place on Listen later, its folder's files), not on the copy; a copy's own
-  are not built (§7).
+- **Not on a version's page**: the heart, Listen later, Download to this phone and Extra, and for its tracks selected,
+  Add to playlist and their hearts. Each acts on what the title and artist find (the album's heart, its place on
+  Listen later, its folder's files, the album's tracks at those places), not on the copy; a copy's own are not built
+  (§7). Whether any of them should be shown, acting on the album or on the copy, is open with the owner (2026-12-17).
 - **Back**: to the album, from a version opened on the album's page or on another version's page (no chain of
-  versions); the album's own Back is as it was.
+  versions); the album's own Back is as it was. The album opened again, by Back or by its row in Versions, is opened in
+  the list it was first opened from (its source, zone and filter: `app.js`'s `__openAlbum.opened()`), never the whole
+  library's in its place: two copies of one title and artist in the library could be swapped at that place.
 - **Not yet**: while the server can't answer (native mode connecting, the connection being checked, a library read
   holding the turn, `GetAlbum` unanswered within its time), the page shows Loading… and asks again every 4 seconds,
-  four times, while it is still open; then it says why. Never a 500 with the bare error: the owner's log of
+  four times, while it is still open; then it says why (`unanswered.js` `readThrew`: "in time" only for a call
+  unanswered in time). Never a 500 with the bare error: the owner's log of
   2026-12-16 22:22 had `GetAlbum` unanswered while the server was slow, the call's time limit threw, and the sheet
   showed "the Core did not answer call N within M ms". The album's versions list, read the same way, says "not yet"
   too.
 - **Kept**: its rows are kept on the device as an album's are (`device-cache.md` §3.1), by the version as well, so a
-  version's page never shows the album's rows or another version's while its own come. On the server the copy's
+  version's page never shows the album's rows or another version's while its own come, nor the album's lengths still
+  coming when the version opened (`album-view.js` keys them by the version too). On the server the copy's
   `Album` is kept a connection (the last 20), and its page made afresh from it, as `album-page.js` keeps an album's.
 
 Until 2.1.2-t10 a tap opened a sheet over the album view: the version's name and line, Play and Shuffle, and its
@@ -128,8 +133,10 @@ versions come late (§2).
   read that names it once it is made the default one); `noRoom` bounds it. A library copy the library read already let go
   is said from what that read kept of it. `versionIn(title, artist, id)` finds the copy by its id from that read: a
   copy the answer brought by its `LibraryAlbumId` or `RoonReleaseId`, one only the library read saw by its object on
-  this connection (asked again on a new one). A `GetAlbum` the server doesn't answer within its time is "not yet"
-  (2.1.2-t11), never thrown.
+  this connection (asked again on a new one). A `GetAlbum` that throws (unanswered within its time, its connection
+  closed) is "not yet" (2.1.2-t11), never thrown; so is an album's track lengths' read, without the plain read in its
+  place, since a throw is no refusal and that read leaves hidden tracks out. `stage1.js` hands `versionPage` to the
+  routes (a test reads every `stage1.X` that `route.js` mounts and finds each on a real `stage1`).
 - `lib/roon-direct/version-page.js` (2.1.2-t11): `read(title, artist, id)` — the copy found (`versionIn`), then
   `GetAlbum` on its `AlbumLite` by its object, in the connection's turn and waited for outside it: a library copy as
   `album-page.js` asks for an album, a streaming copy as `streaming-album.js` asks for one (its time 20 seconds, not

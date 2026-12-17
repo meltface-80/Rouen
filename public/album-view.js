@@ -443,8 +443,8 @@
   const list = document.getElementById("modal-tracks"), modal = document.getElementById("album-modal");
   const T = W.RouenTrackTimes;
   if (!list || !modal || !T) return;
-  /** @param {any} album */
-  const keyOf = (album) => (album && album.title ? JSON.stringify([album.title, album.subtitle || ""]) : "");
+  /** A version's page is not its album's (2.1.2-t11): the album's lengths, still coming, are never painted on it. @param {any} album */
+  const keyOf = (album) => (album && album.title ? JSON.stringify([album.title, album.subtitle || "", album.version ? String(album.version.id) : ""]) : "");
 
   /** @param {Array<{ title: string, seconds: number }>} tracks */
   function paint(tracks) {

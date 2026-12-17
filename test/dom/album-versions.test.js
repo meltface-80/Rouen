@@ -55,7 +55,8 @@ window.__installFetch(function (url, opts) {
   if (url.indexOf("/api/user-playlists") > -1) return window.__json({ playlists: [] });
   if (url.indexOf("/api/album/extras") > -1) return window.__json({ album: {} });
   if (url.indexOf("/api/album/credits") > -1) return window.__json({ credits: [], status: "ok" });
-  if (url.indexOf("/api/album/track-times") > -1) return window.__json({ status: "none", tracks: [] });
+  if (url.indexOf("/api/album/track-times") > -1) { if (!window.__timesHold) return window.__json({ error: "not here" }, 404); // nothing kept, so the race below asks
+    return new Promise(function (res) { window.__timesGo = function () { res(window.__json({ status: "ok", tracks: ${JSON.stringify(NAMES.concat(["Money"]))}.map(function (t, i) { return { title: t, seconds: 900 + i }; }) })); }; }); }
   if (url.indexOf("/api/album/more") > -1) return window.__json({ artist: "Pink Floyd", by: [], appears: [] });
   if (url.indexOf("/api/hearts/album") > -1) return window.__json({ status: "ok", on: false });
   if (url.indexOf("/api/lastfm/") > -1) return window.__json({ enabled: false });
@@ -112,6 +113,18 @@ const PHONE = LOOK + `
   all("#modal-tracks li.t-row")[1].querySelectorAll(".t-act")[1].click(); await window.__sleep(300);
   T("track", { sent: window.__played.slice(-1)[0], toast: words($("#toast")), open: !!$("#modal-tracks li.is-open") });
 
+  // Tracks selected on it: no Add to playlist and no hearts, each of which names the album, not this copy (§3.3).
+  var marks = all("#modal-tracks .t-row");
+  marks[2].dispatchEvent(new MouseEvent("mousedown", { bubbles: true })); await window.__sleep(700);
+  marks[2].dispatchEvent(new MouseEvent("mouseup", { bubbles: true })); marks[2].dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  await window.__sleep(80); marks[0].querySelector(".t-mark").click(); await window.__sleep(80);
+  $("#select-menu-btn").click(); await window.__sleep(120);
+  var shown = all("#select-menu .sel-menu-item").filter(function (b) { return !b.classList.contains("hidden"); }).map(words);
+  var lists = function () { return window.__calls.filter(function (u) { return u.indexOf("/api/user-playlists") > -1; }).length; }, lists0 = lists();
+  $('#select-menu [data-sel-act="add"]').click(); await window.__sleep(200);
+  T("selMenu", { shown: shown, forced: words($("#toast")), sheet: lists() - lists0 });
+  $('#select-menu [data-sel-act="clear"]').click(); await window.__sleep(100);
+
   // Its Versions: this one marked; the album's own row opens the album again.
   tab("versions"); await window.__sleep(150);
   T("itsRows", rows().map(function (r) { return [r[2], r[3]]; }));
@@ -142,6 +155,25 @@ const PHONE = LOOK + `
   T("backTwice", page());
   await back();
   T("closed1", page());
+
+  // An album opened from a filtered list is that list's again, by its row on a version's page or by Back (the review).
+  window.__openAlbum(Object.assign({}, ${JSON.stringify(ALBUM)}, { offset: 4 }), { source: "library", filter: { type: "genre", value: "Rock" } });
+  await window.__sleep(1800);
+  await version(1);
+  tab("versions"); await window.__sleep(150);
+  all("#album-versions .version-row")[0].click(); await window.__sleep(1500);
+  var viaRow = window.__albums.slice(-1)[0];
+  await version(1); await version(2); await back();
+  T("filtered", { viaRow: viaRow, viaBack: window.__albums.slice(-1)[0], title: words($("#modal-title")) });
+  await back();
+
+  // The album's lengths, still coming when a version opens, are never that version's (the review: same title, same key).
+  window.__timesHold = true;
+  await open(Object.assign({}, ${JSON.stringify(ALBUM)}, { offset: 3 }));
+  await version(1);
+  window.__timesGo(); await window.__sleep(600);
+  T("racing", tracks());
+  await back(); await back(); window.__timesHold = false;
 
   // About with nothing more known says so, the versions being Versions' own (the review).
   await open(${JSON.stringify(ALBUM)});
@@ -243,6 +275,13 @@ test("versions: a phone's VERSIONS tab; a version opens its own album page, play
       "a version opened from another's Versions tab opens on Tracks");
     assert.deepEqual([r.backTwice.title, r.backTwice.line, r.backTwice.open], ["The Dark Side of the Moon", null, true]);
     assert.equal(r.closed1.open, false);
+    assert.match(r.filtered.viaRow, /^\/api\/album\?offset=\d+&.*&filter_type=genre&filter_value=Rock$/, "the album's row: its own list");
+    assert.match(r.filtered.viaBack, /^\/api\/album\?offset=\d+&.*&filter_type=genre&filter_value=Rock$/, "Back from a version's version");
+    assert.equal(r.filtered.title, "The Dark Side of the Moon");
+    assert.deepEqual(r.selMenu, { shown: ["Play now", "Play next", "Add to end of queue", "Clear selection"],
+      forced: "A version's tracks can't be added to a playlist", sheet: 0 }, "tracks selected on a version's page; its add, reached anyway, refused");
+    assert.deepEqual(r.racing, [["Speak to Me", "3:20"], ["Breathe (In the Air)", "3:21"], ["On the Run", "3:22"], ["Time", "3:23"], ["Money", "3:24"]],
+      "the version's own lengths, never the album's (15:00…) that came after it opened");
   });
 
   await t.test("About with nothing more known says so", () => {

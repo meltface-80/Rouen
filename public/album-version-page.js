@@ -41,16 +41,18 @@
     if (!main || !main.title || !W.__openAlbum) return;
     const of = Object.assign({}, main);
     delete of.version;
+    // The list the album was opened from (its source, zone and filter: app.js's opened()), kept to open it again in.
+    const opts = a.version ? a.version.opts : W.__openAlbum.opened ? W.__openAlbum.opened() : { filter: null };
     // Back: to the page it was opened from; from another version's, to the album, as the album's own Back would.
-    const back = a.version ? { album: of, opts: { filter: null } } : true;
+    const back = a.version ? { album: of, opts: Object.assign({}, opts) } : true;
     W.__openAlbum({ offset: UNLISTED, title: of.title, subtitle: of.subtitle || "", image_key: null,
-      version: { id: String(v.id), name: String(v.name || ""), line: lineOf(v), main: of } }, { filter: null, back });
+      version: { id: String(v.id), name: String(v.name || ""), line: lineOf(v), main: of, opts } }, { filter: null, back });
   }
 
-  /** The album the open version is of, opened again. */
+  /** The album the open version is of, opened again in the list it was opened from. */
   function openMain() {
     const a = W.__currentAlbum;
-    if (a && a.version && W.__openAlbum) W.__openAlbum(Object.assign({}, a.version.main), { filter: null });
+    if (a && a.version && W.__openAlbum) W.__openAlbum(Object.assign({}, a.version.main), Object.assign({ filter: null }, a.version.opts));
   }
 
   /** Each version's tracks' lengths, from its page's answer. @type {WeakMap<object, Array<{ title: string, seconds: number }>>} */
