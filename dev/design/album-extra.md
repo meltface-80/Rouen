@@ -25,8 +25,11 @@ format.
 
 - **The album's folder**, as the `/music` walk found it (`lib/labels/file-walk.js`: `localAlbumDirs`, album key →
   folder). The walk runs whenever `/music` is mounted, whether Labels is on or off. The folder is looked up as the
-  credits and the downloads look it up: `albumDirOf(title, artist)` in `index.js` (the album's keys, then the title
-  alone only when Roon gave no artist and only one folder matches).
+  credits and the downloads look it up: `albumDirOf(title, artist)`, `lib/labels/local-dirs.js` since 2.1.4-t3 (the
+  album's keys, then the title alone only when Roon gave no artist and only one folder matches).
+  - **While a walk runs** (2.1.4-t3, `music-folder.md`): an album the walk's record hasn't is also looked for, by its
+    keys alone, among the folders the running walk has found so far. A first walk over a network share can take hours
+    (one took 1 h 46 min over 85,135 folders), and until 2.1.4-t3 no album had an Extra until it ended.
 - **A set of discs**: the walk records the folder that holds the audio, which for an album split into `CD1/`, `CD2/`
   (or `Disc 1`, `Disk 2`, `Disque 1`, `Disco 2`, any case, any separator) is one of the discs. When the found
   folder's name is a disc's, Extra reads its parent: the album's folder, where the booklet and the scans of a set
@@ -59,10 +62,15 @@ format.
   `album` is listed like any other. Until 2.1.2-t7 the one at the folder's top (and at a disc's) was left out as the
   album page's own picture.
 - **Nothing to show, no Extra**: no `/music` mount (Rouen Lite has none; on the Windows install, until a folder is
-  chosen in Setup → Music folder, `music-folder.md`), an album the walk didn't find (a TIDAL or
+  chosen in Setup → Music folder, `music-folder.md`; on Docker, with no `-v` line or one naming no music, which
+  Setup → Music folder says since 2.1.4-t1), an album the walk didn't find (a TIDAL or
   Qobuz album, one outside the mount), or a folder with no picture and no booklet in it or in any folder inside it:
   the tab, the grid and the button are not there at all. No empty "Nothing extra" state. An album whose folder holds
   only its front cover has an Extra of one picture.
+  - **But for a first walk still running** (2.1.4-t3): while there is no walk's record and the running walk hasn't
+    reached the album, Extra says so (§4) instead of being left out, as it can't yet tell an album with nothing from
+    one not reached. Once a record is there (a walk has ended once), an album it lacks has no Extra, as above, while a
+    later walk runs.
 - **Order**: booklets first, then pictures; within each, by folder (the album's own first), then by name in natural
   order (`page 2` before `page 10`).
 
@@ -76,6 +84,10 @@ year, the review and the links, and a route one letter from it would be read for
   extension, for the tile's caption; `folder` is the subfolder it was in ("" for the album's own); `show`, a picture's
   only, is how the page shows it: `"file"`, the file itself, or `"jpeg"`, the server's JPEG of it (§3.1). Where the
   file is on disk is never sent.
+  - **`reading: { folders, of }`** (2.1.4-t3), beside the empty `items`, only when the album's folder isn't found,
+    there is no walk's record yet and a walk is running: `folders` is how many of the walk's album folders (those with
+    music) it has read, `of` how many it found, 0 while it is still finding them. `lib/labels/file-walk.js` keeps the
+    count (`walkSoFar()`); `index.js` gives it only while the record is empty.
 - `GET /api/album/file?title=&artist=&id=` → the file itself, with its type, `X-Content-Type-Options: nosniff` and
   `Content-Security-Policy: sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'` (an SVG opened on
   its own, or any file a browser is sent to, runs nothing and reaches nothing: 2.1.2-t7), `Range` honoured (the booklet's viewer reads a long PDF in parts), cached privately by the browser for a day.
@@ -128,7 +140,7 @@ A picture is known by its extension, any case. Three groups, set in `lib/album-f
 
 Asked once the album page has the album's title and artist, from `public/album-extra.js` (loaded by `album-view.js`
 beside the versions; its look is `album-extra.css`). Nothing shows until the answer has items, and a read that fails
-shows nothing. The same album is asked once while its page stays open.
+shows nothing. The same album is asked once while its page stays open, but for the reading state below.
 
 | Screen | Extra |
 |---|---|
@@ -142,6 +154,21 @@ in the page's brass like the other icons) over the PDF's name, as there is no th
 opens the viewer at that item, and a booklet's tile the booklet itself (§6). **A picture whose thumbnail can't be
 shown** (2.1.2-t7: a format the device can't show that ffmpeg couldn't make small) is the picture symbol (a frame
 with a hill and a sun, drawn like the booklet's) over its name, and opens the viewer like any other.
+
+**Still reading the music folder** (2.1.4-t3; the answer has `reading`, §3): one line in the page's dim text,
+"Rouen is still reading your music folder (1,234 of 5,678 album folders). This album's pictures and booklets show
+here once its folder is read.", the count left out while `of` is 0. Where it shows:
+
+| Screen | The line |
+|---|---|
+| A phone upright | The **EXTRA** tab is there, and the tab is the line. |
+| 720px or wider held upright | The **Extra** section under the tracks: its heading, then the line. |
+| The three columns | The **Extra** section, in the column beside the tracks: its heading, then the line. No button until there is something to open. |
+
+The album is asked again every 30 seconds while its page stays open, and again on coming back from Now playing.
+When the answer has items, the grid (and in the three columns the button) take the line's place and the asking
+stops; when it has neither items nor `reading` (the walk ended without the album, or the read failed), Extra goes,
+as for any album with nothing (§2). A page closed, or turned to another album, stops the asking.
 
 ## 5. The viewer
 
@@ -263,6 +290,7 @@ the server's pictures of the pages (§6.2), and always in Rouen.
 - **2.1.2-t7**: every folder inside the album's, every picture whatever its name, every format (§2, §3.1), the
   server's JPEG of a picture (§3), and what the page shows of one it can't (§4, §5).
 - **2.1.2-t18**: older browsers (§6.1): pdf.js 5.7 beside 6.5, and the server's pictures of a booklet's pages (§6.2).
+- **2.1.4-t3**: a running first walk's folders (§2), the `reading` field (§3) and the page's line (§4).
 
 ## 8. Not in these builds
 

@@ -6,6 +6,34 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.1.4] — 2026-12-18
+
+The music folder on Docker and on a network share.
+
+### What's new
+
+- **Setup → Music folder on Docker too**: it says whether Rouen can see your music folder, how many albums it found
+  in it, and where the docker command gives the folder.
+- **Extra says when your music folder is still being read**: on a first start over a large library or a network
+  share, Extra says how far Rouen has got, and asks again every half minute. An album's pictures and booklet show
+  as soon as its own folder is read, not only once the whole music folder is.
+
+### What's fixed
+
+- **On a Mac's Docker install, no Extra, and a box set's disc covers that opened nothing**: the install page could
+  write the music folder into the docker command wrong when its box was left empty. It now puts no example path in
+  the command, and says where a Mac's or a NAS folder's path is found.
+- **Extra empty for hours on a music folder on a network share**: Rouen knew where each album was only once its whole
+  first read of the folder ended, which took 1 h 46 min on one Windows user's share.
+- **The first read of the music folder could be skipped after a start**, when Roon wasn't paired at that moment, and
+  nothing read it until the 12-hour rescan. It is now tried again each minute until it runs.
+
+### What's changed
+
+- **The music folder is read several folders at once**, without holding up the rest of Rouen, so a read over a
+  network share is faster. What it finds is the same as before.
+- **The log says when a read of the music folder starts, how far it has got, and how long it took.**
+
 ## [2.1.3] — 2026-12-17
 
 Favourites on Home, every album of two or more discs as a box set, and the music folder on Windows.

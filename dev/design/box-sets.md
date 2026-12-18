@@ -59,7 +59,8 @@ show each as a separate album"):
 - **The play button**: Play Now of that disc's tracks, from its first, as a disc's page's Play Now sends them (§4).
   Another disc's play while the first's tracks are still being sent ends the first: the later disc's tracks go alone.
 - **The cover**: the disc's page (§4), on its **Extra** once Extra has something; with nothing in the disc's folder, on
-  Tracks. Where Extra is depends on the screen (`album-extra.css`): on a phone, its EXTRA tab is selected; from 720px up
+  Tracks. While the music folder's first walk hasn't reached the disc's folder (2.1.4-t3, `album-extra.md` §4), Extra
+  says so and the page stays on Tracks; it goes to Extra when the pictures come. Where Extra is depends on the screen (`album-extra.css`): on a phone, its EXTRA tab is selected; from 720px up
   and upright, its section under the tracks is scrolled to, once the disc's tracks are drawn above it (scrolled to before
   them, the tracks would push it off the screen); from 720px up on its side, where Extra is a button beside Share, its
   viewer opens over the disc's page, at its first picture. The disc's name is not a link.

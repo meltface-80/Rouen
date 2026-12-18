@@ -129,6 +129,8 @@ const { mountDatesDebug } = require("./lib/routes/debug-dates");
 const { withholdDebug } = require("./lib/roon-direct/withhold");
 const { httpJson, httpText, setHttpObserver } = require("./lib/http");
 const { createBandcampLabel } = require("./lib/labels/bandcamp");
+const { readRecord, createOwedWalk } = require("./lib/labels/owed-walk");
+const { createLocalDirs } = require("./lib/labels/local-dirs");
 // What each album extras answer waited on (v2.0.3-t5): every outside request is told to it, and kept only when it
 // was made for an extras answer.
 const shareTrace = require("./lib/share-trace").createShareTrace({ log: (line) => console.log(line) });
@@ -170,7 +172,7 @@ const { mountLabelsList } = require("./lib/routes/labels-list");
 const { mountRoonLabelFocus } = require("./lib/routes/roon-label-focus");
 const { mountLabelsRescan } = require("./lib/routes/labels-rescan");
 const musicFolder = require("./lib/music-folder");
-const { mountMusicFolder } = require("./lib/routes/music-folder");
+const { mountMusicFolder, there: folderThere } = require("./lib/routes/music-folder");
 const { identity: rouenIdentity } = require("./lib/lite");
 const { openDatabaseModule } = require("./lib/sqlite-compat");
 // Title-only album matching, for the albums Roon supplies no artist for. Pure —
@@ -2937,72 +2939,20 @@ function writeJsonAtomic(file, data, tag) {
 // like every badge vanishing for no reason).
 const SOURCE_KEY_VERSION = 2;
 const LOCAL_ALBUMS_FILE = path.join(__dirname, "data", "local-albums.json");
-let localAlbumKeys = new Set();
+// The walk's record, and the walk it calls for (lib/labels/owed-walk.js, 2.1.4-t2), armed below after albumIndex.
+const _localAtStart = readRecord(LOCAL_ALBUMS_FILE, { version: SOURCE_KEY_VERSION, musicDir: MUSIC_DIR, debug: DEBUG });
+let localAlbumKeys = _localAtStart.keys;
 // albumKey -> absolute directory. Written by the same walk that fills
 // localAlbumKeys and loaded from the same file, so "this album is local" and
 // "this album is HERE" can never disagree. Empty on an index written before
 // v1.7.90 — the waveform simply has nothing to resolve until the next walk.
-let localAlbumDirs = new Map();
+let localAlbumDirs = _localAtStart.dirs;
 // albumKey -> [{ file, title }] for that album's directory, so skipping through
 // a record does not re-read the folder for every track. Declared HERE, beside
 // the index it is derived from, rather than next to wfAlbumFiles far
 // below: setLocalAlbumKeys() clears it, and a const declared after its own call
 // site is a ReferenceError that `typeof` cannot even test for.
 const _wfDirCache = new Map();
-function loadLocalAlbumKeys() {
-  try {
-    const raw = JSON.parse(fs.readFileSync(LOCAL_ALBUMS_FILE, "utf8"));
-    if (raw && raw.v === SOURCE_KEY_VERSION && Array.isArray(raw.keys)) {
-      localAlbumKeys = new Set(raw.keys);
-      localAlbumDirs = new Map(Array.isArray(raw.dirs) ? raw.dirs : []);
-      if (DEBUG) console.log("[local] loaded", localAlbumKeys.size, "local album keys,",
-        localAlbumDirs.size, "directories");
-      // KEYS BUT NO DIRECTORIES is a real state, not a corrupt file: every
-      // index written before v1.7.90 has it, and the version did not change
-      // when `dirs` was added — so this branch accepted the file, the badges
-      // worked, and the waveform had nothing to resolve against for ever. The
-      // comment beside localAlbumDirs said "until the next walk" and nothing
-      // scheduled one. It does now, on the same delay the old-format branch
-      // below uses and for the same reason.
-      if (localAlbumKeys.size && !localAlbumDirs.size) {
-        console.log("[local] " + localAlbumKeys.size + " album keys but no directories — " +
-                    "rescanning " + MUSIC_DIR + " so waveforms can resolve local files");
-        const t = setTimeout(() => {
-          if (!connection.connected() || labelsIndex.building) return;
-          runFileMetadataScan("local dirs missing").catch(e => {
-            if (DEBUG) console.error("[local] dirs rebuild scan:", e.message);
-          });
-        }, 60000);
-        if (t.unref) t.unref();
-      }
-    } else {
-      // Old format: the /music walk rebuilds it. Kicked shortly so local badges
-      // come back in minutes rather than at the next 12h cycle. The WALK, not
-      // the label scan — the badge is not a label feature, and routing this
-      // through the label scan meant it never ran with Labels switched off.
-      console.log("[local] stored keys are an older format — rescanning /music to rebuild badges");
-      const t = setTimeout(() => {
-        if (!connection.connected() || labelsIndex.building) return;
-        runFileMetadataScan("local keys missing").catch(e => {
-          if (DEBUG) console.error("[local] rebuild scan:", e.message);
-        });
-      }, 60000);
-      if (t.unref) t.unref();
-    }
-  } catch (e) {
-    // Absent on first run, or unreadable. Either way there is nothing to load
-    // AND nothing scheduled to rebuild it — only the wrong-version branch above
-    // kicked a scan, so a lost file left the local badges empty until something
-    // else happened to trigger the walk.
-    const t = setTimeout(() => {
-      if (!connection.connected() || labelsIndex.building) return;
-      runFileMetadataScan("local keys absent").catch(err => {
-        if (DEBUG) console.error("[local] first-run scan:", err.message);
-      });
-    }, 60000);
-    if (t.unref) t.unref();
-  }
-}
 // Do two key sets hold the same members? The badges and the Source focus are
 // read straight off these sets, so replacing one with a set that DIFFERS is a
 // change to what every album screen shows — and must move the library revision
@@ -3028,7 +2978,6 @@ function setLocalAlbumKeys(keys, dirs) {
     { v: SOURCE_KEY_VERSION, keys: [...keys], dirs: [...localAlbumDirs] }, "[local]");
   console.log("[local] " + keys.size + " album keys recorded from " + MUSIC_DIR);
 }
-loadLocalAlbumKeys();
 
 // ---------------------------------------------------------------------------
 // Streaming provenance — which library albums came from Qobuz / Tidal.
@@ -5009,9 +4958,19 @@ const labelScan = createLabelScan({
   itunesBatchWait, fetchQobuz: fetchQobuzForScan, fetchLabelFromTheAudioDB, fetchLabelFromMusicBrainz, kickFanArtFetches,
   kickDiscogsLogoFetches, labelMisses,
 });
+// Where an album is in the music folder (lib/labels/local-dirs.js, 2.1.4-t3): the walk's record, and a running walk's folders.
+const localDirs = createLocalDirs({ dirs: () => localAlbumDirs, soFar: labelScan.dirSoFar, albumKeys, canonArtist, AK });
+const wfAlbumKey = localDirs.keyOf;
 // Async declarations, as before: callers above this line reach them, and an early call rejects rather than throws.
 async function runFileMetadataScan(reason) { return labelScan.runFileMetadataScan(reason); }
 async function runLabelsIndexScan(force) { return labelScan.runLabelsIndexScan(force); }
+// The walk the record calls for, tried each minute until Rouen is paired, no label scan runs, the list is read and a
+// folder given is there (a share can come up late; Docker's /music can't): lib/labels/owed-walk.js, 2.1.4-t2.
+if (_localAtStart.owed) {
+  createOwedWalk({ run: runFileMetadataScan, waitsFor: async () => (!connection.connected() ? "Roon"
+    : labelsIndex.building ? "the label scan" : !albumIndex.count ? "Roon's album list"
+    : MUSIC.from !== "default" && !(await folderThere(MUSIC_DIR)) ? MUSIC_DIR : "") }).owe(_localAtStart.owed);
+}
 
 function indexRecord(item, offset) {
   const title    = item.title    || "";
@@ -10165,9 +10124,9 @@ mountHomeRows(app, { load: loadPersistedSettings, save: savePersistedSettings,
 /*
  * The waveforms are in lib/wave/ (moved out in v1.9.72-t61, unchanged), which
  * says how they work. What stays here: identityReport (the zone dump's too),
- * which /music file a track is (wfAlbumKey, wfAlbumFiles, wfCanon,
- * wfResolveFile: the tests extract them by name, and wfAlbumKey finds the
- * credits' folder too), wfParseFile, the queue peek, and the wiring.
+ * which /music file a track is (wfAlbumFiles, wfCanon, wfResolveFile: the
+ * tests extract them by name; wfAlbumKey is lib/labels/local-dirs.js's keyOf
+ * since 2.1.4-t3), wfParseFile, the queue peek, and the wiring.
  */
 const WFD = require("./lib/waveform-decode");
 // Picking the right track out of a service's album, by title AND duration. Pure
@@ -10259,34 +10218,6 @@ waveforms.announceFfmpeg();
 // The next track's waveform, warmed from the zone push near the top of this file: a declaration, so it is there
 // by name before this line runs.
 async function wfPrefetchNext(zone) { return waveforms.wfPrefetchNext(zone); }
-
-// Which albumKey (if any) this album/artist is known locally under.
-//
-// The second rung is for the albums Roon supplies no artist for — it sends
-// three_line.line2 as "" for a real share of a library, which makes the key
-// "blind man s zoo||" and matches nothing, so an album sitting in /music got no
-// waveform at all. Falling back to the TITLE alone would normally be too loose;
-// what makes it safe is asking the question in directories rather than keys.
-// The walk deliberately files one folder under several artist spellings, so
-// several matching keys is the ordinary case; two distinct FOLDERS is the
-// ambiguous one, and that gets nothing.
-function wfAlbumKey(album, artist) {
-  for (const k of albumKeys(album || "", artist || "")) {
-    if (localAlbumDirs.has(k)) return k;
-  }
-  // ONLY when the artist is unusable. With a real artist a miss is a real
-  // answer — "we do not have this album" — and falling to the title would claim
-  // whatever else shares the name: Roon plays Alex G's "Rocket" from Qobuz, the
-  // library holds Goldfrapp's "Rocket", and v1.8.4 handed back the Goldfrapp
-  // folder. wfResolveFile's track-title check caught it in practice, but the
-  // answer was wrong before it got there, and a shared track title would have
-  // put a different record's shape under the song. Same guard titleOnlySource
-  // carries; it was missing here.
-  if (canonArtist(artist || "")) return null;
-  const titles = albumKeys(album || "", "").map(AK.titleOf).filter(Boolean);
-  const hits = AK.titleOnlyMatches(localAlbumDirs.keys(), titles);
-  return AK.soleTargetKey(hits, localAlbumDirs);
-}
 
 // The audio files in an album's directory, with their title tags. One readdir
 // plus a tag read per file, cached per album.
@@ -10410,11 +10341,13 @@ mountLabelsSettings(app, {
 mountReleaseDebug(app, { ready: isIndexBuilt, albums: () => libraryView({ sort: "artist" }), keysOf: albumFactKeys, labelOf: resolveAlbumLabelName, facts: releaseFacts,
   discogs: () => ({ token: !!discogsToken, labelsOn: labelsEnabled, asked: releaseLookup.size(), toAsk: albumsNeedingRelease().length }), roon: () => (roonDirect.active() ? roonDirect.editFacts.status() : null) });
 // An album's credits (v1.9.70-t1, dev/design/album-credits.md): your server's, the files' tags and MusicBrainz's, with pictures.
-// An album's folder in /music, as the label scan kept it, and a folder's files: the credits' and the phone's downloads'.
-const albumDirOf = (title, artist) => { const k = wfAlbumKey(title, artist); return k ? localAlbumDirs.get(k) || null : null; };
+// An album's folder in /music (lib/labels/local-dirs.js), and a folder's files: Extra's, the credits' and the phone's downloads'.
+const albumDirOf = localDirs.dirOf;
 const filesIn = (dir) => fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isFile()).map((e) => e.name);
 // An album page's Extra (2.1.2-t3, dev/design/album-extra.md): the artwork and booklets in its folder, read-only.
-mountAlbumFiles(app, { dirOf: albumDirOf, root: MUSIC_DIR, thumbsDir: path.join(__dirname, "data", "album-thumbs"), ffmpeg: WFD.ffmpegPath, debug: DEBUG });
+// While a first walk runs, it says how far it has got (reading, 2.1.4-t3).
+mountAlbumFiles(app, { dirOf: albumDirOf, root: MUSIC_DIR, thumbsDir: path.join(__dirname, "data", "album-thumbs"), ffmpeg: WFD.ffmpegPath, debug: DEBUG,
+  reading: () => (localAlbumDirs.size ? null : labelScan.walkSoFar()) });
 const albumCredits = createAlbumCredits({ db: () => labelsDb, roon: () => (roonDirect.active() ? roonDirect.credits : null),
   dirOf: albumDirOf, readdir: filesIn, parseFile: wfParseFile, fanartKey: () => fanartKey || "", albumKey, nameKey: canonArtist,
   mb: async (p) => { await mbWait(); return httpJson("https://musicbrainz.org/ws/2/" + p + (p.includes("?") ? "&" : "?") + "fmt=json", { "User-Agent": MB_USER_AGENT }, 20000); },

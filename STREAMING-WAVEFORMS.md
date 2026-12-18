@@ -1454,8 +1454,9 @@ module.exports = { streamingVerdict, deepVerdict };
 > **Moved in v1.9.72-t61.** This section no longer lives in `index.js`: it was moved out unchanged into
 > `lib/wave/` — `store.js` (storage and the analysis check), `local.js` (the local-file path and prefetch),
 > `qobuz.js` and `tidal.js` (the stream paths), `routes.js` and `debug-routes.js` (the endpoints), wired by
-> `lib/wave/index.js`. The file-resolving helpers (`wfAlbumKey`, `wfAlbumFiles`, `wfResolveFile`) and the Qobuz
-> sign-in routes stay in `index.js`. The copy below is the section as it stood in `index.js` before the move.
+> `lib/wave/index.js`. The file-resolving helpers (`wfAlbumFiles`, `wfResolveFile`) and the Qobuz sign-in routes
+> stay in `index.js`; `wfAlbumKey` moved on in 2.1.4-t3, unchanged, to `lib/labels/local-dirs.js` (`keyOf`). The
+> copy below is the section as it stood in `index.js` before the move.
 
 The server side end to end: storage, the local-file path, the Qobuz and TIDAL
 stream paths, the Qobuz sign-in routes, and the two endpoints.
