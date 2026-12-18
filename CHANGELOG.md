@@ -6,64 +6,33 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
-## [2.1.4-t3] — 2026-12-17
+## [2.1.4] — 2026-12-18
 
-### Fixed
-- **Extra stayed empty for hours on a music folder on a network share**, on Windows and anywhere else. Extra and a box
-  set's disc pictures find an album's folder in the record the walk of the music folder writes, and the walk wrote it
-  only when it ended. A Windows user's second log shows the first walk running all along and taking 1 h 46 min over a
-  share (85,135 folders, 63,458 albums' tags read one at a time), with Extra empty until the end; 2.1.4-t2's skipped
-  startup walk was real, but was not why, as its entry could not yet say. The class of error: a long job over a slow
-  source that publishes only at its end, its reads made one after another and blocking. Now three things:
-  - **A walk's folders are used as it finds them**: while the first walk runs, an album is also looked for, by its
-    keys alone, among the folders it has found so far (`lib/labels/local-dirs.js`). The record, the badges and the
-    rest still change only when the walk ends.
-  - **Extra says the folder is still being read**: "Rouen is still reading your music folder (1,234 of 5,678 album
-    folders)", in the Extra tab, under the tracks or beside them, asked again every half minute until the album's
-    pictures show. A box set's disc opened from its cover goes to its Extra when they come.
-  - **The walk reads several folders at once**: it lists the folders, then reads eight albums' tags at a time without
-    blocking the server, using each in the walk's own order, so what it records is the same as before
-    (`lib/labels/walk-reads.js`). It also says how many folders it found before it reads their tags.
-  The gate: unit tests of the walk's order and concurrency (one fails on reading one at a time), of the lookup during
-  a walk and of the route's `reading`, a DOM test of the line on a phone, a tablet and the three columns, and a static
-  test that the walk makes no blocking read (dev/design/music-folder.md, dev/design/album-extra.md).
+The music folder on Docker and on a network share.
 
-## [2.1.4-t2] — 2026-12-17
+### What's new
 
-### Fixed
-- **Extra and the disc pictures could stay empty after the music folder was set**, on Windows and anywhere else. They
-  come from the walk of the music folder, which finds which album is in which folder; with no record of it yet (a
-  first start, or a folder just changed) Rouen walks a minute after it starts. That walk had one try, given up for good
-  if Rouen wasn't paired with Roon at that moment, a label scan was running, or the album list wasn't read: nothing
-  then walked the folder until the 12-hour rescan or a Rescan. A Windows user's log has Roon dropping the pairing from
-  53 s to 63 s after a start, the minute falling inside it, and no walk finished in the half hour after. The class of
-  error: a job with one try, its conditions checked once and nothing said when they failed. Now it is tried again
-  each minute until it runs, waiting also for a folder given that isn't there yet (a share that comes up after Rouen),
-  and the log says what it waits for (`[files] tag scan (local keys absent) waits for Roon; tried again each minute`).
-  Every walk now also says when it starts (`[files] tag scan started (reason) in <folder>`), how far it has got every
-  2,000 album folders, and how long it took; a Rescan pressed while one runs says which it waits on. On a large
-  library on a network share a walk takes many minutes and said nothing until it ended, so the log could not tell a
-  walk still running from one never started; that log can't yet say which of the two this user had. The startup walk moved out of index.js into `lib/labels/owed-walk.js` (dev/design/music-folder.md). The
-  gate: unit tests of the startup walk (one fails on the old one-try rule), of the walk's lines, and a static test of
-  index.js's wiring.
+- **Setup → Music folder on Docker too**: it says whether Rouen can see your music folder, how many albums it found
+  in it, and where the docker command gives the folder.
+- **Extra says when your music folder is still being read**: on a first start over a large library or a network
+  share, Extra says how far Rouen has got, and asks again every half minute. An album's pictures and booklet show
+  as soon as its own folder is read, not only once the whole music folder is.
 
-## [2.1.4-t1] — 2026-12-17
+### What's fixed
 
-### Fixed
-- **On a Mac's Docker install, no Extra, and a box set's small disc covers that opened nothing**: what a Windows user
-  had until 2.1.3-t5, on the same user's Mac (dev/design/music-folder.md). Docker gives Rouen the music folder in its
-  command (`-v <folder>:/music:ro`), and the install page wrote that line wrong whenever its box was left empty: an
-  example path went in (`/Users/yourusername/Music` on a Mac), and a path that wasn't whole went in as typed. Docker
-  refuses a folder that isn't on the computer or makes it, empty, and takes a bare name as an empty volume, so `/music`
-  could hold nothing, and Extra, a box set's disc pictures, waveforms of your files and labels from their tags were off
-  with nothing said; the page also called the folder optional, for labels alone. The class of error: a folder the
-  features need, given wrong, and nothing in Rouen saying so. Now **Setup → Music folder is there on Docker too**, to
-  read: it says whether `/music` is there, empty, or how many albums Rouen found in it, and where the docker command
-  gives the folder. With the folder there it says the albums found on Windows too. The install page puts no example
-  path in the command: with none typed, or one not whole, the command carries `<PATH_TO_YOUR_MUSIC>`, which Docker
-  refuses at once, and the page says why under the box and where a Mac or a NAS folder's path is found; its note says
-  what the folder is for, in all nine languages (on the site when `dev` next reaches `main`). The gate: unit tests of
-  the page's answer on Docker and of the install page's command, and a page test of Docker's Setup → Music folder.
+- **On a Mac's Docker install, no Extra, and a box set's disc covers that opened nothing**: the install page could
+  write the music folder into the docker command wrong when its box was left empty. It now puts no example path in
+  the command, and says where a Mac's or a NAS folder's path is found.
+- **Extra empty for hours on a music folder on a network share**: Rouen knew where each album was only once its whole
+  first read of the folder ended, which took 1 h 46 min on one Windows user's share.
+- **The first read of the music folder could be skipped after a start**, when Roon wasn't paired at that moment, and
+  nothing read it until the 12-hour rescan. It is now tried again each minute until it runs.
+
+### What's changed
+
+- **The music folder is read several folders at once**, without holding up the rest of Rouen, so a read over a
+  network share is faster. What it finds is the same as before.
+- **The log says when a read of the music folder starts, how far it has got, and how long it took.**
 
 ## [2.1.3] — 2026-12-17
 
