@@ -130,6 +130,7 @@ const { withholdDebug } = require("./lib/roon-direct/withhold");
 const { httpJson, httpText, setHttpObserver } = require("./lib/http");
 const { createBandcampLabel } = require("./lib/labels/bandcamp");
 const { readRecord, createOwedWalk } = require("./lib/labels/owed-walk");
+const { createLocalDirs } = require("./lib/labels/local-dirs");
 // What each album extras answer waited on (v2.0.3-t5): every outside request is told to it, and kept only when it
 // was made for an extras answer.
 const shareTrace = require("./lib/share-trace").createShareTrace({ log: (line) => console.log(line) });
@@ -4957,6 +4958,9 @@ const labelScan = createLabelScan({
   itunesBatchWait, fetchQobuz: fetchQobuzForScan, fetchLabelFromTheAudioDB, fetchLabelFromMusicBrainz, kickFanArtFetches,
   kickDiscogsLogoFetches, labelMisses,
 });
+// Where an album is in the music folder (lib/labels/local-dirs.js, 2.1.4-t3): the walk's record, and a running walk's folders.
+const localDirs = createLocalDirs({ dirs: () => localAlbumDirs, soFar: labelScan.dirSoFar, albumKeys, canonArtist, AK });
+const wfAlbumKey = localDirs.keyOf;
 // Async declarations, as before: callers above this line reach them, and an early call rejects rather than throws.
 async function runFileMetadataScan(reason) { return labelScan.runFileMetadataScan(reason); }
 async function runLabelsIndexScan(force) { return labelScan.runLabelsIndexScan(force); }
@@ -10120,9 +10124,9 @@ mountHomeRows(app, { load: loadPersistedSettings, save: savePersistedSettings,
 /*
  * The waveforms are in lib/wave/ (moved out in v1.9.72-t61, unchanged), which
  * says how they work. What stays here: identityReport (the zone dump's too),
- * which /music file a track is (wfAlbumKey, wfAlbumFiles, wfCanon,
- * wfResolveFile: the tests extract them by name, and wfAlbumKey finds the
- * credits' folder too), wfParseFile, the queue peek, and the wiring.
+ * which /music file a track is (wfAlbumFiles, wfCanon, wfResolveFile: the
+ * tests extract them by name; wfAlbumKey is lib/labels/local-dirs.js's keyOf
+ * since 2.1.4-t3), wfParseFile, the queue peek, and the wiring.
  */
 const WFD = require("./lib/waveform-decode");
 // Picking the right track out of a service's album, by title AND duration. Pure
@@ -10214,34 +10218,6 @@ waveforms.announceFfmpeg();
 // The next track's waveform, warmed from the zone push near the top of this file: a declaration, so it is there
 // by name before this line runs.
 async function wfPrefetchNext(zone) { return waveforms.wfPrefetchNext(zone); }
-
-// Which albumKey (if any) this album/artist is known locally under.
-//
-// The second rung is for the albums Roon supplies no artist for — it sends
-// three_line.line2 as "" for a real share of a library, which makes the key
-// "blind man s zoo||" and matches nothing, so an album sitting in /music got no
-// waveform at all. Falling back to the TITLE alone would normally be too loose;
-// what makes it safe is asking the question in directories rather than keys.
-// The walk deliberately files one folder under several artist spellings, so
-// several matching keys is the ordinary case; two distinct FOLDERS is the
-// ambiguous one, and that gets nothing.
-function wfAlbumKey(album, artist) {
-  for (const k of albumKeys(album || "", artist || "")) {
-    if (localAlbumDirs.has(k)) return k;
-  }
-  // ONLY when the artist is unusable. With a real artist a miss is a real
-  // answer — "we do not have this album" — and falling to the title would claim
-  // whatever else shares the name: Roon plays Alex G's "Rocket" from Qobuz, the
-  // library holds Goldfrapp's "Rocket", and v1.8.4 handed back the Goldfrapp
-  // folder. wfResolveFile's track-title check caught it in practice, but the
-  // answer was wrong before it got there, and a shared track title would have
-  // put a different record's shape under the song. Same guard titleOnlySource
-  // carries; it was missing here.
-  if (canonArtist(artist || "")) return null;
-  const titles = albumKeys(album || "", "").map(AK.titleOf).filter(Boolean);
-  const hits = AK.titleOnlyMatches(localAlbumDirs.keys(), titles);
-  return AK.soleTargetKey(hits, localAlbumDirs);
-}
 
 // The audio files in an album's directory, with their title tags. One readdir
 // plus a tag read per file, cached per album.
@@ -10365,11 +10341,13 @@ mountLabelsSettings(app, {
 mountReleaseDebug(app, { ready: isIndexBuilt, albums: () => libraryView({ sort: "artist" }), keysOf: albumFactKeys, labelOf: resolveAlbumLabelName, facts: releaseFacts,
   discogs: () => ({ token: !!discogsToken, labelsOn: labelsEnabled, asked: releaseLookup.size(), toAsk: albumsNeedingRelease().length }), roon: () => (roonDirect.active() ? roonDirect.editFacts.status() : null) });
 // An album's credits (v1.9.70-t1, dev/design/album-credits.md): your server's, the files' tags and MusicBrainz's, with pictures.
-// An album's folder in /music, as the label scan kept it, and a folder's files: the credits' and the phone's downloads'.
-const albumDirOf = (title, artist) => { const k = wfAlbumKey(title, artist); return k ? localAlbumDirs.get(k) || null : null; };
+// An album's folder in /music (lib/labels/local-dirs.js), and a folder's files: Extra's, the credits' and the phone's downloads'.
+const albumDirOf = localDirs.dirOf;
 const filesIn = (dir) => fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isFile()).map((e) => e.name);
 // An album page's Extra (2.1.2-t3, dev/design/album-extra.md): the artwork and booklets in its folder, read-only.
-mountAlbumFiles(app, { dirOf: albumDirOf, root: MUSIC_DIR, thumbsDir: path.join(__dirname, "data", "album-thumbs"), ffmpeg: WFD.ffmpegPath, debug: DEBUG });
+// While a first walk runs, it says how far it has got (reading, 2.1.4-t3).
+mountAlbumFiles(app, { dirOf: albumDirOf, root: MUSIC_DIR, thumbsDir: path.join(__dirname, "data", "album-thumbs"), ffmpeg: WFD.ffmpegPath, debug: DEBUG,
+  reading: () => (localAlbumDirs.size ? null : labelScan.walkSoFar()) });
 const albumCredits = createAlbumCredits({ db: () => labelsDb, roon: () => (roonDirect.active() ? roonDirect.credits : null),
   dirOf: albumDirOf, readdir: filesIn, parseFile: wfParseFile, fanartKey: () => fanartKey || "", albumKey, nameKey: canonArtist,
   mb: async (p) => { await mbWait(); return httpJson("https://musicbrainz.org/ws/2/" + p + (p.includes("?") ? "&" : "?") + "fmt=json", { "User-Agent": MB_USER_AGENT }, 20000); },

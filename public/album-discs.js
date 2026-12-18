@@ -405,6 +405,8 @@
   new MutationObserver(() => {
     const a = W.__currentAlbum, state = modal.dataset.extra || "";
     if (!a || !a.disc || !open() || wayIn.get(a) !== "extra" || !state) return;
+    // The music folder's first walk not at the disc's folder yet (album-extra.md §4): kept for when Extra has something.
+    if (state === "reading") return;
     wayIn.delete(a);
     if (state !== "some") return;
     if (phone && phone.matches) { if (W.RouenAlbumHead) W.RouenAlbumHead.tab("extra"); return; }

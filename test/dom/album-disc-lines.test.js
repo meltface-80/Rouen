@@ -72,6 +72,17 @@ const PHONE = LINES + `
   watch.disconnect();
   T("noExtra", Object.assign(where(), { lines: all("#modal-tracks > li.t-disc").length, list: list(), tabs: tabs }));
   await back();
+
+  // Disc 3's cover while the music folder's first walk hasn't reached its folder (2.1.4-t3, album-extra.md §4): its page
+  // on Tracks while Extra says so, then on its Extra once its pictures come (Extra's half minute made short).
+  var st0 = window.setTimeout; window.setTimeout = function (f, ms) { return st0.call(window, f, ms === 30000 ? 300 : ms); };
+  window.__discReading = { folders: 3, of: 9 };
+  line(2).querySelector(".t-disc-cover").click(); await window.__sleep(1500);
+  var waiting = Object.assign(where(), { extra: $("#album-modal").dataset.extra });
+  window.__discReading = null; await window.__sleep(900);
+  T("readFirst", { waiting: waiting, then: Object.assign(where(), { extra: $("#album-modal").dataset.extra, tiles: extra().length }) });
+  window.setTimeout = st0;
+  await back();
   await back();
 
   // Opened again with its answer slow: the kept rows under their discs' lines at once.
@@ -218,6 +229,12 @@ test("box sets: the box's own list split by disc, as Roon's; each disc numbered 
     assert.ok(r.back.at > 0, "the list was scrolled: " + r.back.at);
     assert.deepEqual([r.back.title, r.back.tab, r.back.lines], ["Box of Fire", "tracks", 3]);
     assert.ok(Math.abs(r.back.scroll - r.back.at) <= 2, `back where it was: ${r.back.scroll} for ${r.back.at}`);
+  });
+
+  await t.test("a line's cover while the first walk hasn't reached the disc: on Tracks, then on its Extra once it has something", () => {
+    assert.deepEqual(r.readFirst.waiting, { title: "Disc 3", line: "Disc 3 of Box of Fire", tab: "tracks", extra: "reading" });
+    assert.deepEqual([r.readFirst.then.tab, r.readFirst.then.extra, r.readFirst.then.tiles], ["extra", "some", 1],
+      "its pictures came, and its page stayed on Tracks");
   });
 
   await t.test("a disc with no Extra opens on its Tracks; a disc's own page has no lines", () => {

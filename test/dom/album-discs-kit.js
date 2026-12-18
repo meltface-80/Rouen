@@ -50,6 +50,7 @@ window.__installFetch(function (url, opts) {
   if (url.indexOf("/api/album/files") > -1) { window.__files.push(url);
     var q = new URLSearchParams(url.split("?")[1]);
     if (q.get("box") === "1") return window.__json(window.__boxFiles || FILES.box, window.__boxStatus || 200);
+    if (q.get("disc") && window.__discReading) return window.__json({ items: [], reading: window.__discReading });
     return window.__json(q.get("disc") ? FILES[q.get("disc")] : FILES.all); }
   if (url.indexOf("/api/play-track") > -1 || url.indexOf("/api/play") > -1) {
     window.__played.push({ url: url.split("?")[0], body: JSON.parse(opts.body) }); return window.__json({ ok: true }); }

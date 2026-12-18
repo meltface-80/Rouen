@@ -266,8 +266,8 @@
     const some = modal.dataset.versions === "some";
     btn.versions.classList.toggle("hidden", !some);
     if (!some && modal.dataset.albumTab === "versions") { tab("tracks"); return; }
-    // Extra the same, once album-extra.js says there is some.
-    const extra = modal.dataset.extra === "some";
+    // Extra the same, once album-extra.js says there is some, or that the music folder's first walk is still reading.
+    const extra = modal.dataset.extra === "some" || modal.dataset.extra === "reading";
     btn.extra.classList.toggle("hidden", !extra);
     if (!extra && modal.dataset.albumTab === "extra") { tab("tracks"); return; }
     // A tab with nothing in it says so.

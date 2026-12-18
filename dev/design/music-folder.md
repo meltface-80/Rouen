@@ -75,10 +75,28 @@ the next test cycle" (§2, §4).
   first wait is said in the log (`[files] tag scan (local keys absent) waits for Roon; tried again each minute`). A
   folder not given (`/music` on Docker, there from the start or not at all) is not waited for. Until 2.1.4-t2 it
   had one try, and a Windows log (2026-12-17) has Roon dropping the pairing from 53 s to 63 s after a start, the
-  minute inside it, and no walk in the half hour after: Extra stayed empty. Every walk says when it starts
-  (`[files] tag scan started (reason) in <folder>`), how far it has got every 2,000 album folders, and how long it
-  took; one asked for while another runs says which it waits on. On a large library on a network share a walk takes
-  many minutes, and said nothing until it ended, so a log could not tell one still running from one never started.
+  minute inside it. Every walk says when it starts (`[files] tag scan started (reason) in <folder>`), how many
+  folders it found and how long that took, how far it has got every 2,000 album folders, and how long it took; one
+  asked for while another runs says which it waits on. A walk said nothing until it ended, so the first log could not
+  tell one still running from one never started. A later log of the same run told: the walk the first pairing starts
+  (`first pair`) had been running all along, and took 1 h 46 min over a network share (85,135 folders, 63,458 tags
+  read, a `\\server\share` folder); Extra was empty because no album's folder was known until it ended. The skipped
+  startup walk was real but was not why. The next three are for that.
+- **A walk's folders are used as it finds them** (2.1.4-t3, `lib/labels/local-dirs.js`). An album's folder is the
+  record's (`data/local-albums.json`); one the record hasn't is looked for among the folders a running walk has found
+  so far, under the album's own keys. So the album page's Extra, the credits' tags and the phone's downloads have an
+  album's folder once the walk has read it, not once it has read all of them. Never by the title alone there: until
+  the walk ends, one folder of a title can't be told from the only one, so that rung waits for the record. The
+  record itself, the "local" badges and everything else the walk feeds still change only when it ends.
+- **Extra says the folder is still being read** (2.1.4-t3, `album-extra.md` §4). While a first walk runs, with no
+  record yet, an album not found yet is answered `reading: { folders, of }` (album folders read, of how many) and
+  the page says so where its pictures will be, and asks again every half minute.
+- **The walk reads several at once** (2.1.4-t3, `lib/labels/walk-reads.js`). The folders are listed eight at a time,
+  then one audio file's tags per folder read eight at a time, and every read is the kind that holds up nothing else
+  (until 2.1.4-t3 one folder at a time, its listing and its file's time read in the way that held up every other
+  request while the disk answered). Each folder is still used in the walk's own order (a folder, then the folders
+  inside it, as the disk lists them), whichever read comes back first, so what it records is what it always was: an
+  album key two folders share still goes to the later one.
 - The routes are `lib/routes/music-folder.js`'s:
 
       GET  /api/music-folder          { can, docker, from: "saved" | "env" | "default", dir, mounted, empty?, albums? }
