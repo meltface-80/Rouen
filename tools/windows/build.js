@@ -5,7 +5,7 @@
  * build.js — the Windows build (v1.9.67-t7): the executable and the payload
  * that lib/windows-release.js names, from this checkout.
  *
- *   node tools/windows/build.js [--out dist]
+ *   node tools/windows/build.js [--out dist] [--window]
  *
  * Run by .github/workflows/windows.yml on a Windows runner after
  * `npm install --omit=dev`, so the node_modules it packs are Windows' own.
@@ -21,6 +21,10 @@
  *      as its assets;
  *   3. a copy of the node running this, with the blob injected by postject
  *      (installed into the output directory for the purpose) — Rouen.exe.
+ *
+ * --window (a test build, 2.1.5-t1, dev/design/windows-window.md §3) adds the
+ * asset window.txt, which makes the executable open Rouen in its own window
+ * (bin/window, built by windows.yml) instead of the browser.
  */
 const fs = require("node:fs");
 const path = require("node:path");
@@ -53,9 +57,10 @@ function payloadEntries(root, outRel) {
 /**
  * Left out below the top: harmless when bsdtar also matches them deeper
  * down (another tools/lint/node_modules or node_modules/.cache is as
- * unwanted there as at the top).
+ * unwanted there as at the top). The window program's build folders too:
+ * what it makes is in bin/window, which goes in.
  */
-const NESTED_EXCLUDES = ["tools/lint/node_modules", "node_modules/.cache"];
+const NESTED_EXCLUDES = ["tools/lint/node_modules", "node_modules/.cache", "tools/windows/window/bin", "tools/windows/window/obj"];
 
 /**
  * The tar command line for the payload.
@@ -89,20 +94,29 @@ function buildPayload(out, file) {
 }
 
 /**
- * The single-executable config: the bootstrap, the payload and the version.
- * Absolute paths throughout, so it reads the same from any directory.
+ * The single-executable config: the bootstrap, the payload and the version,
+ * and window.txt for a windowed build. Absolute paths throughout, so it reads
+ * the same from any directory.
  * @param {string} out
  * @param {string} payload  absolute path of the payload
  * @param {string} version
+ * @param {boolean} [window]  the executable opens Rouen in its own window
  */
-function seaConfig(out, payload, version) {
+function seaConfig(out, payload, version, window) {
   const versionFile = path.join(out, "version.txt");
   fs.writeFileSync(versionFile, version + "\n");
+  /** @type {Record<string, string>} */
+  const assets = { "app.tgz": payload, "version.txt": versionFile };
+  if (window) {
+    const windowFile = path.join(out, "window.txt");
+    fs.writeFileSync(windowFile, "Rouen opens in its own window (dev/design/windows-window.md)\n");
+    assets["window.txt"] = windowFile;
+  }
   const config = {
     main: path.join(ROOT, "lib", "windows-bootstrap.js"),
     output: path.join(out, "sea-prep.blob"),
     disableExperimentalSEAWarning: true,
-    assets: { "app.tgz": payload, "version.txt": versionFile },
+    assets,
   };
   const file = path.join(out, "sea-config.json");
   fs.writeFileSync(file, JSON.stringify(config, null, 2) + "\n");
@@ -139,11 +153,12 @@ async function inject(out, blob, exeName) {
 
 /** @param {string[]} argv */
 async function main(argv) {
-  let out = "dist";
+  let out = "dist", window = false;
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--out" && argv[i + 1]) out = argv[++i];
-    else if (argv[i] === "--out") throw new Error("--out needs a directory (usage: build.js [--out dir])");
-    else throw new Error("unknown argument " + argv[i] + " (usage: build.js [--out dir])");
+    else if (argv[i] === "--out") throw new Error("--out needs a directory (usage: build.js [--out dir] [--window])");
+    else if (argv[i] === "--window") window = true;
+    else throw new Error("unknown argument " + argv[i] + " (usage: build.js [--out dir] [--window])");
   }
   out = path.resolve(out);
   fs.mkdirSync(out, { recursive: true });
@@ -159,8 +174,11 @@ async function main(argv) {
   }
   console.log("[build] payload " + payloadName);
   const payload = buildPayload(out, payloadName);
-  console.log("[build] blob from lib/windows-bootstrap.js, v" + version);
-  const sea = seaConfig(out, payload, version);
+  if (window && process.platform === "win32" && !fs.existsSync(path.join(ROOT, "bin", "window", "RouenWindow.exe"))) {
+    throw new Error("--window, and no bin/window/RouenWindow.exe to open: build tools/windows/window first (windows.yml)");
+  }
+  console.log("[build] blob from lib/windows-bootstrap.js, v" + version + (window ? ", opening its own window" : ""));
+  const sea = seaConfig(out, payload, version, window);
   run(process.execPath, ["--experimental-sea-config", sea.file]);
   console.log("[build] " + exeName + " from " + process.execPath);
   const exe = await inject(out, sea.blob, exeName);

@@ -7,3 +7,7 @@ data/
 dist/
 # The Tailscale engine built for the Windows payload (windows.yml, v1.9.72-t7): built, never committed.
 /bin/
+
+# The Windows window program's build folders (dev/design/windows-window.md)
+tools/windows/window/bin/
+tools/windows/window/obj/

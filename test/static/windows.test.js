@@ -9,7 +9,9 @@
 //     release — so a Windows install is offered the release when every other
 //     install is, and finds something to install;
 //   * every working-branch push keeps a Windows build with its run, to try
-//     before merging, as the test image is;
+//     before merging, as the test image is; built with Rouen's own window
+//     (2.1.5-t1, dev/design/windows-window.md), and dev's on the rolling
+//     test-windows pre-release, while a release's executable opens the browser;
 //   * the names the workflow attaches are the ones the updater looks for;
 //   * the bootstrap inside the executable uses Node's own modules only, since
 //     nothing else is there when it first runs;
@@ -46,7 +48,7 @@ test("the Windows workflow (v1.9.67-t7)", async (t) => {
     assert.match(job[1], /needs:\s*checks/, "a red branch gets no Windows build, as it gets no image");
     assert.match(job[1], /uses:\s*\.\/\.github\/workflows\/windows\.yml/);
     assert.doesNotMatch(job[1], /publish/, "a test build is never attached to a release");
-    assert.match(job[1], /contents:\s*read/);
+    assert.match(job[1], /contents:\s*read/, "every branch's build runs with a token that can write");
     assert.match(win, /upload-artifact@v\d+/, "windows.yml no longer keeps the test build with the run");
     assert.match(win, /if:\s*inputs\.publish == false\s*\n\s+uses:\s*actions\/upload-artifact/, "the artifact is kept only for a test build");
   });
@@ -67,6 +69,69 @@ test("the Windows workflow (v1.9.67-t7)", async (t) => {
     assert.doesNotMatch(win, /:latest\b/, "windows.yml touches `latest`");
     assert.doesNotMatch(win, /^\s+permissions:/m, "windows.yml asks for permissions of its own: the callers grant them (read for a test build, write to attach)");
     assert.doesNotMatch(win, /\$GITHUB_REPOSITORY(?!_)[^ "]/, "a name derived from the repository would move on a rename");
+  });
+
+  await t.test("Rouen's own window: test builds only, built into the payload, dev's on test-windows (2.1.5-t1)", () => {
+    const testJob = /^  windows:\n((?:(?!^  \S)[\s\S])*)/m.exec(testImg);
+    const relJob = /^  windows:\n((?:(?!^  \S)[\s\S])*)/m.exec(release);
+    assert.ok(testJob && relJob);
+    assert.match(testJob[1], /with:\s*\n\s+window:\s*true/, "a test build no longer opens Rouen's own window");
+    // The owner, 2026-12-21: "Make a test version only for now." A release's executable opens the browser until the
+    // owner says otherwise (windows-window.md §3); this line moves with that decision, and the design with it.
+    assert.doesNotMatch(relJob[1], /window:/, "a release's executable opens Rouen's own window: the owner has not said so");
+    assert.match(win, /window:\s*\n\s+description:[^\n]*\n\s+type:\s*boolean\s*\n\s+default:\s*false/, "the window must be opt-in");
+    const at = (/** @type {string} */ text) => { const i = win.indexOf(text); assert.ok(i >= 0, "windows.yml lacks: " + text); return i; };
+    const program = at("dotnet publish tools/windows/window/RouenWindow.csproj -c Release -o bin/window");
+    assert.ok(program < at("node tools/windows/build.js --out dist"), "the window program is built after the payload is packed: no window in it");
+    assert.match(win, /WINDOW: \$\{\{ inputs\.window && '--window' \|\| '' \}\}\n\s+run: node tools\/windows\/build\.js --out dist \$WINDOW/,
+      "--window no longer follows the input");
+    // dev's executable on test-windows: a job of its own, on dev's pushes alone, the only one here that can write.
+    const pub = /^  windows-test:\n((?:(?!^  \S)[\s\S])*)/m.exec(testImg);
+    assert.ok(pub, "test-image.yml no longer puts dev's executable on test-windows");
+    assert.match(pub[1], /needs:\s*windows/);
+    assert.match(pub[1], /if: github\.event_name == 'push' && github\.ref == 'refs\/heads\/dev'/, "test-windows takes something other than dev's pushes");
+    assert.match(pub[1], /contents:\s*write/);
+    assert.match(pub[1], /persist-credentials:\s*false/);
+    assert.match(pub[1], /name: Rouen-v\$\{\{ steps\.v\.outputs\.version \}\}-windows-x64/, "the artifact windows.yml keeps is not the one fetched");
+    assert.match(pub[1], /gh release create test-windows [^\n]*--prerelease --latest=false/, "test-windows must be a pre-release, never Latest");
+    assert.match(pub[1], /gh release upload test-windows "rouen-windows-test\.exe#\$EXE"/);
+    assert.doesNotMatch(pub[1], /gh release (edit|delete)|--latest(?!=false)/, "the job changes a release beyond test-windows' file");
+    assert.doesNotMatch(win, /test-windows"? --|gh release (create|upload) test-/, "windows.yml writes to a test pre-release: its token is read-only on branches");
+  });
+
+  await t.test("the window program and lib/windows-window.js agree", () => {
+    const cs = read("tools/windows/window/Program.cs");
+    const proj = read("tools/windows/window/RouenWindow.csproj");
+    const ww = require("../../lib/windows-window");
+    assert.match(proj, /<TargetFramework>net48<\/TargetFramework>/, ".NET Framework 4.8 is the one every Windows 10 and 11 has");
+    assert.match(proj, /<AssemblyName>RouenWindow<\/AssemblyName>/);
+    assert.match(proj, /<PackageReference Include="Microsoft\.Web\.WebView2" Version="\d+\.\d+\.\d+\.\d+" \/>/, "WebView2's package is not pinned to one version");
+    assert.equal(ww.programOf("A").split(/[\\/]/).join("/"), "A/bin/window/RouenWindow.exe", "the bootstrap looks for the program elsewhere than dotnet publish puts it");
+    assert.match(cs, new RegExp("if \\(!HasWebView2\\(\\)\\) return " + ww.NO_WEBVIEW + ";"), "no WebView2 no longer answers what lib/windows-window.js reads as 'open the browser'");
+    assert.match(cs, new RegExp("return form\\.Failed \\? " + ww.NO_WEBVIEW + " : 0;"), "WebView2 failing to start no longer answers 'open the browser'");
+    assert.match(cs, new RegExp("if \\(o == null\\) return " + ww.BAD_ARGS + ";"));
+    for (const arg of ["--url", "--data", "--state", "--pid", "--pid-exe"]) assert.ok(cs.includes('case "' + arg + '":'), "the program no longer takes " + arg);
+    // A number Windows has since given to another process is not watched (a console.pid from an earlier run).
+    assert.match(cs, /if \(!string\.IsNullOrEmpty\(o\.PidExe\) && !SameFile\(console\.MainModule\.FileName, o\.PidExe\)\)/);
+    // Any fault ends with 3, which opens the browser, rather than Windows Forms' error box.
+    assert.match(cs, /UnhandledExceptionMode\.ThrowException/);
+    assert.match(cs, /catch \(Exception\)\s*\{\s*return 3;\s*\}/);
+    // Its place kept as it moves: the window's end may run no close.
+    assert.match(cs, /ResizeEnd \+= \(s, e\) => Place\.Keep\(this, o\.State\);/);
+    // "ready" once WebView2 has started, which a second Rouen.exe waits for (lib/windows-window.js reads it).
+    assert.match(cs, /await web\.EnsureCoreWebView2Async\(env\);[\s\S]*?if \(IsDisposed \|\| closing\) return;\s*Ready\(\);/);
+    assert.match(cs, /Console\.Out\.WriteLine\("ready"\);/);
+    assert.match(read("lib/windows-window.js"), /\/ready\/\.test\(/);
+    // Another site in the default browser, and only http, https and mailto: an address of any other kind is left to
+    // WebView2, which asks before handing it to an app, as Edge does.
+    assert.match(cs, /NewWindowRequested \+=[\s\S]*?Outside\(ev\.Uri\)/);
+    assert.match(cs, /NavigationStarting \+=[\s\S]*?SameSite\(ev\.Uri\)[\s\S]*?ev\.Cancel = true/);
+    assert.match(cs, /return u\.Scheme == Uri\.UriSchemeHttp \|\| u\.Scheme == Uri\.UriSchemeHttps \|\| u\.Scheme == Uri\.UriSchemeMailto;/);
+    // Closed while WebView2 starts is not WebView2 failing: no browser opens behind a window the person closed.
+    assert.match(cs, /catch \(Exception\)\s*\{\s*\/\/[^\n]*\n\s*if \(IsDisposed \|\| closing\) return;\s*Failed = true;/);
+    // Sharp on every screen: Windows Forms' own per-monitor scaling, which a dpiAware entry in the manifest overrides.
+    assert.match(read("tools/windows/window/App.config"), /<add key="DpiAwareness" value="PerMonitorV2" \/>/);
+    assert.doesNotMatch(read("tools/windows/window/app.manifest"), /<dpiAware/);
   });
 
   await t.test("the names, from one place", () => {
@@ -139,6 +204,9 @@ test("the build script (tools/windows/build.js)", async (t) => {
     try {
       const cfg = build.seaConfig(out, path.join(out, "p.tar.gz"), "1.2.3");
       const json = JSON.parse(fs.readFileSync(cfg.file, "utf8"));
+      assert.deepEqual(Object.keys(json.assets).sort(), ["app.tgz", "version.txt"], "a build without --window opens the window");
+      const windowed = JSON.parse(fs.readFileSync(build.seaConfig(out, path.join(out, "p.tar.gz"), "1.2.3", true).file, "utf8"));
+      assert.ok(fs.existsSync(windowed.assets["window.txt"]), "--window no longer marks the executable");
       assert.equal(json.main, path.join(REPO_ROOT, "lib", "windows-bootstrap.js"));
       assert.equal(json.disableExperimentalSEAWarning, true, "the executable would print a warning at every start");
       assert.equal(json.assets["app.tgz"], path.join(out, "p.tar.gz"));
@@ -157,11 +225,14 @@ test("the build script (tools/windows/build.js)", async (t) => {
 test("the bootstrap inside the executable (lib/windows-bootstrap.js)", async (t) => {
   const src = read("lib/windows-bootstrap.js");
   await t.test("requires Node's own modules only: nothing else is on disk when it first runs", () => {
-    const required = [...src.matchAll(/\brequire\(\s*["']([^"']+)["']\s*\)/g)].map((m) => m[1]);
-    assert.ok(required.length >= 5, "no requires found");
-    for (const r of required) {
-      const bare = r.replace(/^node:/, "");
-      assert.ok(builtinModules.includes(bare) || bare === "sea", r + " is not one of Node's own modules");
+    // lib/windows-window.js too: the bootstrap loads it from an install whose node_modules it has not looked at.
+    for (const [file, text] of [["lib/windows-bootstrap.js", src], ["lib/windows-window.js", read("lib/windows-window.js")]]) {
+      const required = [...text.matchAll(/\brequire\(\s*["']([^"']+)["']\s*\)/g)].map((m) => m[1]);
+      assert.ok(required.length >= 2, "no requires found in " + file);
+      for (const r of required) {
+        const bare = r.replace(/^node:/, "");
+        assert.ok(builtinModules.includes(bare) || bare === "sea", file + ": " + r + " is not one of Node's own modules");
+      }
     }
   });
   await t.test("runs only inside a single executable", () => {
@@ -171,6 +242,8 @@ test("the bootstrap inside the executable (lib/windows-bootstrap.js)", async (t)
 
 test("the build's output stays out of images, payloads and commits", () => {
   assert.ok(read(".gitignore").split("\n").includes("dist/"), ".gitignore lacks dist/");
+  for (const d of ["tools/windows/window/bin/", "tools/windows/window/obj/"]) assert.ok(read(".gitignore").split("\n").includes(d), ".gitignore lacks " + d);
+  for (const d of ["tools/windows/window/bin", "tools/windows/window/obj"]) assert.ok(build.NESTED_EXCLUDES.includes(d), "the payload carries the window's build folder " + d);
   assert.ok(read(".dockerignore").split("\n").map((l) => l.trim()).includes("dist"), ".dockerignore lacks dist");
   const tsconfig = JSON.parse(read("tools/lint/tsconfig.json").replace(/^\s*"\/\/":.*\n/m, ""));
   assert.ok(tsconfig.include.includes("../windows/**/*.js"), "tools/windows is not type-checked");

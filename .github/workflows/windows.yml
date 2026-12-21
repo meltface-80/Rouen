@@ -9,7 +9,10 @@ name: Windows build
 # Built on a Windows runner after the gates and the whole suite (checks.yml)
 # have passed in the caller:
 #   test-image.yml calls it for every push to a working branch: the build is
-#   kept as the run's artifact, to try before merging, as the test image is;
+#   kept as the run's artifact, to try before merging, as the test image is,
+#   and built with Rouen's own window (window: true, 2.1.5-t1,
+#   dev/design/windows-window.md); test-image.yml's windows-test job puts
+#   dev's executable on the rolling `test-windows` pre-release;
 #   release.yml calls it with publish on a merge to main: the two files are
 #   attached to that version's release, beside the tarball, so a Windows
 #   install is offered the release the moment every other install is, and
@@ -22,6 +25,10 @@ on:
     inputs:
       publish:
         description: "Attach the build to the release of package.json's version (release.yml)"
+        type: boolean
+        default: false
+      window:
+        description: "The executable opens Rouen in its own window, not the browser (test builds: test-image.yml)"
         type: boolean
         default: false
   workflow_dispatch:
@@ -120,9 +127,19 @@ jobs:
         working-directory: musicdnet
         run: CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=server" -o ../bin/musicdnet.exe .
 
+      # Rouen's own window (2.1.5-t1, dev/design/windows-window.md): tools/windows/window, C# on .NET Framework 4.8 with
+      # WebView2, built into bin/window, which the payload carries in every build. Only an executable built with
+      # --window (window: true) opens it; a release's opens the browser.
+      - name: Build Rouen's window
+        if: steps.have.outputs.exists != 'true'
+        run: dotnet publish tools/windows/window/RouenWindow.csproj -c Release -o bin/window --nologo
+
       - name: Build the executable and its payload
         if: steps.have.outputs.exists != 'true'
-        run: node tools/windows/build.js --out dist
+        shell: bash
+        env:
+          WINDOW: ${{ inputs.window && '--window' || '' }}
+        run: node tools/windows/build.js --out dist $WINDOW
 
       - name: Attach them to the release
         if: inputs.publish && steps.have.outputs.exists != 'true'

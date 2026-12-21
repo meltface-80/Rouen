@@ -29,12 +29,56 @@ jobs:
       contents: read
 
   # The Windows build of the branch (v1.9.67-t7), kept as the run's artifact
-  # to try before merging, as the image is.
+  # to try before merging, as the image is, with Rouen's own window (2.1.5-t1,
+  # dev/design/windows-window.md).
   windows:
     needs: checks
     uses: ./.github/workflows/windows.yml
+    with:
+      window: true
     permissions:
       contents: read
+
+  # dev's Windows test build on the rolling test-windows pre-release (created
+  # once, never edited, never Latest, its tag not a version), as lite.yml puts
+  # dev's APK on test-lite (windows-window.md §4). A job of its own, on dev
+  # alone, so the build itself never holds a token that can write.
+  windows-test:
+    needs: windows
+    if: github.event_name == 'push' && github.ref == 'refs/heads/dev'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Version and file name
+        id: v
+        run: |
+          V=$(jq -r .version package.json)
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "exe=Rouen-v$V-windows-x64.exe" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: Rouen-v${{ steps.v.outputs.version }}-windows-x64
+          path: dist
+
+      - name: Publish dev's executable to the test-windows pre-release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          EXE: ${{ steps.v.outputs.exe }}
+        run: |
+          set -e
+          if ! gh release view test-windows --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create test-windows --repo "$GITHUB_REPOSITORY" --prerelease --latest=false --target "$GITHUB_SHA" \
+              --title "Rouen for Windows (test build)" \
+              --notes "Rouen for Windows, built from the dev branch, opening Rouen in its own window. The newest test build replaces the executable below each time (its label names the version). Run it to install or update; your settings and history are kept. For testing only; not a release."
+          fi
+          cp "dist/$EXE" rouen-windows-test.exe
+          gh release upload test-windows "rouen-windows-test.exe#$EXE" --repo "$GITHUB_REPOSITORY" --clobber
 
   image:
     needs: checks
