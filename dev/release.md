@@ -191,7 +191,7 @@ named in `lib/windows-release.js` and made by `tools/windows/build.js` on a Wind
 
 | Workflow | When | Where the files go |
 |----------|------|--------------------|
-| `test-image.yml` → `windows` | every push to a working branch (not docs-only), after `checks` | the run's artifact `Rouen-v<version>-windows-x64`, kept 14 days — Actions → the run → Artifacts |
+| `test-image.yml` → `windows` | every push to a working branch (not docs-only), after `checks`; built with `--window` | the run's artifact `Rouen-v<version>-windows-x64`, kept 14 days — Actions → the run → Artifacts; on a push to `dev`, the `windows-test` job (the only one here that can write) puts the executable on the rolling **`test-windows`** pre-release as `rouen-windows-test.exe` (created once, never Latest, its tag not a version) |
 | `release.yml` → `windows` | every merge to `main` that creates a release, after the `release` job | attached to that version's release, beside the tarball; skipped when the release already carries both, so a re-run or a docs-only merge never rebuilds them |
 
 - **A Windows install is offered a release the moment every other install is, and installs it the
@@ -203,6 +203,14 @@ named in `lib/windows-release.js` and made by `tools/windows/build.js` on a Wind
   for it and none for 22, and node-gyp cannot find a Visual Studio it knows on windows-latest, so
   on 22 the install failed outright (run 250 of this branch). The launcher applies a staged payload's `node_modules` whole and
   runs no npm (`.update/READY` carries `modules: true`; `lib/relaunch.js`).
+- **Rouen's own window, in test builds only (since 2.1.5-t1, `dev/design/windows-window.md`).** An executable built
+  with `--window` (the asset `window.txt`) opens Rouen in a WebView2 window of its own instead of the browser:
+  `windows.yml` builds `tools/windows/window` (C#, .NET Framework 4.8) into `bin/window/` before the payload is packed,
+  so every payload carries it, and passes `--window` only when `test-image.yml` calls it (`window: true`). A release's
+  executable opens the browser until the owner says otherwise; then `release.yml` passes `window: true` and the docs
+  site describes it at that promotion. Hand a Windows tester
+  `https://github.com/meltface-80/Rouen/releases/download/test-windows/rouen-windows-test.exe`: running a newer one
+  unpacks it over the install, keeping `data\` and `config.json`.
 - The executable is **not code-signed**: Windows SmartScreen warns on first run (More info → Run
   anyway). Signing needs a certificate the owner would have to buy; nothing here assumes one.
 - **The payload's ffmpeg is gyan.dev's FFmpeg 8.0.1 full build (since v2.0.1-t2), not ffmpeg-static's.**

@@ -6,6 +6,28 @@ Each release has one entry. The test builds that led to it (`X.Y.Z-tN`, built fo
 that entry rather than listed one by one; their detail is in the git history. Betas (`X.Y.Z-betaN`) are releases
 for wider testing, marked as pre-releases on GitHub.
 
+## [2.1.5-t1] — 2026-12-21
+
+### New
+- **Rouen's own window on Windows, in the test build** (the owner, 2026-12-21: "Make a test version only for now. So a
+  single windows.exe installer with Rouen and ui"). The test executable opens Rouen in a window of its own every time it
+  starts, titled Rouen, with no address bar: Rouen's own pages from the server it runs, drawn by Microsoft Edge
+  WebView2, which Windows 11 has and Edge's updates put on Windows 10. Phones and browsers on the network reach Rouen
+  as before. Closing the window leaves Rouen running; closing the console window still stops it, and the window closes
+  with it, as it does when Rouen stops with an error. Starting Rouen.exe again while Rouen runs opens the window again. A link to another site opens in the
+  default browser. The window keeps its size and place. Without WebView2, the browser opens as before. The window
+  program is `tools/windows/window` (C# on .NET Framework 4.8, part of Windows 10 and 11), built by `windows.yml` into
+  the payload's `bin\window`; `lib/windows-window.js` waits for Rouen to answer and opens it, from a copy outside the
+  install, so that a window open never stops an in-app update overlaying the install. Only an executable built
+  with `--window` opens it: every working branch's and `dev`'s test build. A release's executable still opens the
+  browser, until the owner says otherwise. dev's executable is on the rolling `test-windows` pre-release:
+  https://github.com/meltface-80/Rouen/releases/download/test-windows/rouen-windows-test.exe. The window shows the
+  same pages with the same answers from the same server, so it is not a fix for Extra or the queue on Windows: the
+  2.1.3 log showed the music folder's walk never finishing, which alone hides Extra, and a 2.1.4 log is what will
+  settle it (dev/design/windows-window.md §1). The gate: unit tests of the window's start, its fallback to the browser
+  and a second Rouen.exe (`test/unit/windows-window.test.js`), and static tests that only test builds open it, that
+  the window program goes into the payload, and that `test-windows` takes dev's pushes alone.
+
 ## [2.1.4] — 2026-12-18
 
 The music folder on Docker and on a network share.
